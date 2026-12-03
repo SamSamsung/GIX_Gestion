@@ -1,7 +1,7 @@
 /**
  * Données fictives de démonstration.
- * Socle de l'étape 2 (utilisateurs, structure, référentiels, modèle) ;
- * enrichi à l'étape 7 (tâches, temps, livrables, risques, météos…).
+ * Structure et référentiels ici ; données opérationnelles dans
+ * `donnees-operationnelles.ts`. Enrichi à l'étape 7 (risques, météos, budget…).
  * TODO: brancher BDD interne — ce fichier disparaît avec la BDD réelle.
  */
 import {
@@ -15,6 +15,7 @@ import {
   type Utilisateur,
 } from "@/domain";
 import type { JeuDeDonnees } from "./repositories-memoire";
+import { donneesOperationnelles } from "./donnees-operationnelles";
 
 const T0 = "2026-09-01T08:00:00.000Z";
 const h = { creeLe: T0, modifieLe: T0 };
@@ -318,7 +319,8 @@ const affectations: AffectationProjet[] = [
   affectation("aff_5", "prj_crm", "usr_mbr_data", "Analyste données", 100),
 ];
 
-export function donneesFictives(): JeuDeDonnees {
+export function donneesFictives(maintenant = new Date()): JeuDeDonnees {
+  const ope = donneesOperationnelles(maintenant);
   return structuredClone({
     utilisateurs,
     cellules,
@@ -328,13 +330,13 @@ export function donneesFictives(): JeuDeDonnees {
     portefeuilles,
     programmes,
     projets,
-    lots: [],
-    taches: [],
+    lots: ope.lots,
+    taches: ope.taches,
     affectations,
-    saisiesTemps: [],
-    blocages: [],
-    livrables: [],
-    versionsLivrable: [],
+    saisiesTemps: ope.saisiesTemps,
+    blocages: ope.blocages,
+    livrables: ope.livrables,
+    versionsLivrable: ope.versionsLivrable,
     jalons: [],
     lignesBudget: [],
     risques: [],

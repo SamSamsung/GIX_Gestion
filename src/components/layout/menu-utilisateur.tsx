@@ -1,12 +1,23 @@
-import { LogOut } from "lucide-react";
+import Link from "next/link";
+import { Bell, LogOut } from "lucide-react";
 import { LIBELLE_ROLE, type Utilisateur } from "@/domain";
 import { seDeconnecter } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import { initiales } from "@/lib/utils";
 
-export function MenuUtilisateur({ utilisateur }: { utilisateur: Utilisateur }) {
+export function MenuUtilisateur({ utilisateur, nonLues }: { utilisateur: Utilisateur; nonLues: number }) {
   return (
     <div className="flex items-center gap-3">
+      <Button asChild variant="ghost" size="icon" className="relative">
+        <Link href="/notifications" aria-label={nonLues ? `Notifications : ${nonLues} non lue${nonLues > 1 ? "s" : ""}` : "Notifications"}>
+          <Bell />
+          {nonLues > 0 && (
+            <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-4 text-white" aria-hidden>
+              {nonLues > 9 ? "9+" : nonLues}
+            </span>
+          )}
+        </Link>
+      </Button>
       <div className="hidden text-right sm:block">
         <p className="text-sm font-medium leading-tight">
           {utilisateur.prenom} {utilisateur.nom}

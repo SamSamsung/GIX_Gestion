@@ -6,7 +6,7 @@ import { MenuMobile } from "./menu-mobile";
 import { MenuUtilisateur } from "./menu-utilisateur";
 import { NavLiens } from "./nav-liens";
 
-export function AppShell({ utilisateur, children }: { utilisateur: Utilisateur; children: ReactNode }) {
+export function AppShell({ utilisateur, nonLues, children }: { utilisateur: Utilisateur; nonLues: number; children: ReactNode }) {
   const sections = navigationPour(utilisateur.role);
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
@@ -32,7 +32,7 @@ export function AppShell({ utilisateur, children }: { utilisateur: Utilisateur; 
               <Logo />
             </span>
           </div>
-          <MenuUtilisateur utilisateur={utilisateur} />
+          <MenuUtilisateur utilisateur={utilisateur} nonLues={nonLues} />
         </header>
         <main id="contenu" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:py-8">
           {children}
