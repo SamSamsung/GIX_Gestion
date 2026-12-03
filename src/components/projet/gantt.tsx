@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { LIBELLE_STATUT_TACHE } from "@/domain";
-import { ajouterJours, aujourdhuiISO, versDate } from "@/lib/dates";
+import { ajouterJours, aujourdhuiISO } from "@/lib/dates";
+import { echelle } from "@/lib/frise";
+import { EnteteFrise } from "@/components/entete-frise";
 import type { PlanningVue } from "@/server/services/projet/planning";
 import { cn, formaterDate } from "@/lib/utils";
 
-const fmtMois = new Intl.DateTimeFormat("fr-FR", { month: "short", timeZone: "UTC" });
-const fmtMoisAn = new Intl.DateTimeFormat("fr-FR", { month: "short", year: "2-digit", timeZone: "UTC" });
 
 /**
  * Diagramme de Gantt (rendu serveur, sans dépendance) : une ligne par lot et par
@@ -23,23 +23,12 @@ export function Gantt({ planning, lienTache }: { planning: PlanningVue; lienTach
   ].filter((d): d is string => !!d).sort();
   const debut = ajouterJours(dates[0]!, -7);
   const fin = ajouterJours(dates.at(-1)!, 14);
-  const t0 = versDate(debut).getTime();
-  const duree = versDate(fin).getTime() - t0;
-  const pos = (d: string) => ((versDate(d).getTime() - t0) / duree) * 100;
-
-  const mois: { libelle: string; gauche: number }[] = [];
-  const m = versDate(debut);
-  m.setUTCDate(1);
-  m.setUTCMonth(m.getUTCMonth() + 1);
-  while (m.getTime() < t0 + duree) {
-    mois.push({ libelle: (m.getUTCMonth() === 0 || mois.length === 0 ? fmtMoisAn : fmtMois).format(m).replace(".", ""), gauche: ((m.getTime() - t0) / duree) * 100 });
-    m.setUTCMonth(m.getUTCMonth() + 1);
-  }
+  const { pos, graduations: mois } = echelle(debut, fin);
 
   const grille = (
     <>
       {mois.map((x) => (
-        <span key={x.libelle} className="absolute inset-y-0 w-px bg-border/70" style={{ left: `${x.gauche}%` }} aria-hidden />
+        <span key={x.cle} className="absolute inset-y-0 w-px bg-border/70" style={{ left: `${x.gauche}%` }} aria-hidden />
       ))}
       <span className="absolute inset-y-0 w-0.5 bg-red-500/70" style={{ left: `${pos(aujourdhui)}%` }} aria-hidden />
     </>
@@ -51,16 +40,7 @@ export function Gantt({ planning, lienTache }: { planning: PlanningVue; lienTach
         {/* En-tête : mois */}
         <div className="grid grid-cols-[16rem_1fr] border-b text-xs text-muted-foreground">
           <div className="px-3 py-2 font-medium">Lot / tâche</div>
-          <div className="relative h-8">
-            {mois.map((x) => (
-              <span key={x.libelle} className="absolute top-2 -translate-x-1/2 capitalize" style={{ left: `${x.gauche}%` }}>
-                {x.libelle}
-              </span>
-            ))}
-            <span className="absolute -top-0 -translate-x-1/2 rounded bg-red-600 px-1 text-[10px] text-white" style={{ left: `${pos(aujourdhui)}%` }}>
-              Auj.
-            </span>
-          </div>
+          <EnteteFrise graduations={mois} aujourdhui={pos(aujourdhui)} />
         </div>
 
         {/* Jalons */}
