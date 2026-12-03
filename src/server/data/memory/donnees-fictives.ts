@@ -1,7 +1,8 @@
 /**
  * Données fictives de démonstration.
  * Structure et référentiels ici ; données opérationnelles dans
- * `donnees-operationnelles.ts`. Enrichi à l'étape 7 (risques, météos, budget…).
+ * `donnees-operationnelles.ts` (tâches, temps, livrables) et `donnees-gouvernance.ts`
+ * (jalons, budget, risques, météos, gates, changements, arbitrages).
  * TODO: brancher BDD interne — ce fichier disparaît avec la BDD réelle.
  */
 import {
@@ -16,6 +17,7 @@ import {
 } from "@/domain";
 import type { JeuDeDonnees } from "./repositories-memoire";
 import { donneesOperationnelles } from "./donnees-operationnelles";
+import { donneesGouvernance } from "./donnees-gouvernance";
 
 const T0 = "2026-09-01T08:00:00.000Z";
 const h = { creeLe: T0, modifieLe: T0 };
@@ -321,6 +323,7 @@ const affectations: AffectationProjet[] = [
 
 export function donneesFictives(maintenant = new Date()): JeuDeDonnees {
   const ope = donneesOperationnelles(maintenant);
+  const gouv = donneesGouvernance(maintenant);
   return structuredClone({
     utilisateurs,
     cellules,
@@ -329,22 +332,22 @@ export function donneesFictives(maintenant = new Date()): JeuDeDonnees {
     modelesProjet: [modeleStandard],
     portefeuilles,
     programmes,
-    projets,
+    projets: projets.map((p) => ({ ...p, ...gouv.majProjets[p.id] })),
     lots: ope.lots,
     taches: ope.taches,
     affectations,
     saisiesTemps: ope.saisiesTemps,
     blocages: ope.blocages,
-    livrables: ope.livrables,
+    livrables: [...ope.livrables, ...gouv.livrables],
     versionsLivrable: ope.versionsLivrable,
-    jalons: [],
-    lignesBudget: [],
-    risques: [],
-    actions: [],
-    meteos: [],
-    demandesPassagePhase: [],
-    demandesChangement: [],
-    arbitrages: [],
+    jalons: gouv.jalons,
+    lignesBudget: gouv.lignesBudget,
+    risques: gouv.risques,
+    actions: gouv.actions,
+    meteos: gouv.meteos,
+    demandesPassagePhase: gouv.demandesPassagePhase,
+    demandesChangement: gouv.demandesChangement,
+    arbitrages: gouv.arbitrages,
     audit: [],
     notifications: [],
   });

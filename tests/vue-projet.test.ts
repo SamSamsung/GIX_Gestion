@@ -71,11 +71,13 @@ describe("météo", () => {
 describe("budget, ressources, risques", () => {
   it("plafonne le budget prévu au budget de référence", async () => {
     const julien = await sessionDe(repos, "usr_port_dev");
-    await ajouterLigneBudget(julien, "prj_portail", { categorieId: "cat_interne", libelle: "Équipe", prevu: 40_000_000, consomme: 0 });
+    // Portail : 420 000 € de référence, déjà entièrement ventilés.
+    expect((await obtenirBudget(julien, "prj_portail")).lignes.length).toBe(3);
     await expect(
-      ajouterLigneBudget(julien, "prj_portail", { categorieId: "cat_externe", libelle: "Presta", prevu: 5_000_000, consomme: 0 }),
+      ajouterLigneBudget(julien, "prj_portail", { categorieId: "cat_externe", libelle: "Presta", prevu: 100, consomme: 0 }),
     ).rejects.toBeInstanceOf(RegleMetierError);
-    expect((await obtenirBudget(julien, "prj_portail")).lignes.length).toBe(1);
+    // Outillage : pas encore de référence, pas de plafond.
+    await ajouterLigneBudget(julien, "prj_outillage", { categorieId: "cat_interne", libelle: "Étude", prevu: 1_000_000, consomme: 0 });
   });
 
   it("n'affecte que des membres de cellule, sans doublon", async () => {

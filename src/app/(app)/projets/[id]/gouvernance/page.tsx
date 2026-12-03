@@ -3,6 +3,7 @@ import { CheckCircle2, CircleAlert, Clock, Lock } from "lucide-react";
 import { LIBELLE_PHASE } from "@/domain";
 import { exigerPermission } from "@/server/access/session";
 import { LIBELLE_STATUT_DEMANDE, LIBELLE_TYPE_CHANGEMENT, obtenirGouvernance } from "@/server/services/projet/gouvernance";
+import { actionSupprimerProjet } from "@/app/(app)/admin/actions";
 import { actionAnnulerPassage, actionCocher, actionModifierFiche, actionSoumettreChangement, actionSoumettrePassage } from "../../actions";
 import { BoutonAction, Champ, Formulaire } from "@/components/formulaire";
 import { CriteresGate } from "@/components/projet/criteres-gate";
@@ -309,6 +310,16 @@ export default async function PageGouvernance({ params }: { params: Promise<{ id
             </ul>
           </CardContent>
         </Card>
+      )}
+      {droits["projet.supprimer"] && (
+        <Repli titre="Supprimer le projet (administrateur)">
+          <Formulaire action={actionSupprimerProjet} libelle="Supprimer définitivement des vues" variante="destructive" taille="sm" champsCaches={{ projetId: id }}>
+            <p className="text-sm text-muted-foreground">Suppression logique : le projet disparaît de toutes les vues mais reste dans le journal d&apos;audit.</p>
+            <Champ id="sup-motif" libelle="Motif">
+              <Textarea id="sup-motif" name="motif" required minLength={10} className="min-h-16" />
+            </Champ>
+          </Formulaire>
+        </Repli>
       )}
     </div>
   );

@@ -1,39 +1,140 @@
 # GIX Gestion
 
-Application web interne de gestion de projet : Portefeuille > Programme > Projet > Lot > Tâche.
-Stack : Next.js 16 (App Router), TypeScript, Tailwind CSS 4, shadcn/ui.
+Application web interne de gestion de projet, en français.
+Hiérarchie : **Portefeuille > Programme > Projet > Lot > Tâche**.
 
-**Avancement** : étapes 1 (modèle de données et droits), 2 (authentification, données, RBAC, navigation), 3 (Vue Cellule), 4 (Vue Projet), 5 (Vue Macro) et 6 (workflow, gates, changements, audit) livrées.
+Stack : Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, composants de type shadcn/ui, zod, Vitest.
+
+Les 7 étapes de livraison sont terminées. L'authentification et les données sont **fictives** : elles sont isolées derrière deux interfaces, à remplacer par le SSO et la base de données internes (voir plus bas).
 
 ## Démarrer
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000, puis choisir un compte fictif
-npm test           # tests unitaires (droits, périmètres, repositories, audit, session)
-npm run build      # build de production (SESSION_SECRET obligatoire pour `npm start`)
+npm run dev          # http://localhost:3000, puis choisir un compte fictif
+npm test             # 80 tests : droits, périmètres, règles métier, gates, audit…
+npm run typecheck && npm run lint
+npm run build        # build de production
+SESSION_SECRET="une-chaine-aleatoire-d-au-moins-32-caracteres" npm start
 ```
 
-## Comptes de démonstration
+`SESSION_SECRET` (32 caractères minimum) est **obligatoire en production**. Il signe le cookie de session. Les données sont en mémoire : elles sont réinitialisées à chaque redémarrage du serveur. Leurs dates sont calculées par rapport au jour de démarrage, pour que la démonstration reste réaliste.
 
-| Rôle | Comptes |
+## Comptes de démonstration (10 utilisateurs)
+
+| Rôle | Comptes | Écran d'accueil |
+|---|---|---|
+| Membre de cellule | Léa Garnier, Thomas Roux (Dév.), Inès Fontaine (Infra), Hugo Lambert (Data) | Vue Cellule `/cellule` |
+| Porteur de projet | Julien Moreau (Dév.), Sophie Lefèvre (Infra), Karim Haddad (Data) | Vue Projet `/projets` |
+| Directeur de programme | Philippe Durand (Modernisation du SI), Nadia Benali (Expérience client) | Vue Macro `/macro` |
+| Administrateur | Claire Martin | `/admin/utilisateurs` (voit tout) |
+
+**Jeu de données** : 2 programmes et 5 projets, dans des phases et des situations contrastées.
+
+| Projet | Phase | Situation de démonstration |
+|---|---|---|
+| PRJ-001 Portail collaborateurs | Exécution | Météo orange, jalon clé du pilote en retard, tâche bloquée (API RH), livrable rejeté |
+| PRJ-002 Migration cloud privé | Planification | Budget pas encore entièrement ventilé ; **demande de report de date en attente** |
+| PRJ-003 Outillage DevOps | Cadrage | Fiche à compléter : l'écran indique précisément ce qui manque pour passer en Planification |
+| PRJ-004 Référentiel client unique | Exécution | Météo rouge en retard, dérapage de coût, risque critique, changement de budget déjà approuvé |
+| PRJ-005 Baromètre satisfaction | Initialisation | **Passage en Cadrage soumis**, en attente de la décision de Nadia Benali |
+
+Le jeu comprend aussi un arbitrage rendu, 6 risques, 6 actions, des historiques de météo et l'historique des gates.
+
+**Parcours suggéré** :
+1. Léa met à jour une tâche, signale un blocage, saisit ses temps et dépose un livrable.
+2. Julien résout le blocage, valide le livrable et publie sa météo. Sur Outillage, il complète la fiche et la checklist jusqu'à pouvoir soumettre le passage de phase.
+3. Philippe valide ce passage, ce qui fige la référence. Il tranche ensuite le report de date demandé par Sophie.
+4. Claire consulte le journal d'audit et vérifie son intégrité.
+
+## Fonctionnalités par rôle
+
+- **Membre de cellule (Vue Cellule)** : ses tâches en liste ou en kanban, l'avancement et le statut, la feuille de temps hebdomadaire, le signalement de blocage, le dépôt de livrables avec versions.
+- **Porteur (Vue Projet)** :
+  - synthèse et planning (Gantt, lots, tâches, jalons) ;
+  - équipe et allocation, budget prévu et consommé, registre des risques et actions ;
+  - validation des livrables, météo hebdomadaire ;
+  - onglet Gouvernance : fiche, checklist, gates, demandes de changement ;
+  - création de projet depuis un modèle, **dans sa cellule uniquement**, sans possibilité de suppression.
+- **Directeur (Vue Macro)** : tableau de bord consolidé (KPI délai, coût, risques, météos), roadmap, décisions (gates, changements), arbitrages (dont suspension et réactivation d'un projet).
+- **Administrateur** : utilisateurs et rôles, référentiels, modèles de projet, suppression logique de projet. Il **voit tout** en lecture.
+
+## Protocole projet (non contournable, appliqué côté serveur)
+
+- Cycle de vie Initialisation → Cadrage → Planification → Exécution → Clôture, sans saut ni retour.
+- Chaque transition est un **gate** : champs obligatoires, checklist, livrables validés et exigences structurelles. La validation revient au niveau supérieur, avec séparation des pouvoirs. Le blocage est expliqué : « Pour passer en Planification, il manque : … ».
+- La référence (périmètre, budget, dates et jalons clés) est **figée à la sortie de Cadrage**. Ensuite, toute modification passe par une **demande de changement** approuvée.
+- La **météo hebdomadaire est obligatoire**. Une relance est envoyée le jeudi. Après le vendredi 18 h, une alerte part au porteur et au directeur.
+- **Journal d'audit immuable** : qui, quoi, quand, avant et après. Les événements sont chaînés par SHA-256 et l'intégrité est vérifiée à chaque consultation.
+- Les projets sont créés **uniquement à partir d'un modèle standardisé**.
+
+Chaque page revérifie la permission. Chaque service vérifie le rôle **et** le périmètre avant toute lecture ou écriture. Le menu n'est qu'un confort.
+
+## Où brancher le SSO et la base de données internes
+
+Tous les points de remplacement sont marqués dans le code :
+
+```bash
+grep -rn "TODO: brancher" src
+```
+
+### SSO interne
+
+| Fichier | À faire |
 |---|---|
-| Membre de cellule | Léa Garnier, Thomas Roux (Dév.), Inès Fontaine (Infra), Hugo Lambert (Data) |
-| Porteur de projet | Julien Moreau (Dév.), Sophie Lefèvre (Infra), Karim Haddad (Data) |
-| Directeur de programme | Philippe Durand (Modernisation du SI), Nadia Benali (Expérience client) |
-| Administrateur | Claire Martin |
+| `src/server/auth/auth-provider.ts` | Contrat `AuthProvider` (`getCurrentUser`, `login`, `logout`, `getMethodeConnexion`) — **ne pas modifier** |
+| `src/server/auth/auth-fictive.ts` | Implémentation fictive (choix d'un compte) — à remplacer par une classe OIDC / SAML |
+| `src/server/auth/index.ts` | `getAuthProvider()` : retourner la nouvelle implémentation |
+| `src/server/auth/session-cookie.ts`, `src/proxy.ts` | Cookie de session et redirection : à aligner sur le SSO |
+| `src/domain/entities.ts` (`Utilisateur.idExterne`), `src/server/data/repositories.ts` | Correspondance entre l'identité SSO et l'utilisateur interne |
+| `src/server/services/admin.ts` | Création d'utilisateur : à transformer en provisionnement depuis l'annuaire |
 
-## Où brancher le SSO et la BDD internes
+Avec `getMethodeConnexion()` de type `redirection`, l'écran de connexion affiche automatiquement un bouton unique vers le fournisseur d'identité. Les rôles et les cellules restent gérés dans l'application.
 
-- **SSO** : implémenter `AuthProvider` (`src/server/auth/auth-provider.ts`) et le retourner dans `src/server/auth/index.ts`.
-- **BDD** : implémenter `Repositories` (`src/server/data/repositories.ts`) et le retourner dans `src/server/data/index.ts`.
-- Tous les points sont marqués `TODO: brancher SSO interne` / `TODO: brancher BDD interne` (`grep -rn "TODO: brancher" src`).
+### Base de données interne
+
+| Fichier | À faire |
+|---|---|
+| `src/server/data/repositories.ts` | Une interface par entité, filtres simples traduisibles en SQL — **ne pas modifier** |
+| `src/server/data/memory/*` | Implémentation en mémoire et données fictives — à remplacer, ces fichiers disparaissent |
+| `src/server/data/index.ts` | `getRepositories()` : retourner l'implémentation BDD |
+| `AuditRepository` | Table en INSERT seul (aucun droit UPDATE/DELETE). `src/server/audit/integrite.ts` (chaînage SHA-256) est réutilisable tel quel |
+| `src/app/(app)/cellule/actions.ts`, `src/server/services/livrables.ts` | Stockage des fichiers déposés (GED) ; seule la clé est conservée en base |
+| `src/server/services/relances.ts` | Relances météo : à appeler depuis l'ordonnanceur interne (job horaire) |
+
+Aucun composant ni aucune page n'accède aux données directement. Tout passe par `src/server/services/*`, qui appellent les repositories.
+
+## Architecture
+
+```
+src/
+  domain/        règles pures : enums, entités, cycle de vie, matrice des droits, gates, règles métier
+  lib/           utilitaires (dates Europe/Paris, formulaires zod, frise…)
+  server/
+    auth/        AuthProvider (fictif) + session signée
+    access/      session, contexte utilisateur, périmètres → filtres
+    data/        interfaces Repositories + implémentation mémoire
+    audit/       chaînage d'intégrité
+    services/    cas d'usage : contrôle d'accès → règles → écriture → audit → notification
+  app/           pages (App Router) et Server Actions, par vue
+  components/    UI : layout, formulaires, vues Cellule / Projet / Macro
+tests/           Vitest
+docs/            documentation par étape
+```
 
 ## Documentation
 
-- [Modèle de données et matrice des droits](docs/01-modele-donnees-et-droits.md)
-- [Architecture, authentification, accès aux données, RBAC](docs/02-architecture.md)
-- [Vue Cellule](docs/03-vue-cellule.md)
-- [Vue Projet](docs/04-vue-projet.md)
-- [Vue Macro](docs/05-vue-macro.md)
-- [Workflow, gates, changements, audit](docs/06-workflow-gates-audit.md)
+1. [Modèle de données et matrice des droits](docs/01-modele-donnees-et-droits.md)
+2. [Architecture, authentification, accès aux données, RBAC](docs/02-architecture.md)
+3. [Vue Cellule](docs/03-vue-cellule.md)
+4. [Vue Projet](docs/04-vue-projet.md)
+5. [Vue Macro](docs/05-vue-macro.md)
+6. [Workflow, gates, changements, audit](docs/06-workflow-gates-audit.md)
+
+## Hypothèses et limites connues
+
+- Les données sont en mémoire (voir ci-dessus). Les fichiers déposés ne sont pas conservés : seuls leurs métadonnées et leurs versions le sont.
+- Les relances météo sont déclenchées à la navigation, au plus toutes les 10 minutes, en attendant l'ordonnanceur interne.
+- L'édition fine des gates d'un modèle n'a pas d'écran : les modèles se consultent et s'activent dans l'administration, et sont définis dans les données de référence.
+- Les données de démonstration n'ont pas d'historique d'audit antérieur au démarrage : le journal se remplit avec les actions effectuées.
+- Le retour à une phase antérieure n'est pas prévu (cycle strictement linéaire).
