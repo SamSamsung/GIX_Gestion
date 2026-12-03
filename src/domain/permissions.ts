@@ -25,6 +25,7 @@ export const PERMISSIONS = [
   "projet.creer", // uniquement à partir d'un modèle standardisé
   "projet.modifier", // fiche projet hors valeurs de référence
   "projet.suspendre", // via arbitrage
+  "projet.supprimer", // suppression logique
   // Opérationnel (Vue Cellule)
   "tache.lire",
   "tache.creer",
@@ -79,6 +80,8 @@ export const Perimetre = {
   PROJETS_AFFECTES: "PROJETS_AFFECTES",
   /** Projets dont l'utilisateur est porteur. */
   PROJETS_PORTES: "PROJETS_PORTES",
+  /** Projets de la cellule de l'utilisateur (Utilisateur.celluleId = Projet.celluleId). */
+  CELLULE: "CELLULE",
   /** Programmes dirigés par l'utilisateur, et tous leurs projets. */
   PROGRAMMES_DIRIGES: "PROGRAMMES_DIRIGES",
   /** Tout. Réservé à l'administration. */
@@ -88,8 +91,22 @@ export type Perimetre = (typeof Perimetre)[keyof typeof Perimetre];
 
 type Droits = Partial<Record<Permission, Perimetre>>;
 
-const { SOI, PROJETS_AFFECTES: AFF, PROJETS_PORTES: PORT, PROGRAMMES_DIRIGES: PROG, GLOBAL } =
-  Perimetre;
+/** Toutes les permissions de consultation, sur le périmètre GLOBAL. */
+function lectureGlobale(): Droits {
+  const estLecture = (p: Permission) => p.endsWith(".lire");
+  return Object.fromEntries(
+    PERMISSIONS.filter(estLecture).map((p) => [p, Perimetre.GLOBAL]),
+  ) as Droits;
+}
+
+const {
+  SOI,
+  PROJETS_AFFECTES: AFF,
+  PROJETS_PORTES: PORT,
+  CELLULE,
+  PROGRAMMES_DIRIGES: PROG,
+  GLOBAL,
+} = Perimetre;
 
 /**
  * MATRICE DES DROITS — permission absente = refus.
@@ -113,6 +130,9 @@ export const MATRICE_DROITS: Record<Role, Droits> = {
 
   [Role.PORTEUR_PROJET]: {
     "projet.lire": PORT,
+    // Création depuis un modèle, uniquement dans SA cellule ; il en devient porteur.
+    // Pas de "projet.supprimer" pour le porteur.
+    "projet.creer": CELLULE,
     "projet.modifier": PORT,
     "tache.lire": PORT,
     "tache.creer": PORT,
@@ -170,15 +190,16 @@ export const MATRICE_DROITS: Record<Role, Droits> = {
   },
 
   [Role.ADMIN]: {
-    // L'admin gère la structure et les référentiels, PAS le contenu des projets.
-    "portefeuille.lire": GLOBAL,
+    // L'admin VOIT TOUT (lecture globale) et gère structure, utilisateurs,
+    // référentiels et modèles. Il ne saisit pas le contenu opérationnel des
+    // projets (tâches, météo, gates…) : ce sont les acteurs du projet qui le font.
+    ...lectureGlobale(),
     "portefeuille.gerer": GLOBAL,
-    "programme.lire": GLOBAL,
     "programme.gerer": GLOBAL,
+    "projet.supprimer": GLOBAL,
     "utilisateur.gerer": GLOBAL,
     "referentiel.gerer": GLOBAL,
     "modele.gerer": GLOBAL,
-    "audit.lire": GLOBAL,
     "notification.lire": SOI,
   },
 };
@@ -194,12 +215,14 @@ export interface ContexteUtilisateur {
   projetsAffectes: ReadonlySet<Id>;
   projetsPortes: ReadonlySet<Id>;
   programmesDiriges: ReadonlySet<Id>;
+  celluleId: Id | null;
 }
 
 /** Ce que le serveur sait de la ressource visée. */
 export interface ContexteRessource {
   projetId?: Id | null;
   programmeId?: Id | null;
+  celluleId?: Id | null;
   /** Assignés / auteur / déposant / destinataire, selon la ressource. */
   proprietaireIds?: readonly Id[];
 }
@@ -222,6 +245,8 @@ export function estDansPerimetre(
       return !!r.projetId && user.projetsAffectes.has(r.projetId);
     case Perimetre.PROJETS_PORTES:
       return !!r.projetId && user.projetsPortes.has(r.projetId);
+    case Perimetre.CELLULE:
+      return !!r.celluleId && r.celluleId === user.celluleId;
     case Perimetre.PROGRAMMES_DIRIGES:
       return !!r.programmeId && user.programmesDiriges.has(r.programmeId);
   }
@@ -265,6 +290,14 @@ export const REGLES_METIER = {
    *  ne sont modifiables que par une DemandeChangement approuvée, dès le
    *  gate de Cadrage validé. */
   referenceSousControleChangement: true,
+  /** Création de projet : toujours depuis un modèle actif.
+   *  - Porteur : `celluleId` forcé à SA cellule, `porteurId` = lui-même.
+   *  - Directeur : dans un de SES programmes ; le porteur désigné doit
+   *    appartenir à la cellule choisie. */
+  creationProjet: { modeleObligatoire: true, porteurDansCellule: true },
+  /** Suppression = logique (supprimeLe), réservée à l'admin, auditée.
+   *  Un projet supprimé disparaît des vues mais reste dans l'audit. */
+  suppressionLogiqueUniquement: true,
   /** Un projet SUSPENDU ou ARCHIVÉ est en lecture seule. */
   lectureSeuleSiNonActif: true,
   /** Météo due chaque vendredi 18 h ; relance le vendredi matin, alerte

@@ -58,7 +58,7 @@ export interface Utilisateur extends Horodatage {
   prenom: string;
   nom: string;
   role: Role;
-  celluleId: Id | null; // rattachement opérationnel (membres de cellule)
+  celluleId: Id | null; // cellule de rattachement (membres et porteurs ; borne la création de projets)
   actif: boolean;
 }
 
@@ -126,6 +126,7 @@ export interface Projet extends Horodatage {
   nom: string;
   description: string;
   porteurId: Id; // Utilisateur de rôle PORTEUR_PROJET
+  celluleId: Id; // cellule propriétaire (= cellule du porteur créateur)
   phase: Phase;
   statut: StatutProjet;
 
@@ -148,6 +149,10 @@ export interface Projet extends Horodatage {
   /** Dénormalisation de la dernière météo publiée (lecture rapide en vue Macro). */
   derniereMeteo: Meteo | null;
   derniereMeteoLe: DateISO | null;
+
+  /** Suppression LOGIQUE uniquement (traçabilité/audit) : jamais d'effacement physique. */
+  supprimeLe: DateHeureISO | null;
+  supprimeParId: Id | null;
 }
 
 export interface Lot extends Horodatage {
