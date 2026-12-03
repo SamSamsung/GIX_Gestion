@@ -1,5 +1,6 @@
 "use client";
 
+import { soumettreSans } from "@/lib/soumission";
 import { useActionState, useState } from "react";
 import { LIBELLE_STATUT_TACHE, type StatutTache } from "@/domain";
 import { ETAT_INITIAL } from "@/lib/etat-action";
@@ -26,7 +27,7 @@ export function FormulaireAvancement({
   const bloquee = statut === "BLOQUEE";
 
   return (
-    <form action={action} className="flex flex-col gap-5">
+    <form onSubmit={soumettreSans(action)} className="flex flex-col gap-5">
       <input type="hidden" name="tacheId" value={tacheId} />
       <div className="flex flex-col gap-2">
         <Label htmlFor="avancement">Avancement</Label>

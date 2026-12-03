@@ -3,7 +3,7 @@
 Application web interne de gestion de projet : Portefeuille > Programme > Projet > Lot > Tâche.
 Stack : Next.js 16 (App Router), TypeScript, Tailwind CSS 4, shadcn/ui.
 
-**Avancement** : étapes 1 (modèle de données et droits), 2 (authentification, données, RBAC, navigation) et 3 (Vue Cellule) livrées.
+**Avancement** : étapes 1 (modèle de données et droits), 2 (authentification, données, RBAC, navigation), 3 (Vue Cellule) et 4 (Vue Projet) livrées.
 
 ## Démarrer
 
@@ -34,3 +34,4 @@ npm run build      # build de production (SESSION_SECRET obligatoire pour `npm s
 - [Modèle de données et matrice des droits](docs/01-modele-donnees-et-droits.md)
 - [Architecture, authentification, accès aux données, RBAC](docs/02-architecture.md)
 - [Vue Cellule](docs/03-vue-cellule.md)
+- [Vue Projet](docs/04-vue-projet.md)

@@ -1,5 +1,6 @@
 "use client";
 
+import { soumettreSans } from "@/lib/soumission";
 import { useActionState, useMemo, useState } from "react";
 import { ETAT_INITIAL } from "@/lib/etat-action";
 import { libelleJour } from "@/lib/dates";
@@ -35,7 +36,7 @@ export function FeuilleTemps({ feuille }: { feuille: FeuilleDeTemps }) {
   }
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form onSubmit={soumettreSans(action)} className="flex flex-col gap-4">
       <input type="hidden" name="semaine" value={feuille.semaine} />
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full min-w-[46rem] text-sm">

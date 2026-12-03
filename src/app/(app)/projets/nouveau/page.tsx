@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
 import { exigerPermission } from "@/server/access/session";
+import { optionsCreation } from "@/server/services/projet/creation";
 import { PageHeader } from "@/components/page-header";
-import { EnPreparation } from "@/components/en-preparation";
+import { AssistantCreation } from "@/components/projet/assistant-creation";
+import { actionCreerProjet } from "../actions";
 
 export const metadata: Metadata = { title: "Nouveau projet" };
 
 export default async function Page() {
-  await exigerPermission("projet.creer");
+  const session = await exigerPermission("projet.creer");
+  const options = await optionsCreation(session);
   return (
     <>
-      <PageHeader titre="Nouveau projet" description="Créez un projet à partir d'un modèle standardisé." />
-      <EnPreparation etape={4} contenu={["Assistant pas à pas : modèle, programme, informations d'initialisation", "Création limitée à votre cellule (porteur) ou à vos programmes (directeur)"]} />
+      <PageHeader titre="Nouveau projet" description="Tout projet est créé à partir d'un modèle standardisé et démarre en Initialisation." />
+      <AssistantCreation options={options} action={actionCreerProjet} />
     </>
   );
 }

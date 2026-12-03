@@ -1,5 +1,6 @@
 "use client";
 
+import { soumettreSans } from "@/lib/soumission";
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { ETAT_INITIAL } from "@/lib/etat-action";
@@ -15,7 +16,7 @@ export function FormulaireDepot({ livrableId, tailleMaxOctets }: { livrableId: s
   const maxMo = tailleMaxOctets / 1024 / 1024;
 
   return (
-    <form action={action} className="flex flex-col gap-5">
+    <form onSubmit={soumettreSans(action)} className="flex flex-col gap-5">
       <input type="hidden" name="livrableId" value={livrableId} />
       <div className="flex flex-col gap-2">
         <Label htmlFor="fichier">Fichier</Label>

@@ -56,3 +56,28 @@ export function libelleSemaine(semaine: string): string {
   const jours = joursDeSemaine(semaine);
   return `Semaine ${semaine.slice(-2)} · du ${libelleDateCourte(jours[0]!)} au ${libelleDateCourte(jours[6]!)}`;
 }
+
+/**
+ * Heure locale (Paris) décomposée, pour les échéances « vendredi 18 h ».
+ * `jourSemaine` : 1 = lundi … 7 = dimanche.
+ */
+export function heureLocale(maintenant = new Date()): { date: string; jourSemaine: number; heure: number } {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: FUSEAU,
+    weekday: "short",
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(maintenant);
+  const jours: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
+  return {
+    date: aujourdhuiISO(maintenant),
+    jourSemaine: jours[parts.find((p) => p.type === "weekday")?.value ?? "Mon"] ?? 1,
+    heure: Number(parts.find((p) => p.type === "hour")?.value ?? 0),
+  };
+}
+
+/** Vrai si on a dépassé vendredi 18 h (heure de Paris) dans la semaine courante. */
+export function echeanceMeteoDepassee(maintenant = new Date()): boolean {
+  const { jourSemaine, heure } = heureLocale(maintenant);
+  return jourSemaine > 5 || (jourSemaine === 5 && heure >= 18);
+}

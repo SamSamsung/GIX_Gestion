@@ -1,5 +1,6 @@
 "use client";
 
+import { soumettreSans } from "@/lib/soumission";
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { ETAT_INITIAL } from "@/lib/etat-action";
@@ -14,7 +15,7 @@ export function FormulaireBlocage({ tacheId, longueurMin }: { tacheId: string; l
   const manque = Math.max(0, longueurMin - texte.trim().length);
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form onSubmit={soumettreSans(action)} className="flex flex-col gap-4">
       <input type="hidden" name="tacheId" value={tacheId} />
       <div className="flex flex-col gap-2">
         <Label htmlFor="description">Qu&apos;est-ce qui vous bloque ?</Label>

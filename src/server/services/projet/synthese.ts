@@ -1,0 +1,118 @@
+import "server-only";
+import {
+  SEUIL_CRITICITE_ELEVEE,
+  StatutAction,
+  StatutBlocage,
+  StatutLivrable,
+  StatutRisque,
+  StatutTache,
+  type Centimes,
+  type EtatMeteo,
+  type Id,
+  type Projet,
+  type Tache,
+} from "@/domain";
+import { aujourdhuiISO } from "@/lib/dates";
+import { getRepositories } from "@/server/data";
+import type { Session } from "@/server/access/session";
+import { nomComplet } from "../commun";
+import { droitsSurProjet, projetAutorise, type DroitsProjet } from "./acces";
+import { etatsMeteo } from "./meteo";
+
+/** Avancement global : moyenne des tâches pondérée par la charge estimée (1 h par défaut). */
+export function avancementPondere(taches: Pick<Tache, "avancement" | "chargeEstimeeHeures">[]): number {
+  if (taches.length === 0) return 0;
+  let poids = 0;
+  let somme = 0;
+  for (const t of taches) {
+    const p = t.chargeEstimeeHeures && t.chargeEstimeeHeures > 0 ? t.chargeEstimeeHeures : 1;
+    poids += p;
+    somme += p * t.avancement;
+  }
+  return Math.round(somme / poids);
+}
+
+export interface EnTeteProjet {
+  projet: Projet;
+  programme: { id: Id; nom: string };
+  porteur: string;
+  cellule: string;
+  etatMeteo: EtatMeteo;
+  droits: DroitsProjet;
+}
+
+export async function obtenirEnTeteProjet(session: Session, projetId: Id): Promise<EnTeteProjet> {
+  const projet = await projetAutorise(session, projetId, "projet.lire");
+  const repos = getRepositories();
+  const [programme, porteur, cellule, etats] = await Promise.all([
+    repos.programmes.trouverParId(projet.programmeId),
+    repos.utilisateurs.trouverParId(projet.porteurId),
+    repos.cellules.trouverParId(projet.celluleId),
+    etatsMeteo([projet]),
+  ]);
+  return {
+    projet,
+    programme: { id: projet.programmeId, nom: programme?.nom ?? "—" },
+    porteur: nomComplet(porteur),
+    cellule: cellule?.libelle ?? "—",
+    etatMeteo: etats.get(projet.id)!,
+    droits: droitsSurProjet(session, projet),
+  };
+}
+
+export interface SyntheseProjet {
+  avancement: number;
+  taches: { total: number; terminees: number; enRetard: number; bloquees: number };
+  budget: { total: Centimes | null; consomme: Centimes; prevu: Centimes } | null;
+  prochainsJalons: { id: Id; nom: string; datePrevue: string; estCle: boolean; enRetard: boolean }[];
+  risquesEleves: { id: Id; titre: string; criticite: number }[] | null;
+  actionsEnRetard: number | null;
+  livrablesAValider: number | null;
+  blocagesOuverts: number | null;
+  heuresSaisies: number;
+}
+
+export async function obtenirSynthese(session: Session, projetId: Id): Promise<SyntheseProjet> {
+  const projet = await projetAutorise(session, projetId, "projet.lire");
+  const d = droitsSurProjet(session, projet);
+  const repos = getRepositories();
+  const [taches, lignes, jalons, risques, actions, livrables, blocages, temps] = await Promise.all([
+    repos.taches.lister({ projetId }),
+    d["budget.lire"] ? repos.lignesBudget.lister({ projetId }) : Promise.resolve(null),
+    repos.jalons.lister({ projetId }, { trierPar: "datePrevue" }),
+    d["risque.lire"] ? repos.risques.lister({ projetId }) : Promise.resolve(null),
+    d["risque.lire"] ? repos.actions.lister({ projetId }) : Promise.resolve(null),
+    repos.livrables.lister({ projetId, statut: StatutLivrable.DEPOSE }),
+    d["blocage.lire"] ? repos.blocages.compter({ projetId, statut: StatutBlocage.OUVERT }) : Promise.resolve(null),
+    repos.saisiesTemps.lister({ projetId }),
+  ]);
+  const jour = aujourdhuiISO();
+  return {
+    avancement: avancementPondere(taches),
+    taches: {
+      total: taches.length,
+      terminees: taches.filter((t) => t.statut === StatutTache.TERMINEE).length,
+      enRetard: taches.filter((t) => t.statut !== StatutTache.TERMINEE && !!t.dateEcheance && t.dateEcheance < jour).length,
+      bloquees: taches.filter((t) => t.statut === StatutTache.BLOQUEE).length,
+    },
+    budget: lignes
+      ? { total: projet.budgetTotal, consomme: lignes.reduce((s, l) => s + l.consomme, 0), prevu: lignes.reduce((s, l) => s + l.prevu, 0) }
+      : null,
+    prochainsJalons: jalons
+      .filter((j) => !j.dateReelle)
+      .slice(0, 4)
+      .map((j) => ({ id: j.id, nom: j.nom, datePrevue: j.datePrevue, estCle: j.estCle, enRetard: j.datePrevue < jour })),
+    risquesEleves: risques
+      ? risques
+          .filter((r) => r.statut !== StatutRisque.CLOS && r.criticite >= SEUIL_CRITICITE_ELEVEE)
+          .sort((a, b) => b.criticite - a.criticite)
+          .map((r) => ({ id: r.id, titre: r.titre, criticite: r.criticite }))
+      : null,
+    actionsEnRetard: actions
+      ? actions.filter((a) => (a.statut === StatutAction.A_FAIRE || a.statut === StatutAction.EN_COURS) && a.echeance < jour).length
+      : null,
+    livrablesAValider: d["livrable.valider"] ? livrables.length : null,
+    blocagesOuverts: blocages,
+    heuresSaisies: temps.reduce((s, t) => s + t.heures, 0),
+  };
+}

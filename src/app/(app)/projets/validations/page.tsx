@@ -1,16 +1,27 @@
 import type { Metadata } from "next";
 import { exigerPermission } from "@/server/access/session";
+import { listerLivrablesAValider } from "@/server/services/projet/livrables-projet";
 import { PageHeader } from "@/components/page-header";
-import { EnPreparation } from "@/components/en-preparation";
+import { CarteLivrable } from "@/components/projet/carte-livrable";
+import { Card, CardContent } from "@/components/ui/card";
 
 export const metadata: Metadata = { title: "À valider" };
 
-export default async function Page() {
-  await exigerPermission("livrable.valider");
+export default async function PageValidations() {
+  const session = await exigerPermission("livrable.valider");
+  const livrables = await listerLivrablesAValider(session);
   return (
     <>
-      <PageHeader titre="À valider" description="Livrables déposés en attente de votre validation." />
-      <EnPreparation etape={4} contenu={["Livrables à valider ou rejeter (avec motif)"]} />
+      <PageHeader titre="Livrables à valider" description="Livrables déposés sur vos projets, en attente de votre décision. Un rejet doit être motivé." />
+      <Card>
+        <CardContent className="divide-y">
+          {livrables.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">Rien à valider pour le moment.</p>
+          ) : (
+            livrables.map((l) => <CarteLivrable key={l.id} l={l} afficherProjet />)
+          )}
+        </CardContent>
+      </Card>
     </>
   );
 }
