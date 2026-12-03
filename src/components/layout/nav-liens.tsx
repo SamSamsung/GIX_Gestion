@@ -1,0 +1,86 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  BookOpen,
+  CalendarRange,
+  CheckCheck,
+  Clock,
+  FileStack,
+  FolderKanban,
+  Gavel,
+  LayoutDashboard,
+  ListChecks,
+  Plus,
+  ScrollText,
+  Shapes,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import type { IconeNavigation, SectionNavigation } from "@/config/navigation";
+import { cn } from "@/lib/utils";
+
+const ICONES: Record<IconeNavigation, LucideIcon> = {
+  taches: ListChecks,
+  temps: Clock,
+  livrables: FileStack,
+  projets: FolderKanban,
+  nouveau: Plus,
+  valider: CheckCheck,
+  tableauBord: LayoutDashboard,
+  roadmap: CalendarRange,
+  decisions: Gavel,
+  audit: ScrollText,
+  utilisateurs: Users,
+  referentiels: BookOpen,
+  modeles: Shapes,
+};
+
+/** Entrée active = correspondance la plus longue (évite d'allumer /projets sur /projets/nouveau). */
+function hrefActif(pathname: string, sections: SectionNavigation[]): string | null {
+  const hrefs = sections.flatMap((s) => s.entrees.map((e) => e.href));
+  return (
+    hrefs
+      .filter((h) => pathname === h || pathname.startsWith(`${h}/`))
+      .sort((a, b) => b.length - a.length)[0] ?? null
+  );
+}
+
+export function NavLiens({ sections, onNavigate }: { sections: SectionNavigation[]; onNavigate?: () => void }) {
+  const pathname = usePathname();
+  const actif = hrefActif(pathname, sections);
+  return (
+    <nav aria-label="Navigation principale" className="flex flex-col gap-6">
+      {sections.map((section) => (
+        <div key={section.titre}>
+          <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted">
+            {section.titre}
+          </p>
+          <ul className="flex flex-col gap-0.5">
+            {section.entrees.map((e) => {
+              const Icone = ICONES[e.icone];
+              const courant = e.href === actif;
+              return (
+                <li key={e.href}>
+                  <Link
+                    href={e.href}
+                    onClick={onNavigate}
+                    aria-current={courant ? "page" : undefined}
+                    className={cn(
+                      "flex items-center gap-3 rounded-md px-3 py-2 text-sm text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
+                      courant && "bg-sidebar-accent font-medium text-sidebar-foreground",
+                    )}
+                  >
+                    <Icone className="size-4 shrink-0" aria-hidden />
+                    {e.libelle}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
