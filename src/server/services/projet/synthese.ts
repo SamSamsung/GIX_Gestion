@@ -3,6 +3,7 @@ import {
   SEUIL_CRITICITE_ELEVEE,
   StatutAction,
   StatutBlocage,
+  StatutDemande,
   StatutLivrable,
   StatutRisque,
   StatutTache,
@@ -18,6 +19,7 @@ import type { Session } from "@/server/access/session";
 import { nomComplet } from "../commun";
 import { droitsSurProjet, projetAutorise, type DroitsProjet } from "./acces";
 import { etatsMeteo } from "./meteo";
+import { evaluerGateProjet } from "./gouvernance";
 
 /** Avancement global : moyenne des tâches pondérée par la charge estimée (1 h par défaut). */
 export function avancementPondere(taches: Pick<Tache, "avancement" | "chargeEstimeeHeures">[]): number {
@@ -39,16 +41,19 @@ export interface EnTeteProjet {
   cellule: string;
   etatMeteo: EtatMeteo;
   droits: DroitsProjet;
+  gate: { cible: string; message: string | null; pret: boolean; demandeEnAttente: boolean };
 }
 
 export async function obtenirEnTeteProjet(session: Session, projetId: Id): Promise<EnTeteProjet> {
   const projet = await projetAutorise(session, projetId, "projet.lire");
   const repos = getRepositories();
-  const [programme, porteur, cellule, etats] = await Promise.all([
+  const [programme, porteur, cellule, etats, ev, enAttente] = await Promise.all([
     repos.programmes.trouverParId(projet.programmeId),
     repos.utilisateurs.trouverParId(projet.porteurId),
     repos.cellules.trouverParId(projet.celluleId),
     etatsMeteo([projet]),
+    evaluerGateProjet(projet),
+    repos.demandesPassagePhase.compter({ projetId, statut: StatutDemande.SOUMISE }),
   ]);
   return {
     projet,
@@ -57,6 +62,7 @@ export async function obtenirEnTeteProjet(session: Session, projetId: Id): Promi
     cellule: cellule?.libelle ?? "—",
     etatMeteo: etats.get(projet.id)!,
     droits: droitsSurProjet(session, projet),
+    gate: { cible: ev.cible, message: ev.message, pret: ev.pret, demandeEnAttente: enAttente > 0 },
   };
 }
 

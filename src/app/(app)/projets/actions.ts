@@ -15,6 +15,14 @@ import { resoudreBlocage } from "@/server/services/blocages";
 import { executer } from "@/server/services/executer-action";
 import { ajouterLigneBudget, modifierLigneBudget, supprimerLigneBudget } from "@/server/services/projet/budget";
 import { creerProjet } from "@/server/services/projet/creation";
+import {
+  annulerPassage,
+  cocherChecklist,
+  modifierFiche,
+  soumettreChangement,
+  soumettrePassage,
+  type DonneesChangement,
+} from "@/server/services/projet/gouvernance";
 import { affecterRessource, modifierAffectation, retirerRessource } from "@/server/services/projet/equipe";
 import { creerLivrableAttendu, rejeterLivrable, validerLivrable } from "@/server/services/projet/livrables-projet";
 import { publierMeteo } from "@/server/services/projet/meteo";
@@ -296,4 +304,70 @@ export async function actionCreerProjet(_: EtatAction, f: FormData): Promise<Eta
   if (r.statut === "erreur") return r;
   revalidatePath("/projets");
   redirect(`/projets/${id}?cree=1`);
+}
+
+// --- Gouvernance : fiche, checklist, gates, changements ------------------------------
+
+export async function actionModifierFiche(_: EtatAction, f: FormData) {
+  return traiter(
+    f,
+    z.object({
+      projetId: champ.id(),
+      nom: champ.texte(3, 120, "Nommez le projet (3 caractères minimum)."),
+      description: champ.texteOptionnel(1000),
+      objectifs: champ.texteOptionnel(3000),
+      perimetre: champ.texteOptionnel(3000),
+      horsPerimetre: champ.texteOptionnel(3000),
+      beneficiaires: champ.texteOptionnel(500),
+      hypothesesContraintes: champ.texteOptionnel(3000),
+      dateDebut: champ.dateOptionnelle(),
+      dateFin: champ.dateOptionnelle(),
+      budgetTotal: z.preprocess((v) => (v === "" || v === undefined ? null : v), champ.euros().nullable()),
+    }),
+    (d, s) => modifierFiche(s, d.projetId, d),
+  );
+}
+
+export async function actionCocher(_: EtatAction, f: FormData) {
+  return traiter(f, z.object({ projetId: champ.id(), itemId: champ.id(), coche: z.enum(["oui", "non"]) }), async (d, s) => {
+    await cocherChecklist(s, d.projetId, d.itemId, d.coche === "oui");
+  });
+}
+
+export async function actionSoumettrePassage(_: EtatAction, f: FormData) {
+  return traiter(f, z.object({ projetId: champ.id(), commentaire: champ.texteOptionnel(2000) }), async (d, s) => {
+    await soumettrePassage(s, d.projetId, d.commentaire);
+    return "Demande soumise au directeur de programme. Vous serez notifié de sa décision.";
+  });
+}
+
+export async function actionAnnulerPassage(_: EtatAction, f: FormData) {
+  return traiter(f, z.object({ projetId: champ.id(), demandeId: champ.id() }), async (d, s) => {
+    await annulerPassage(s, d.demandeId);
+    return "Demande annulée.";
+  });
+}
+
+export async function actionSoumettreChangement(_: EtatAction, f: FormData) {
+  const base = {
+    projetId: champ.id(),
+    titre: champ.texte(5, 200, "Donnez un titre à la demande (5 caractères minimum)."),
+    justification: champ.texte(15, 3000, "Justifiez la demande (15 caractères minimum)."),
+    impacts: champ.texte(10, 3000, "Décrivez les impacts sur le délai, le coût et les risques (10 caractères minimum)."),
+  };
+  const schema = z.discriminatedUnion("type", [
+    z.object({ ...base, type: z.literal("PERIMETRE"), perimetre: champ.texte(10, 3000, "Décrivez le nouveau périmètre (10 caractères minimum).") }),
+    z.object({ ...base, type: z.literal("BUDGET"), budgetTotal: champ.euros() }),
+    z.object({ ...base, type: z.literal("DATE_CLE"), cible: z.enum(["DATE_DEBUT", "DATE_FIN", "JALON"]), jalonId: champ.idOptionnel(), date: champ.date() }),
+  ]);
+  return traiter(f, schema, async (d, s) => {
+    const valeur: DonneesChangement =
+      d.type === "PERIMETRE"
+        ? { type: "PERIMETRE", perimetre: d.perimetre }
+        : d.type === "BUDGET"
+          ? { type: "BUDGET", budgetTotal: d.budgetTotal }
+          : { type: "DATE_CLE", cible: d.cible, jalonId: d.jalonId, date: d.date };
+    await soumettreChangement(s, d.projetId, { titre: d.titre, justification: d.justification, impacts: d.impacts, valeur });
+    return "Demande de changement soumise au directeur de programme.";
+  });
 }

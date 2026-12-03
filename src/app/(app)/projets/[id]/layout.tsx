@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { ArrowRight, Pause, Archive } from "lucide-react";
-import { LIBELLE_ETAT_METEO, LIBELLE_PHASE, phaseSuivante } from "@/domain";
+import Link from "next/link";
+import { LIBELLE_ETAT_METEO } from "@/domain";
 import { AccesRefuseError, exigerPermission } from "@/server/access/session";
 import { obtenirEnTeteProjet, type EnTeteProjet } from "@/server/services/projet/synthese";
 import { MeteoBadge } from "@/components/projet/meteo-badge";
@@ -21,7 +22,8 @@ export default async function LayoutProjet({ children, params }: { children: Rea
     throw err;
   }
   const { projet, droits } = e;
-  const suivante = phaseSuivante(projet.phase);
+  const { gate } = e;
+  const lienGouv = `/projets/${projet.id}/gouvernance`;
   const onglets = [
     { href: "", libelle: "Synthèse", ok: true },
     { href: "/planning", libelle: "Planning", ok: droits["planning.lire"] },
@@ -29,6 +31,7 @@ export default async function LayoutProjet({ children, params }: { children: Rea
     { href: "/budget", libelle: "Budget", ok: droits["budget.lire"] },
     { href: "/risques", libelle: "Risques et actions", ok: droits["risque.lire"] },
     { href: "/livrables", libelle: "Livrables", ok: droits["livrable.lire"] },
+    { href: "/gouvernance", libelle: "Gouvernance", ok: true, alerte: droits["gate.soumettre"] && gate.pret && !gate.demandeEnAttente },
     { href: "/meteo", libelle: "Météo", ok: droits["meteo.lire"], alerte: droits["meteo.publier"] && e.etatMeteo === "EN_RETARD" },
   ].filter((o) => o.ok);
 
@@ -68,13 +71,21 @@ export default async function LayoutProjet({ children, params }: { children: Rea
             <ArrowRight className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
             <span>
               <strong>Prochaine étape :</strong>{" "}
-              {projet.statut === "ARCHIVE"
-                ? "aucune, le projet est archivé."
-                : projet.statut === "SUSPENDU"
-                  ? "le projet est suspendu par arbitrage ; il reprendra sur décision du directeur de programme."
-                  : suivante
-                    ? `réunir les conditions du passage en ${LIBELLE_PHASE[suivante]}, puis le soumettre au directeur de programme.`
-                    : "faire valider la clôture pour archiver le projet."}
+              {projet.statut === "ARCHIVE" ? (
+                "aucune, le projet est archivé (lecture seule)."
+              ) : projet.statut === "SUSPENDU" ? (
+                "le projet est suspendu par arbitrage ; il reprendra sur décision du directeur de programme."
+              ) : gate.demandeEnAttente ? (
+                <>passage {gate.cible === "Archivage" ? "à l'archivage" : `en ${gate.cible}`} soumis, en attente de la décision du directeur de programme.</>
+              ) : gate.pret ? (
+                <>
+                  toutes les conditions sont réunies : <Link href={lienGouv} className="font-medium text-primary hover:underline">soumettre le passage {gate.cible === "Archivage" ? "à l'archivage" : `en ${gate.cible}`}</Link>.
+                </>
+              ) : (
+                <>
+                  {gate.message} <Link href={lienGouv} className="whitespace-nowrap font-medium text-primary hover:underline">Voir le détail</Link>
+                </>
+              )}
             </span>
           </p>
         </CardContent>
