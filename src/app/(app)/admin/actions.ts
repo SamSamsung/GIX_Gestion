@@ -1,24 +1,14 @@
 "use server";
 
-/** Server Actions d'administration (création de comptes, référentiels, modèles, suppression). */
+/** Server Actions d'administration (référentiels, modèles, suppression). */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { Role } from "@/domain";
 import type { EtatAction } from "@/lib/etat-action";
 import { analyser, champ } from "@/lib/formulaire";
 import { exigerSession } from "@/server/access/session";
-import { changerActivationModele, creerUtilisateur, enregistrerReferentiel, supprimerProjet } from "@/server/services/admin";
+import { changerActivationModele, enregistrerReferentiel, supprimerProjet } from "@/server/services/admin";
 import { executer } from "@/server/services/executer-action";
-
-const role = z.enum(Object.values(Role) as [Role, ...Role[]], { error: "Choisissez un rôle." });
-const champsUtilisateur = {
-  prenom: champ.texte(1, 80, "Le prénom est obligatoire."),
-  nom: champ.texte(1, 80, "Le nom est obligatoire."),
-  email: z.string().trim().email("Adresse électronique invalide."),
-  role,
-  celluleId: champ.idOptionnel(),
-};
 
 async function traiter<S extends z.ZodType>(f: FormData, schema: S, fn: (d: z.infer<S>, s: Awaited<ReturnType<typeof exigerSession>>) => Promise<string | void>, chemin: string): Promise<EtatAction> {
   const session = await exigerSession();
@@ -27,13 +17,6 @@ async function traiter<S extends z.ZodType>(f: FormData, schema: S, fn: (d: z.in
   const r = await executer(() => fn(lu.donnees, session));
   if (r.statut === "succes") revalidatePath(chemin);
   return r;
-}
-
-export async function actionCreerUtilisateur(_: EtatAction, f: FormData) {
-  return traiter(f, z.object(champsUtilisateur), async (d, s) => {
-    await creerUtilisateur(s, d);
-    return `${d.prenom} ${d.nom} est créé(e).`;
-  }, "/admin/utilisateurs");
 }
 
 export async function actionEnregistrerReferentiel(_: EtatAction, f: FormData) {

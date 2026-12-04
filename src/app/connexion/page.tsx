@@ -27,7 +27,7 @@ export default async function PageConnexion() {
             <CardTitle className="text-xl">Connexion</CardTitle>
             <CardDescription>
               {methode.type === "selection"
-                ? "Environnement de démonstration : choisissez un compte fictif. Chaque compte ne voit que son périmètre."
+                ? "Démonstration : choisissez une personne de l'annuaire fictif de l'entreprise, comme si elle venait de s'identifier. Son compte GIX est créé automatiquement à sa première connexion ; son rôle vient de ses groupes dans l'annuaire."
                 : "Connectez-vous avec votre compte d'entreprise."}
             </CardDescription>
           </CardHeader>

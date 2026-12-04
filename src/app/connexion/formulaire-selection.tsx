@@ -14,13 +14,13 @@ export function FormulaireSelection({ comptes }: { comptes: CompteSelectionnable
 
   return (
     <form action={action} className="flex flex-col gap-5">
-      {ROLES.map((role) => {
+      {[...ROLES, null].map((role) => {
         const duRole = comptes.filter((c) => c.role === role);
         if (duRole.length === 0) return null;
         return (
-          <fieldset key={role}>
+          <fieldset key={role ?? "aucun"}>
             <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              {LIBELLE_ROLE[role]}
+              {role ? LIBELLE_ROLE[role] : "Salariés sans accès GIX dans l'annuaire"}
             </legend>
             <div className="grid gap-2 sm:grid-cols-2">
               {duRole.map((c) => (
@@ -32,8 +32,11 @@ export function FormulaireSelection({ comptes }: { comptes: CompteSelectionnable
                     "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
                   )}
                 >
-                  <input type="radio" name="utilisateurId" value={c.id} className="accent-primary" required />
+                  <input type="radio" name="idExterne" value={c.id} className="accent-primary" required />
                   <span className="font-medium">{c.libelle}</span>
+                  {c.premiereConnexion && c.role && (
+                    <span className="ml-auto rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">Première connexion</span>
+                  )}
                 </label>
               ))}
             </div>

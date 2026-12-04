@@ -10,10 +10,12 @@ export interface UtilisateurLigne {
   role: Role;
   cellule: string | null;
   actif: boolean;
+  idExterne: string | null;
+  creeLe: string;
 }
 
 export async function listerUtilisateurs(session: Session): Promise<UtilisateurLigne[]> {
-  verifierAcces(session, "utilisateur.creer", {});
+  verifierAcces(session, "utilisateur.lire", {});
   const repos = getRepositories();
   const [utilisateurs, cellules] = await Promise.all([
     repos.utilisateurs.lister(undefined, { trierPar: "nom" }),
@@ -27,5 +29,7 @@ export async function listerUtilisateurs(session: Session): Promise<UtilisateurL
     role: u.role,
     cellule: u.celluleId ? (cel.get(u.celluleId) ?? null) : null,
     actif: u.actif,
+    idExterne: u.idExterne,
+    creeLe: u.creeLe,
   }));
 }

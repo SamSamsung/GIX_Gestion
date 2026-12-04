@@ -160,7 +160,7 @@ Périmètres :
 | `arbitrage.decider` | — | — | Programmes dirigés | — |
 | `audit.lire` | — | Portés | Programmes dirigés | Global |
 | `notification.lire` | Soi | Soi | Soi | Soi |
-| `utilisateur.creer` (création uniquement) | — | — | — | Global |
+| `utilisateur.lire` (consultation ; les comptes viennent de l'annuaire) | — | — | — | Global |
 | `referentiel.gerer` | — | — | — | Global |
 | `modele.gerer` | — | — | — | Global |
 
@@ -187,5 +187,5 @@ Périmètres :
 | Arbitrage / suspension | — | Directeur du programme |
 | Création de projet (depuis un modèle) | — | Porteur (dans sa cellule) ou directeur (dans ses programmes) |
 | Suppression de projet (logique) | — | Admin uniquement |
-| Création de comptes (nouveaux arrivants), référentiels, modèles | — | Admin |
-| Modification ou désactivation d'un profil existant | — | Personne (géré par l'annuaire avec le SSO) |
+| Référentiels, modèles | — | Admin |
+| Création, modification, désactivation de compte | — | Personne : création automatique à la première connexion, rôle et cellule repris de l'annuaire d'entreprise |

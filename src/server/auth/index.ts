@@ -8,7 +8,7 @@ import { AuthFictive } from "./auth-fictive";
  * TODO: brancher SSO interne — `return new AuthSsoInterne(...)`.
  */
 export function getAuthProvider(): AuthProvider {
-  return new AuthFictive(getRepositories().utilisateurs);
+  return new AuthFictive(getRepositories());
 }
 
 export type { AuthProvider } from "./auth-provider";

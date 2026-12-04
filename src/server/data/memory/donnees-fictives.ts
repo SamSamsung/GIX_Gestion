@@ -127,9 +127,10 @@ const u = (
   nom: string,
   role: Role,
   celluleId: string | null,
+  idExterne: string,
 ): Utilisateur => ({
   id,
-  idExterne: null, // TODO: brancher SSO interne
+  idExterne, // identifiant dans l'annuaire d'entreprise (cf. src/server/auth/annuaire-fictif.ts)
   email: `${prenom}.${nom}`
     .toLowerCase()
     .normalize("NFD")
@@ -144,16 +145,16 @@ const u = (
 });
 
 const utilisateurs: Utilisateur[] = [
-  u("usr_admin", "Claire", "Martin", Role.ADMIN, null),
-  u("usr_dir_si", "Philippe", "Durand", Role.DIRECTEUR_PROGRAMME, null),
-  u("usr_dir_client", "Nadia", "Benali", Role.DIRECTEUR_PROGRAMME, null),
-  u("usr_port_dev", "Julien", "Moreau", Role.PORTEUR_PROJET, "cel_dev"),
-  u("usr_port_infra", "Sophie", "Lefèvre", Role.PORTEUR_PROJET, "cel_infra"),
-  u("usr_port_data", "Karim", "Haddad", Role.PORTEUR_PROJET, "cel_data"),
-  u("usr_mbr_dev1", "Léa", "Garnier", Role.MEMBRE_CELLULE, "cel_dev"),
-  u("usr_mbr_dev2", "Thomas", "Roux", Role.MEMBRE_CELLULE, "cel_dev"),
-  u("usr_mbr_infra", "Inès", "Fontaine", Role.MEMBRE_CELLULE, "cel_infra"),
-  u("usr_mbr_data", "Hugo", "Lambert", Role.MEMBRE_CELLULE, "cel_data"),
+  u("usr_admin", "Claire", "Martin", Role.ADMIN, null, "E1001"),
+  u("usr_dir_si", "Philippe", "Durand", Role.DIRECTEUR_PROGRAMME, null, "E1002"),
+  u("usr_dir_client", "Nadia", "Benali", Role.DIRECTEUR_PROGRAMME, null, "E1003"),
+  u("usr_port_dev", "Julien", "Moreau", Role.PORTEUR_PROJET, "cel_dev", "E1004"),
+  u("usr_port_infra", "Sophie", "Lefèvre", Role.PORTEUR_PROJET, "cel_infra", "E1005"),
+  u("usr_port_data", "Karim", "Haddad", Role.PORTEUR_PROJET, "cel_data", "E1006"),
+  u("usr_mbr_dev1", "Léa", "Garnier", Role.MEMBRE_CELLULE, "cel_dev", "E1007"),
+  u("usr_mbr_dev2", "Thomas", "Roux", Role.MEMBRE_CELLULE, "cel_dev", "E1008"),
+  u("usr_mbr_infra", "Inès", "Fontaine", Role.MEMBRE_CELLULE, "cel_infra", "E1009"),
+  u("usr_mbr_data", "Hugo", "Lambert", Role.MEMBRE_CELLULE, "cel_data", "E1010"),
 ];
 
 // --- Structure -----------------------------------------------------------------

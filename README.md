@@ -20,7 +20,12 @@ npm start            # ou SESSION_SECRET="…32 caractères minimum…" npm star
 
 `SESSION_SECRET` (32 caractères minimum) signe le cookie de session. Il est **facultatif tant que l'authentification est fictive** (un secret de démonstration est alors utilisé, avec un avertissement dans les logs) et **devient obligatoire avec le SSO**. Les données sont en mémoire : elles sont réinitialisées à chaque redémarrage du serveur. Leurs dates sont calculées par rapport au jour de démarrage, pour que la démonstration reste réaliste.
 
-## Comptes de démonstration (10 utilisateurs)
+## Comptes de démonstration (10 utilisateurs + 2 cas de connexion)
+
+L'écran de connexion simule l'**annuaire de l'entreprise** : on choisit une personne, comme si elle venait de s'identifier avec son compte d'entreprise. Personne ne crée de compte à la main :
+- **première connexion** : le compte GIX est créé automatiquement ;
+- **connexions suivantes** : le compte est retrouvé, et le nom, le rôle et la cellule sont resynchronisés avec l'annuaire ;
+- le **rôle et la cellule viennent des groupes de l'annuaire** (`GIX-PORTEURS-DEV`, `GIX-MEMBRES-DATA`…, voir `src/config/annuaire.ts`). Sans groupe GIX, l'accès est refusé avec un message explicite.
 
 | Rôle | Comptes | Écran d'accueil |
 |---|---|---|
@@ -28,6 +33,8 @@ npm start            # ou SESSION_SECRET="…32 caractères minimum…" npm star
 | Porteur de projet | Julien Moreau (Dév.), Sophie Lefèvre (Infra), Karim Haddad (Data) | Vue Projet `/projets` |
 | Directeur de programme | Philippe Durand (Modernisation du SI), Nadia Benali (Expérience client) | Vue Macro `/macro` |
 | Administrateur (une seule personne) | Claire Martin | Vue Macro `/macro`, sur tout le périmètre, + Administration |
+| Nouvelle arrivée (groupe `GIX-MEMBRES-DEV`) | Camille Dubois | Compte créé à sa première connexion → Vue Cellule |
+| Salarié sans groupe GIX | Marc Petit | Accès refusé, aucun compte créé |
 
 **Jeu de données** : 2 programmes et 5 projets, dans des phases et des situations contrastées.
 
@@ -57,7 +64,7 @@ Le jeu comprend aussi un arbitrage rendu, 6 risques, 6 actions, des historiques 
   - onglet Gouvernance : fiche, checklist, gates, demandes de changement ;
   - création de projet depuis un modèle, **dans sa cellule uniquement**, sans possibilité de suppression.
 - **Directeur (Vue Macro)** : tableau de bord consolidé (KPI délai, coût, risques, météos), roadmap, décisions (gates, changements), arbitrages (dont suspension et réactivation d'un projet).
-- **Administrateur** : il travaille dans la **Vue Macro**, en lecture sur **tous** les programmes. En complément, l'Administration : création des comptes des nouveaux arrivants (il **ne modifie ni ne désactive** les profils existants), référentiels, modèles de projet, suppression logique de projet.
+- **Administrateur** : il travaille dans la **Vue Macro**, en lecture sur **tous** les programmes. En complément, l'Administration : consultation des comptes (il **ne crée, ne modifie ni ne désactive** aucun compte : c'est l'annuaire qui fait foi), référentiels, modèles de projet, suppression logique de projet.
 
 ## Protocole projet (non contournable, appliqué côté serveur)
 
@@ -83,13 +90,14 @@ grep -rn "TODO: brancher" src
 | Fichier | À faire |
 |---|---|
 | `src/server/auth/auth-provider.ts` | Contrat `AuthProvider` (`getCurrentUser`, `login`, `logout`, `getMethodeConnexion`) — **ne pas modifier** |
-| `src/server/auth/auth-fictive.ts` | Implémentation fictive (choix d'un compte) — à remplacer par une classe OIDC / SAML |
+| `src/server/auth/auth-fictive.ts`, `annuaire-fictif.ts` | Implémentation fictive (choix d'une personne dans un annuaire simulé) — à remplacer par une classe OIDC / SAML qui appelle `provisionner(identité)` au retour du SSO |
+| `src/server/auth/provisionnement.ts` | Création du compte à la première connexion, resynchronisation ensuite — **à réutiliser tel quel** |
+| `src/config/annuaire.ts` | Correspondance groupes de l'annuaire → rôle et cellule : y mettre les vrais noms de groupes |
 | `src/server/auth/index.ts` | `getAuthProvider()` : retourner la nouvelle implémentation |
 | `src/server/auth/session-cookie.ts`, `src/proxy.ts` | Cookie de session et redirection : à aligner sur le SSO |
 | `src/domain/entities.ts` (`Utilisateur.idExterne`), `src/server/data/repositories.ts` | Correspondance entre l'identité SSO et l'utilisateur interne |
-| `src/server/services/admin.ts` | Création d'utilisateur : à transformer en provisionnement depuis l'annuaire |
 
-Avec `getMethodeConnexion()` de type `redirection`, l'écran de connexion affiche automatiquement un bouton unique vers le fournisseur d'identité. Les rôles et les cellules restent gérés dans l'application.
+Avec `getMethodeConnexion()` de type `redirection`, l'écran de connexion affiche automatiquement un bouton unique vers le fournisseur d'identité. Les rôles et les cellules viennent de l'annuaire, via `src/config/annuaire.ts`. Un salarié désactivé dans l'annuaire ne peut plus s'authentifier ; son compte GIX reste pour l'historique.
 
 ### Base de données interne
 

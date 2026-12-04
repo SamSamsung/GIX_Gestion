@@ -35,6 +35,7 @@ Un `grep -rn "TODO: brancher" src` permet de les retrouver.
 
 ## Choix techniques
 
+- **Provisionnement à la connexion** (`src/server/auth/provisionnement.ts`) : l'identité renvoyée par l'authentification de l'entreprise (identifiant d'annuaire, nom, adresse, groupes) suffit. Le compte GIX est créé à la première connexion, puis retrouvé et resynchronisé aux suivantes. Le rôle et la cellule sont déduits des groupes (`src/config/annuaire.ts`). Sans groupe GIX : accès refusé, aucun compte créé. Créations et changements sont audités.
 - **Cookie de session signé (HMAC-SHA256)**, `httpOnly`, valable 10 h. Secret : `SESSION_SECRET` (au moins 32 caractères) ; à défaut, secret de démonstration, acceptable seulement avec l'authentification fictive. Obligatoire dès le branchement du SSO.
 - **Repositories en mémoire** : ils renvoient des copies défensives. Le jeu de données est attaché à `globalThis` pour survivre au rechargement à chaud. Les données sont réinitialisées à chaque redémarrage du serveur.
 - **Filtre déclaratif** (`Filtre<T>`) : égalité, liste de valeurs (`IN`), ou « contient » pour les champs tableau. Il se traduit directement en SQL.

@@ -64,7 +64,7 @@ export const PERMISSIONS = [
   "audit.lire",
   "notification.lire",
   // Administration
-  "utilisateur.creer",
+  "utilisateur.lire",
   "referentiel.gerer",
   "modele.gerer",
 ] as const;
@@ -197,7 +197,6 @@ export const MATRICE_DROITS: Record<Role, Droits> = {
     "portefeuille.gerer": GLOBAL,
     "programme.gerer": GLOBAL,
     "projet.supprimer": GLOBAL,
-    "utilisateur.creer": GLOBAL,
     "referentiel.gerer": GLOBAL,
     "modele.gerer": GLOBAL,
     "notification.lire": SOI,

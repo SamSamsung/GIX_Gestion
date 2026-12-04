@@ -1,27 +1,34 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { LIBELLE_ROLE, ROLES, type Utilisateur } from "@/domain";
-import type { UtilisateurRepository } from "@/server/data/repositories";
+import type { Utilisateur } from "@/domain";
+import { droitsDepuisGroupes } from "@/config/annuaire";
+import type { Repositories } from "@/server/data/repositories";
 import {
   AuthentificationError,
   type AuthProvider,
   type IdentifiantsConnexion,
   type MethodeConnexion,
 } from "./auth-provider";
+import { ANNUAIRE_FICTIF, trouverDansAnnuaire } from "./annuaire-fictif";
+import { provisionner } from "./provisionnement";
 import { DUREE_SESSION_S, NOM_COOKIE_SESSION, decoderSession, encoderSession } from "./session-cookie";
 
 /**
- * Authentification SIMULÉE : l'utilisateur choisit un compte fictif.
- * TODO: brancher SSO interne — remplacer cette classe par une implémentation SSO.
+ * Authentification SIMULÉE : on choisit une personne de l'annuaire fictif,
+ * comme si le SSO de l'entreprise venait de l'authentifier. La suite est
+ * identique à la future version réelle : provisionnement (création du compte
+ * à la première connexion, resynchronisation ensuite), puis session.
+ * TODO: brancher SSO interne — remplacer cette classe par une implémentation SSO
+ * qui appelle `provisionner(identiteRenvoyeeParLeSso, repos)`.
  */
 export class AuthFictive implements AuthProvider {
-  constructor(private readonly utilisateurs: UtilisateurRepository) {}
+  constructor(private readonly repos: Repositories) {}
 
   async getCurrentUser(): Promise<Utilisateur | null> {
     const jeton = (await cookies()).get(NOM_COOKIE_SESSION)?.value;
     const id = decoderSession(jeton);
     if (!id) return null;
-    const utilisateur = await this.utilisateurs.trouverParId(id);
+    const utilisateur = await this.repos.utilisateurs.trouverParId(id);
     return utilisateur?.actif ? utilisateur : null;
   }
 
@@ -29,10 +36,9 @@ export class AuthFictive implements AuthProvider {
     if (identifiants.type !== "selection") {
       throw new AuthentificationError("Méthode de connexion non prise en charge.");
     }
-    const utilisateur = await this.utilisateurs.trouverParId(identifiants.utilisateurId);
-    if (!utilisateur || !utilisateur.actif) {
-      throw new AuthentificationError("Ce compte n'existe pas ou est désactivé.");
-    }
+    const identite = trouverDansAnnuaire(identifiants.idExterne);
+    if (!identite) throw new AuthentificationError("Personne inconnue de l'annuaire de l'entreprise.");
+    const utilisateur = await provisionner(identite, this.repos);
     (await cookies()).set(NOM_COOKIE_SESSION, encoderSession(utilisateur.id), {
       httpOnly: true,
       sameSite: "lax",
@@ -48,18 +54,14 @@ export class AuthFictive implements AuthProvider {
   }
 
   async getMethodeConnexion(): Promise<MethodeConnexion> {
-    const actifs = await this.utilisateurs.lister({ actif: true }, { trierPar: "nom" });
-    const rang = (u: Utilisateur) => ROLES.indexOf(u.role);
-    return {
-      type: "selection",
-      comptes: actifs
-        .sort((a, b) => rang(a) - rang(b))
-        .map((u) => ({
-          id: u.id,
-          libelle: `${u.prenom} ${u.nom}`,
-          role: u.role,
-          description: LIBELLE_ROLE[u.role],
-        })),
-    };
+    const comptes = await Promise.all(
+      ANNUAIRE_FICTIF.map(async (p) => ({
+        id: p.idExterne,
+        libelle: `${p.prenom} ${p.nom}`,
+        role: droitsDepuisGroupes(p.groupes)?.role ?? null,
+        premiereConnexion: !(await this.repos.utilisateurs.trouverParIdExterne(p.idExterne)),
+      })),
+    );
+    return { type: "selection", comptes };
   }
 }

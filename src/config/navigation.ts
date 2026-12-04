@@ -82,7 +82,7 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
       // … avec, en complément, le paramétrage de l'outil.
       titre: "Administration",
       entrees: [
-        { href: "/admin/utilisateurs", libelle: "Nouveaux comptes", icone: "utilisateurs", permission: "utilisateur.creer" },
+        { href: "/admin/utilisateurs", libelle: "Utilisateurs", icone: "utilisateurs", permission: "utilisateur.lire" },
         { href: "/admin/referentiels", libelle: "Référentiels", icone: "referentiels", permission: "referentiel.gerer" },
         { href: "/admin/modeles", libelle: "Modèles de projet", icone: "modeles", permission: "modele.gerer" },
       ],

@@ -4,14 +4,17 @@
  * TODO: brancher SSO interne — écrire une classe qui implémente
  * `AuthProvider` (OIDC / SAML…) et la sélectionner dans `src/server/auth/index.ts`.
  */
-import type { Id, Role, Utilisateur } from "@/domain";
+import type { Role, Utilisateur } from "@/domain";
 
-/** Compte proposé sur l'écran de connexion simulée. */
+/** Personne de l'annuaire proposée sur l'écran de connexion simulée. */
 export interface CompteSelectionnable {
-  id: Id;
+  /** Identifiant dans l'annuaire d'entreprise. */
+  id: string;
   libelle: string;
-  role: Role;
-  description: string;
+  /** Rôle GIX déduit des groupes de l'annuaire ; null = aucun accès GIX. */
+  role: Role | null;
+  /** Vrai si la personne n'a pas encore de compte GIX (première connexion). */
+  premiereConnexion: boolean;
 }
 
 /**
@@ -25,11 +28,11 @@ export type MethodeConnexion =
 
 /**
  * Identifiants transmis à `login`.
- *  - fictif : l'id du compte choisi ;
+ *  - fictif : l'identifiant d'annuaire de la personne choisie ;
  *  - SSO    : typiquement le code d'autorisation reçu au retour du SSO.
  */
 export type IdentifiantsConnexion =
-  | { type: "selection"; utilisateurId: Id }
+  | { type: "selection"; idExterne: string }
   | { type: "sso"; code: string; etat?: string };
 
 export class AuthentificationError extends Error {

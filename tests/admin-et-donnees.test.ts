@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { AccesRefuseError } from "@/server/access/session";
 import type { Repositories } from "@/server/data/repositories";
-import { changerActivationModele, creerUtilisateur, enregistrerReferentiel, supprimerProjet } from "@/server/services/admin";
+import { changerActivationModele, enregistrerReferentiel, supprimerProjet } from "@/server/services/admin";
 import * as admin from "@/server/services/admin";
 import { ACCUEIL_PAR_ROLE, navigationPour } from "@/config/navigation";
 import { obtenirTableauDeBord } from "@/server/services/macro";
@@ -15,17 +15,8 @@ beforeEach(() => {
 });
 
 describe("administration", () => {
-  it("crée un utilisateur rattaché à une cellule, refuse un doublon d'adresse", async () => {
-    const admin = await sessionDe(repos, "usr_admin");
-    await creerUtilisateur(admin, { prenom: "Zoé", nom: "Petit", email: "zoe.petit@gix.example", role: "MEMBRE_CELLULE", celluleId: "cel_dev" });
-    await expect(creerUtilisateur(admin, { prenom: "Z", nom: "P", email: "ZOE.PETIT@gix.example", role: "MEMBRE_CELLULE", celluleId: "cel_dev" })).rejects.toThrow(/déjà/);
-    await expect(creerUtilisateur(admin, { prenom: "A", nom: "B", email: "a.b@gix.example", role: "PORTEUR_PROJET", celluleId: null })).rejects.toThrow(/cellule/);
-  });
-
-  it("ne permet ni de modifier ni de désactiver un profil existant", () => {
-    const fonctions = Object.keys(admin);
-    expect(fonctions).toContain("creerUtilisateur");
-    expect(fonctions.some((f) => /modifierUtilisateur|desactiverUtilisateur|supprimerUtilisateur/.test(f))).toBe(false);
+  it("n'offre aucune création, modification ni désactivation de compte (l'annuaire fait foi)", () => {
+    expect(Object.keys(admin).some((f) => /Utilisateur/.test(f))).toBe(false);
   });
 
   it("l'administrateur travaille dans la Vue Macro, l'administration en complément", () => {

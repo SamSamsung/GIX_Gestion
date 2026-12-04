@@ -8,13 +8,13 @@ import { ACCUEIL_PAR_ROLE } from "@/config/navigation";
 export type EtatConnexion = { erreur: string | null };
 
 export async function seConnecter(_etat: EtatConnexion, formData: FormData): Promise<EtatConnexion> {
-  const utilisateurId = formData.get("utilisateurId");
-  if (typeof utilisateurId !== "string" || !utilisateurId) {
+  const idExterne = formData.get("idExterne");
+  if (typeof idExterne !== "string" || !idExterne) {
     return { erreur: "Choisissez un compte pour continuer." };
   }
   let destination: string;
   try {
-    const utilisateur = await getAuthProvider().login({ type: "selection", utilisateurId });
+    const utilisateur = await getAuthProvider().login({ type: "selection", idExterne });
     destination = ACCUEIL_PAR_ROLE[utilisateur.role];
   } catch (e) {
     if (e instanceof AuthentificationError) return { erreur: e.message };

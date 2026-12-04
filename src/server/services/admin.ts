@@ -1,12 +1,10 @@
 import "server-only";
 import {
   ORDRE_PHASES,
-  Role,
   TypeEntite,
   type ExigencesGate,
   type Id,
   type Phase,
-  type Utilisateur,
 } from "@/domain";
 import { verifierAcces, type Session } from "@/server/access/session";
 import { getRepositories } from "@/server/data";
@@ -15,45 +13,14 @@ import { chargerProjet } from "./commun";
 import { RegleMetierError } from "./erreurs";
 
 /**
- * Administration : création de comptes, référentiels, modèles, suppression logique.
- * TODO: brancher SSO interne — avec un annuaire d'entreprise, la création
- * d'utilisateur deviendra un provisionnement (idExterne) ; les rôles et
- * cellules restent gérés ici.
+ * Administration : référentiels, modèles, suppression logique de projet.
+ * Les comptes utilisateurs viennent de l'annuaire d'entreprise (provisionnement).
  */
 
-const ROLES_AVEC_CELLULE: Role[] = [Role.MEMBRE_CELLULE, Role.PORTEUR_PROJET];
-
-// --- Utilisateurs --------------------------------------------------------------------
-
-export type DonneesUtilisateur = Pick<Utilisateur, "prenom" | "nom" | "email" | "role" | "celluleId">;
-
-async function verifierDonneesUtilisateur(d: DonneesUtilisateur, id: Id | null) {
-  const repos = getRepositories();
-  const email = d.email.trim().toLowerCase();
-  const memeEmail = (await repos.utilisateurs.lister({ email })).filter((u) => u.id !== id);
-  if (memeEmail.length) throw new RegleMetierError("Un utilisateur utilise déjà cette adresse.");
-  if (ROLES_AVEC_CELLULE.includes(d.role)) {
-    if (!d.celluleId) throw new RegleMetierError("Les membres de cellule et les porteurs de projet doivent être rattachés à une cellule.");
-    const c = await repos.cellules.trouverParId(d.celluleId);
-    if (!c || !c.actif) throw new RegleMetierError("Choisissez une cellule active.");
-  }
-  return { ...d, email, celluleId: ROLES_AVEC_CELLULE.includes(d.role) ? d.celluleId : null };
-}
-
-export async function creerUtilisateur(session: Session, d: DonneesUtilisateur): Promise<Id> {
-  verifierAcces(session, "utilisateur.creer", {});
-  const donnees = await verifierDonneesUtilisateur(d, null);
-  const u = await getRepositories().utilisateurs.creer({ ...donnees, idExterne: null, actif: true });
-  await journaliser(session, { action: "utilisateur.creer", entiteType: TypeEntite.UTILISATEUR, entiteId: u.id, apres: donnees });
-  return u.id;
-}
-
-/*
- * Pas de modification ni de désactivation des profils existants : l'administrateur
- * crée les comptes des nouveaux arrivants, il ne touche pas aux profils en place
- * (règle fixée par la direction). Les départs seront gérés par l'annuaire
- * d'entreprise. TODO: brancher SSO interne — désactivation via l'annuaire.
- */
+// --- Utilisateurs ------------------------------------------------------------------
+// Aucun compte n'est créé, modifié ni désactivé ici : les comptes sont provisionnés
+// automatiquement à la connexion à partir de l'annuaire de l'entreprise
+// (src/server/auth/provisionnement.ts). L'administration ne fait que les consulter.
 
 // --- Référentiels ----------------------------------------------------------------------
 
