@@ -1,6 +1,6 @@
 "use server";
 
-/** Server Actions d'administration (utilisateurs, référentiels, modèles, suppression). */
+/** Server Actions d'administration (création de comptes, référentiels, modèles, suppression). */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -8,7 +8,7 @@ import { Role } from "@/domain";
 import type { EtatAction } from "@/lib/etat-action";
 import { analyser, champ } from "@/lib/formulaire";
 import { exigerSession } from "@/server/access/session";
-import { changerActivationModele, creerUtilisateur, enregistrerReferentiel, modifierUtilisateur, supprimerProjet } from "@/server/services/admin";
+import { changerActivationModele, creerUtilisateur, enregistrerReferentiel, supprimerProjet } from "@/server/services/admin";
 import { executer } from "@/server/services/executer-action";
 
 const role = z.enum(Object.values(Role) as [Role, ...Role[]], { error: "Choisissez un rôle." });
@@ -34,10 +34,6 @@ export async function actionCreerUtilisateur(_: EtatAction, f: FormData) {
     await creerUtilisateur(s, d);
     return `${d.prenom} ${d.nom} est créé(e).`;
   }, "/admin/utilisateurs");
-}
-
-export async function actionModifierUtilisateur(_: EtatAction, f: FormData) {
-  return traiter(f, z.object({ ...champsUtilisateur, id: champ.id(), actif: champ.case() }), (d, s) => modifierUtilisateur(s, d.id, d), "/admin/utilisateurs");
 }
 
 export async function actionEnregistrerReferentiel(_: EtatAction, f: FormData) {

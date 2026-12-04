@@ -2,8 +2,6 @@ import "server-only";
 import {
   ORDRE_PHASES,
   Role,
-  StatutProjet,
-  StatutTache,
   TypeEntite,
   type ExigencesGate,
   type Id,
@@ -13,11 +11,11 @@ import {
 import { verifierAcces, type Session } from "@/server/access/session";
 import { getRepositories } from "@/server/data";
 import { difference, journaliser } from "./audit";
-import { chargerProjet, nomComplet } from "./commun";
+import { chargerProjet } from "./commun";
 import { RegleMetierError } from "./erreurs";
 
 /**
- * Administration : utilisateurs, référentiels, modèles, suppression logique.
+ * Administration : création de comptes, référentiels, modèles, suppression logique.
  * TODO: brancher SSO interne — avec un annuaire d'entreprise, la création
  * d'utilisateur deviendra un provisionnement (idExterne) ; les rôles et
  * cellules restent gérés ici.
@@ -43,48 +41,19 @@ async function verifierDonneesUtilisateur(d: DonneesUtilisateur, id: Id | null) 
 }
 
 export async function creerUtilisateur(session: Session, d: DonneesUtilisateur): Promise<Id> {
-  verifierAcces(session, "utilisateur.gerer", {});
+  verifierAcces(session, "utilisateur.creer", {});
   const donnees = await verifierDonneesUtilisateur(d, null);
   const u = await getRepositories().utilisateurs.creer({ ...donnees, idExterne: null, actif: true });
   await journaliser(session, { action: "utilisateur.creer", entiteType: TypeEntite.UTILISATEUR, entiteId: u.id, apres: donnees });
   return u.id;
 }
 
-/** Ce qui empêche de retirer à quelqu'un son rôle, sa cellule ou son accès. */
-async function engagements(u: Utilisateur): Promise<string[]> {
-  const repos = getRepositories();
-  const raisons: string[] = [];
-  const projets = await repos.projets.lister({ porteurId: u.id, statut: [StatutProjet.ACTIF, StatutProjet.SUSPENDU], supprimeLe: null });
-  if (projets.length) raisons.push(`porteur de ${projets.length} projet(s) en cours (${projets.map((p) => p.code).join(", ")})`);
-  const programmes = await repos.programmes.lister({ directeurId: u.id });
-  if (programmes.length) raisons.push(`directeur de ${programmes.length} programme(s)`);
-  const taches = (await repos.taches.lister({ assigneIds: u.id })).filter((t) => t.statut !== StatutTache.TERMINEE);
-  if (taches.length) raisons.push(`assigné(e) à ${taches.length} tâche(s) ouverte(s)`);
-  return raisons;
-}
-
-export async function modifierUtilisateur(session: Session, id: Id, d: DonneesUtilisateur & { actif: boolean }) {
-  verifierAcces(session, "utilisateur.gerer", {});
-  const repos = getRepositories();
-  const u = await repos.utilisateurs.trouverParId(id);
-  if (!u) throw new RegleMetierError("Utilisateur introuvable.");
-  if (id === session.utilisateur.id && (d.role !== u.role || !d.actif)) {
-    throw new RegleMetierError("Vous ne pouvez pas modifier votre propre rôle ni désactiver votre compte.");
-  }
-  const donnees = { ...(await verifierDonneesUtilisateur(d, id)), actif: d.actif };
-  const sensible = donnees.role !== u.role || donnees.celluleId !== u.celluleId || (!donnees.actif && u.actif);
-  if (sensible) {
-    const raisons = await engagements(u);
-    if (raisons.length) {
-      throw new RegleMetierError(`Impossible de changer le rôle, la cellule ou l'accès de ${nomComplet(u)} : ${raisons.join(" ; ")}. Réaffectez d'abord ces éléments.`);
-    }
-  }
-  const diff = difference(u, donnees);
-  if (!diff.change) return "Aucune modification.";
-  await repos.utilisateurs.modifier(id, donnees);
-  await journaliser(session, { action: "utilisateur.modifier", entiteType: TypeEntite.UTILISATEUR, entiteId: id, avant: diff.avant, apres: diff.apres });
-  return `${nomComplet({ ...u, ...donnees })} : modifications enregistrées.`;
-}
+/*
+ * Pas de modification ni de désactivation des profils existants : l'administrateur
+ * crée les comptes des nouveaux arrivants, il ne touche pas aux profils en place
+ * (règle fixée par la direction). Les départs seront gérés par l'annuaire
+ * d'entreprise. TODO: brancher SSO interne — désactivation via l'annuaire.
+ */
 
 // --- Référentiels ----------------------------------------------------------------------
 

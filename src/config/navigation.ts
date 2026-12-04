@@ -68,19 +68,23 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
   ],
   [Role.ADMIN]: [
     {
-      titre: "Administration",
-      entrees: [
-        { href: "/admin/utilisateurs", libelle: "Utilisateurs", icone: "utilisateurs", permission: "utilisateur.gerer" },
-        { href: "/admin/referentiels", libelle: "Référentiels", icone: "referentiels", permission: "referentiel.gerer" },
-        { href: "/admin/modeles", libelle: "Modèles de projet", icone: "modeles", permission: "modele.gerer" },
-      ],
-    },
-    {
-      titre: "Supervision",
+      // L'administrateur travaille dans la Vue Macro (lecture de tout le périmètre)…
+      titre: "Vue Macro",
       entrees: [
         { href: "/macro", libelle: "Tableau de bord", icone: "tableauBord", permission: "tableauBord.lire" },
         { href: "/projets", libelle: "Tous les projets", icone: "projets", permission: "projet.lire" },
+        { href: "/macro/roadmap", libelle: "Roadmap", icone: "roadmap", permission: "roadmap.lire" },
+        { href: "/macro/decisions", libelle: "Décisions", icone: "decisions", permission: "arbitrage.lire" },
         { href: "/audit", libelle: "Journal d'audit", icone: "audit", permission: "audit.lire" },
+      ],
+    },
+    {
+      // … avec, en complément, le paramétrage de l'outil.
+      titre: "Administration",
+      entrees: [
+        { href: "/admin/utilisateurs", libelle: "Nouveaux comptes", icone: "utilisateurs", permission: "utilisateur.creer" },
+        { href: "/admin/referentiels", libelle: "Référentiels", icone: "referentiels", permission: "referentiel.gerer" },
+        { href: "/admin/modeles", libelle: "Modèles de projet", icone: "modeles", permission: "modele.gerer" },
       ],
     },
   ],
@@ -98,5 +102,5 @@ export const ACCUEIL_PAR_ROLE: Record<Role, string> = {
   [Role.MEMBRE_CELLULE]: "/cellule",
   [Role.PORTEUR_PROJET]: "/projets",
   [Role.DIRECTEUR_PROGRAMME]: "/macro",
-  [Role.ADMIN]: "/admin/utilisateurs",
+  [Role.ADMIN]: "/macro",
 };

@@ -13,7 +13,7 @@ export interface UtilisateurLigne {
 }
 
 export async function listerUtilisateurs(session: Session): Promise<UtilisateurLigne[]> {
-  verifierAcces(session, "utilisateur.gerer", {});
+  verifierAcces(session, "utilisateur.creer", {});
   const repos = getRepositories();
   const [utilisateurs, cellules] = await Promise.all([
     repos.utilisateurs.lister(undefined, { trierPar: "nom" }),

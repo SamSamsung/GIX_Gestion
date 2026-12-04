@@ -4,7 +4,7 @@ import { LIBELLE_ROLE, Role } from "@/domain";
 import { exigerPermission } from "@/server/access/session";
 import { getRepositories } from "@/server/data";
 import { listerUtilisateurs } from "@/server/services/utilisateurs";
-import { actionCreerUtilisateur, actionModifierUtilisateur } from "../actions";
+import { actionCreerUtilisateur } from "../actions";
 import { Champ, Formulaire } from "@/components/formulaire";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -38,16 +38,14 @@ function ChampsUtilisateur({ p, cellules, u }: { p: string; cellules: Cel[]; u?:
 }
 
 export default async function PageUtilisateurs() {
-  const session = await exigerPermission("utilisateur.gerer");
-  const [lignes, cellules, bruts] = await Promise.all([
+  const session = await exigerPermission("utilisateur.creer");
+  const [lignes, cellules] = await Promise.all([
     listerUtilisateurs(session),
     getRepositories().cellules.lister(undefined, { trierPar: "libelle" }),
-    getRepositories().utilisateurs.lister(),
   ]);
-  const parId = new Map(bruts.map((u) => [u.id, u]));
   return (
     <>
-      <PageHeader titre="Utilisateurs" description="Comptes, rôles et rattachement aux cellules. Le rôle détermine les écrans et le périmètre de chacun." />
+      <PageHeader titre="Utilisateurs" description="Création des comptes des nouveaux arrivants. Les profils existants ne sont pas modifiables : le rôle et la cellule sont fixés à la création." />
       <div className="mb-6">
         <Repli titre={<span className="flex items-center gap-2"><UserPlus className="size-4" aria-hidden /> Ajouter un utilisateur</span>}>
           <Formulaire action={actionCreerUtilisateur} libelle="Créer le compte" reinitialiser>
@@ -58,7 +56,6 @@ export default async function PageUtilisateurs() {
       <Card className="py-0">
         <ul className="divide-y">
           {lignes.map((l) => {
-            const u = parId.get(l.id)!;
             return (
               <li key={l.id} className="flex flex-col gap-2 px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -68,14 +65,6 @@ export default async function PageUtilisateurs() {
                   </div>
                   <Badge variant="secondary">{LIBELLE_ROLE[l.role]}</Badge>
                 </div>
-                <Repli titre="Modifier">
-                  <Formulaire action={actionModifierUtilisateur} libelle="Enregistrer" taille="sm" champsCaches={{ id: l.id }}>
-                    <ChampsUtilisateur p={`u-${l.id}`} cellules={cellules} u={u} />
-                    <label className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" name="actif" defaultChecked={u.actif} className="size-4 accent-primary" /> Compte actif
-                    </label>
-                  </Formulaire>
-                </Repli>
               </li>
             );
           })}

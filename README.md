@@ -27,7 +27,7 @@ npm start            # ou SESSION_SECRET="…32 caractères minimum…" npm star
 | Membre de cellule | Léa Garnier, Thomas Roux (Dév.), Inès Fontaine (Infra), Hugo Lambert (Data) | Vue Cellule `/cellule` |
 | Porteur de projet | Julien Moreau (Dév.), Sophie Lefèvre (Infra), Karim Haddad (Data) | Vue Projet `/projets` |
 | Directeur de programme | Philippe Durand (Modernisation du SI), Nadia Benali (Expérience client) | Vue Macro `/macro` |
-| Administrateur | Claire Martin | `/admin/utilisateurs` (voit tout) |
+| Administrateur (une seule personne) | Claire Martin | Vue Macro `/macro`, sur tout le périmètre, + Administration |
 
 **Jeu de données** : 2 programmes et 5 projets, dans des phases et des situations contrastées.
 
@@ -57,7 +57,7 @@ Le jeu comprend aussi un arbitrage rendu, 6 risques, 6 actions, des historiques 
   - onglet Gouvernance : fiche, checklist, gates, demandes de changement ;
   - création de projet depuis un modèle, **dans sa cellule uniquement**, sans possibilité de suppression.
 - **Directeur (Vue Macro)** : tableau de bord consolidé (KPI délai, coût, risques, météos), roadmap, décisions (gates, changements), arbitrages (dont suspension et réactivation d'un projet).
-- **Administrateur** : utilisateurs et rôles, référentiels, modèles de projet, suppression logique de projet. Il **voit tout** en lecture.
+- **Administrateur** : il travaille dans la **Vue Macro**, en lecture sur **tous** les programmes. En complément, l'Administration : création des comptes des nouveaux arrivants (il **ne modifie ni ne désactive** les profils existants), référentiels, modèles de projet, suppression logique de projet.
 
 ## Protocole projet (non contournable, appliqué côté serveur)
 

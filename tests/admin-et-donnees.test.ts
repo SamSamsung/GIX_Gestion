@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { AccesRefuseError } from "@/server/access/session";
 import type { Repositories } from "@/server/data/repositories";
-import { changerActivationModele, creerUtilisateur, enregistrerReferentiel, modifierUtilisateur, supprimerProjet } from "@/server/services/admin";
-import { RegleMetierError } from "@/server/services/erreurs";
+import { changerActivationModele, creerUtilisateur, enregistrerReferentiel, supprimerProjet } from "@/server/services/admin";
+import * as admin from "@/server/services/admin";
+import { ACCUEIL_PAR_ROLE, navigationPour } from "@/config/navigation";
 import { obtenirTableauDeBord } from "@/server/services/macro";
 import { deciderChangement, deciderPassage, listerDecisionsEnAttente } from "@/server/services/projet/gouvernance";
 import { listerProjetsVisibles } from "@/server/services/projets";
@@ -21,12 +22,15 @@ describe("administration", () => {
     await expect(creerUtilisateur(admin, { prenom: "A", nom: "B", email: "a.b@gix.example", role: "PORTEUR_PROJET", celluleId: null })).rejects.toThrow(/cellule/);
   });
 
-  it("protège les personnes engagées et l'administrateur lui-même", async () => {
-    const admin = await sessionDe(repos, "usr_admin");
-    const julien = (await repos.utilisateurs.trouverParId("usr_port_dev"))!;
-    await expect(modifierUtilisateur(admin, julien.id, { ...julien, actif: false })).rejects.toThrow(/Réaffectez/);
-    const claire = (await repos.utilisateurs.trouverParId("usr_admin"))!;
-    await expect(modifierUtilisateur(admin, claire.id, { ...claire, role: "MEMBRE_CELLULE", celluleId: "cel_dev", actif: true })).rejects.toBeInstanceOf(RegleMetierError);
+  it("ne permet ni de modifier ni de désactiver un profil existant", () => {
+    const fonctions = Object.keys(admin);
+    expect(fonctions).toContain("creerUtilisateur");
+    expect(fonctions.some((f) => /modifierUtilisateur|desactiverUtilisateur|supprimerUtilisateur/.test(f))).toBe(false);
+  });
+
+  it("l'administrateur travaille dans la Vue Macro, l'administration en complément", () => {
+    expect(ACCUEIL_PAR_ROLE.ADMIN).toBe("/macro");
+    expect(navigationPour("ADMIN").map((s) => s.titre)).toEqual(["Vue Macro", "Administration"]);
   });
 
   it("seul l'admin gère les référentiels ; une cellule peuplée ne se désactive pas", async () => {
