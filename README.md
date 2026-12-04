@@ -15,10 +15,10 @@ npm run dev          # http://localhost:3000, puis choisir un compte fictif
 npm test             # 80 tests : droits, périmètres, règles métier, gates, audit…
 npm run typecheck && npm run lint
 npm run build        # build de production
-SESSION_SECRET="une-chaine-aleatoire-d-au-moins-32-caracteres" npm start
+npm start            # ou SESSION_SECRET="…32 caractères minimum…" npm start
 ```
 
-`SESSION_SECRET` (32 caractères minimum) est **obligatoire en production**. Il signe le cookie de session. Les données sont en mémoire : elles sont réinitialisées à chaque redémarrage du serveur. Leurs dates sont calculées par rapport au jour de démarrage, pour que la démonstration reste réaliste.
+`SESSION_SECRET` (32 caractères minimum) signe le cookie de session. Il est **facultatif tant que l'authentification est fictive** (un secret de démonstration est alors utilisé, avec un avertissement dans les logs) et **devient obligatoire avec le SSO**. Les données sont en mémoire : elles sont réinitialisées à chaque redémarrage du serveur. Leurs dates sont calculées par rapport au jour de démarrage, pour que la démonstration reste réaliste.
 
 ## Comptes de démonstration (10 utilisateurs)
 
@@ -133,6 +133,7 @@ docs/            documentation par étape
 
 ## Hypothèses et limites connues
 
+- **Hébergement serverless (Vercel)** : les données en mémoire vivent dans chaque instance du serveur. Après une période d'inactivité ou si plusieurs instances tournent, on peut retrouver les données initiales ou voir disparaître une saisie récente. C'est sans conséquence pour une démonstration ; la base interne lève cette limite.
 - Les données sont en mémoire (voir ci-dessus). Les fichiers déposés ne sont pas conservés : seuls leurs métadonnées et leurs versions le sont.
 - Les relances météo sont déclenchées à la navigation, au plus toutes les 10 minutes, en attendant l'ordonnanceur interne.
 - L'édition fine des gates d'un modèle n'a pas d'écran : les modèles se consultent et s'activent dans l'administration, et sont définis dans les données de référence.

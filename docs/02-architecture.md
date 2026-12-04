@@ -35,7 +35,7 @@ Un `grep -rn "TODO: brancher" src` permet de les retrouver.
 
 ## Choix techniques
 
-- **Cookie de session signé (HMAC-SHA256)**, `httpOnly`, valable 10 h. En production, `SESSION_SECRET` (au moins 32 caractères) est obligatoire.
+- **Cookie de session signé (HMAC-SHA256)**, `httpOnly`, valable 10 h. Secret : `SESSION_SECRET` (au moins 32 caractères) ; à défaut, secret de démonstration, acceptable seulement avec l'authentification fictive. Obligatoire dès le branchement du SSO.
 - **Repositories en mémoire** : ils renvoient des copies défensives. Le jeu de données est attaché à `globalThis` pour survivre au rechargement à chaud. Les données sont réinitialisées à chaque redémarrage du serveur.
 - **Filtre déclaratif** (`Filtre<T>`) : égalité, liste de valeurs (`IN`), ou « contient » pour les champs tableau. Il se traduit directement en SQL.
 - **Journal d'audit** : pas de méthode de modification ni de suppression dans l'interface. Chaque entrée contient l'empreinte SHA-256 de la précédente, et `verifierChaineAudit` détecte toute altération.
