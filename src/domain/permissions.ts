@@ -145,7 +145,6 @@ const DROITS_CELLULE: Droits = {
   "changement.soumettre": CELLULE,
   "marche.editerCCTP": CELLULE,
   "essai.gerer": CELLULE,
-  "essai.repondreSubjectif": GLOBAL,
   "ficheDescriptive.telecharger": CELLULE,
   "notification.lire": SOI,
 };
@@ -231,7 +230,6 @@ export const MATRICE_DROITS: Record<Role, Droits> = {
     "stb.creer": GLOBAL,
     "marche.editerCCTP": GLOBAL,
     "essai.gerer": GLOBAL,
-    "essai.repondreSubjectif": GLOBAL,
     "ficheDescriptive.telecharger": GLOBAL,
     "arbitrage.decider": GLOBAL,
     "referentiel.gerer": GLOBAL,

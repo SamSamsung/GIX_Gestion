@@ -84,6 +84,7 @@ describe("matrice des droits", () => {
       "livrable.valider",
       "livrable.validerAdmin",
       "marche.gererSA",
+      "essai.repondreSubjectif",
       "projet.changerSuiveur",
       "projet.supprimer",
     ] as const) {
@@ -118,6 +119,7 @@ describe("matrice des droits", () => {
     expect(autoriser(s, "projet.changerSuiveur", { projetId: "p1", celluleId: "c1" }).autorise).toBe(false);
     expect(autoriser(s, "projet.creer", { projetId: "p1", celluleId: "c1" }).autorise).toBe(false);
     expect(autoriser(s, "stb.creer", { projetId: "p1", celluleId: "c1" }).autorise).toBe(false);
+    expect(autoriser(s, "essai.repondreSubjectif", { projetId: "p1", celluleId: "c1" }).autorise).toBe(false);
   });
 
   it("le chef de cellule crée les projets, gère l'équipe, assigne les suiveurs et lit l'audit dans sa cellule", () => {
@@ -127,6 +129,7 @@ describe("matrice des droits", () => {
       expect(autoriser(c, perm, { projetId: "p2", celluleId: "c2" }).autorise, `c2:${perm}`).toBe(false);
     }
     expect(autoriser(c, "gate.valider", { projetId: "p1", celluleId: "c1" }).autorise).toBe(false);
+    expect(autoriser(c, "essai.repondreSubjectif", { projetId: "p1", celluleId: "c1" }).autorise).toBe(false);
   });
 
   it("le service administratif valide uniquement les documents administratifs et le marché en périmètre global", () => {
@@ -173,12 +176,11 @@ describe("matrice des droits", () => {
       "stb.creer",
       "marche.editerCCTP",
       "essai.gerer",
-      "essai.repondreSubjectif",
       "ficheDescriptive.telecharger",
     ] as const) {
       expect(autoriser(d, p, { projetId: "x", programmeId: "y" }).autorise, p).toBe(true);
     }
-    for (const p of ["gate.valider", "changement.approuver", "livrable.valider", "livrable.validerAdmin", "marche.gererSA"] as const) {
+    for (const p of ["gate.valider", "changement.approuver", "livrable.valider", "livrable.validerAdmin", "marche.gererSA", "essai.repondreSubjectif"] as const) {
       expect(autoriser(d, p, { projetId: "x" }).autorise, p).toBe(false);
     }
     for (const r of [Role.PORTEUR_PROJET, Role.MEMBRE_CELLULE, Role.SUIVEUR_PROJET, Role.CHEF_CELLULE, Role.SERVICE_ADMINISTRATIF]) {

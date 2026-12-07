@@ -19,7 +19,7 @@ export default async function PageTestsSubjectifs() {
     <>
       <PageHeader
         titre="Tests subjectifs"
-        description="Donnez votre retour d'expérience sur les solutions en phase d'essai. Vos notes et avis alimentent directement le rapport d'essai final."
+        description="Complétez uniquement les critères subjectifs (les tests objectifs sont déjà réalisés par la cellule). Vos notes et avis alimentent le rapport d'essai final."
       />
 
       {campagnes.length === 0 ? (
@@ -56,6 +56,15 @@ export default async function PageTestsSubjectifs() {
                 </p>
                 {c.conditionsEssai && (
                   <p className="text-xs text-muted-foreground">Conditions : {c.conditionsEssai}</p>
+                )}
+                {c.syntheseObjectifs.total > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    Tests objectifs (cellule) : {c.syntheseObjectifs.testes}/{c.syntheseObjectifs.total} réalisés ·{" "}
+                    {c.syntheseObjectifs.conformes} conforme(s)
+                    {c.syntheseObjectifs.nonConformes > 0
+                      ? ` · ${c.syntheseObjectifs.nonConformes} non conforme(s)`
+                      : ""}
+                  </p>
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <span className="text-xs text-muted-foreground">

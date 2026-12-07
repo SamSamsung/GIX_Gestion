@@ -6,6 +6,7 @@ import { AccesRefuseError, exigerPermission } from "@/server/access/session";
 import { obtenirCampagneSubjective } from "@/server/services/parcours";
 import { PageHeader } from "@/components/page-header";
 import { FormulaireTestSubjectif } from "@/components/parcours/formulaire-test-subjectif";
+import { ResultatsTestsObjectifs } from "@/components/parcours/resultats-tests-objectifs";
 import { Card, CardContent } from "@/components/ui/card";
 
 export const metadata: Metadata = { title: "Répondre au test subjectif" };
@@ -51,6 +52,7 @@ export default async function PageRepondreTestSubjectif({ params }: { params: Pr
           </CardContent>
         </Card>
       )}
+      <ResultatsTestsObjectifs tests={c.testsObjectifs} synthese={c.syntheseObjectifs} className="mb-6" />
       <FormulaireTestSubjectif
         projetId={projetId}
         statutCampagne={c.statutCampagne}

@@ -18,15 +18,19 @@ describe("navigation par rôle", () => {
   it("le chef de cellule voit Suivi de projet uniquement s'il suit au moins un projet", () => {
     const chef = navigationPour(Role.CHEF_CELLULE);
     expect(chef.map((s) => s.titre)).toEqual(["Vue Chef de cellule", "Vue Cellule"]);
-    expect(chef.flatMap((s) => s.entrees).map((e) => e.href)).toContain("/projets/nouveau");
+    const chefHrefs = chef.flatMap((s) => s.entrees).map((e) => e.href);
+    expect(chefHrefs).toContain("/projets/nouveau");
+    expect(chefHrefs).not.toContain("/essais");
     const avecSuivi = navigationPour({ role: Role.CHEF_CELLULE, projetsSuivis: new Set(["p1"]), projetsPortes: new Set() });
     expect(avecSuivi.map((s) => s.titre)).toEqual(["Vue Chef de cellule", "Vue Cellule", "Suivi de projet"]);
   });
 
-  it("le suiveur de projet dispose de la Vue Suiveur de projet et de la Vue Cellule sans création de projet", () => {
+  it("le suiveur de projet dispose de la Vue Suiveur de projet et de la Vue Cellule sans création de projet ni tests subjectifs", () => {
     const suiveur = navigationPour(Role.SUIVEUR_PROJET);
     expect(suiveur.map((s) => s.titre)).toEqual(["Vue Suiveur de projet", "Vue Cellule"]);
-    expect(suiveur.flatMap((s) => s.entrees).map((e) => e.href)).not.toContain("/projets/nouveau");
+    const suivHrefs = suiveur.flatMap((s) => s.entrees).map((e) => e.href);
+    expect(suivHrefs).not.toContain("/projets/nouveau");
+    expect(suivHrefs).not.toContain("/essais");
   });
 
   it("le membre ne voit Suivi de projet que s'il est désigné suiveur d'au moins un projet", () => {
@@ -34,7 +38,7 @@ describe("navigation par rôle", () => {
     expect(sansSuivi.map((s) => s.titre)).toEqual(["Vue Cellule"]);
     const hrefs = sansSuivi.flatMap((s) => s.entrees).map((e) => e.href);
     expect(hrefs).not.toContain("/projets/nouveau");
-    expect(hrefs).toContain("/essais");
+    expect(hrefs).not.toContain("/essais");
 
     const avecSuivi = navigationPour({ role: Role.MEMBRE_CELLULE, projetsSuivis: new Set(["p1"]), projetsPortes: new Set() });
     expect(avecSuivi.map((s) => s.titre)).toEqual(["Vue Cellule", "Suivi de projet"]);

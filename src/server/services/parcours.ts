@@ -1031,6 +1031,7 @@ export async function listerCampagnesSubjectivesPourParticipant(session: Session
     const st = parc.programmeEssai.campagneSubjectiveStatut;
     const maRep = repMap.get(p.id);
     if (st !== "OUVERTE" && !maRep) return [];
+    const syntheseObjectifs = calculerSyntheseEssais(parc.programmeEssai, []).objectifs;
     return [
       {
         projetId: p.id,
@@ -1043,6 +1044,7 @@ export async function listerCampagnesSubjectivesPourParticipant(session: Session
         nbQuestions: parc.programmeEssai.questionsSubjectives.length,
         dejaRepondu: !!maRep,
         maReponseDate: maRep?.soumiseLe ?? null,
+        syntheseObjectifs,
       },
     ];
   });
@@ -1067,6 +1069,8 @@ export async function obtenirCampagneSubjective(session: Session, projetId: Id) 
     objectifGeneral: parcours.programmeEssai.objectifGeneral,
     protocole: parcours.programmeEssai.protocole,
     conditionsEssai: parcours.programmeEssai.conditionsEssai,
+    testsObjectifs: parcours.programmeEssai.testsObjectifs,
+    syntheseObjectifs: calculerSyntheseEssais(parcours.programmeEssai, []).objectifs,
     questions: parcours.programmeEssai.questionsSubjectives,
     maReponse: reponses[0] ?? null,
   };

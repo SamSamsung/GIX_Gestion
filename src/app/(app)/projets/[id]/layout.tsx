@@ -72,7 +72,7 @@ export default async function LayoutProjet({ children, params }: { children: Rea
     { href: "", libelle: "Synthèse", ok: true },
     { href: "/parcours", libelle: "Parcours & Frise", ok: true },
     { href: "/marche", libelle: "Marché (Admin)", ok: !lectureSeulePorteur, alerte: e.parcours.statutAdmin === "CCTP_MODIFICATIONS_DEMANDEES" || (session.utilisateur.role === Role.SERVICE_ADMINISTRATIF && e.parcours.statutAdmin === "CCTP_SOUMIS_SA") },
-    { href: "/essais", libelle: "Essais", ok: !lectureSeulePorteur },
+    { href: "/essais", libelle: "Essais", ok: true },
     { href: "/planning", libelle: "Planning", ok: droits["planning.lire"] },
     { href: "/equipe", libelle: "Équipe", ok: droits["ressource.lire"] },
     { href: "/budget", libelle: "Budget", ok: droits["budget.lire"] },
@@ -206,14 +206,12 @@ export default async function LayoutProjet({ children, params }: { children: Rea
                         <strong className="text-foreground">Essais :</strong> {essaisTexte}
                       </span>
                     </span>
-                    {!lectureSeulePorteur && (
-                      <Link
-                        href={`/projets/${projet.id}/essais`}
-                        className="shrink-0 font-medium text-primary hover:underline"
-                      >
-                        Ouvrir
-                      </Link>
-                    )}
+                    <Link
+                      href={`/projets/${projet.id}/essais`}
+                      className="shrink-0 font-medium text-primary hover:underline"
+                    >
+                      Ouvrir
+                    </Link>
                   </div>
                 </div>
               );

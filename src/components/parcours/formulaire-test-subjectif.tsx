@@ -63,9 +63,9 @@ export function FormulaireTestSubjectif({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Questionnaire d&apos;évaluation subjective</CardTitle>
+        <CardTitle>Questionnaire de test subjectif (opérateurs)</CardTitle>
         <p className="text-sm text-muted-foreground">
-          Attribuez une note de 1 à 5 sur chaque critère selon votre expérience d&apos;utilisation, puis partagez votre avis pour le rapport d&apos;essai.
+          Ces critères portent uniquement sur ce qui n&apos;a pas été évalué par les tests objectifs de la cellule. Attribuez une note de 1 à 5 sur chaque critère puis partagez votre avis pour le rapport d&apos;essai.
         </p>
       </CardHeader>
       <CardContent>

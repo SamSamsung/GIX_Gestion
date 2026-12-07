@@ -24,6 +24,7 @@ import {
 } from "@/app/(app)/projets/parcours-actions";
 import type { ParcoursProjetVue } from "@/server/services/parcours";
 import { ApercuDocument } from "./apercu-document";
+import { ResultatsTestsObjectifs } from "./resultats-tests-objectifs";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -201,7 +202,7 @@ export function EditeurEssais({ vue }: { vue: ParcoursProjetVue }) {
             <CardHeader>
               <CardTitle>1. Programme d&apos;essai (Tests objectifs &amp; questionnaire subjectif)</CardTitle>
               <p className="text-sm text-muted-foreground">
-                La cellule définit le protocole technique (tests objectifs) ainsi que les questions qui seront notées par les opérateurs (test subjectif).
+                La cellule définit les tests objectifs (qu&apos;elle réalise elle-même) ainsi que les questions restantes destinées aux opérateurs (test subjectif).
               </p>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
@@ -418,70 +419,70 @@ export function EditeurEssais({ vue }: { vue: ParcoursProjetVue }) {
       )}
 
       {/* 2. Exécution des tests objectifs (cellule) */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <ClipboardList className="size-4 text-primary" aria-hidden /> 2. Exécution des tests objectifs (Cellule)
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {prog.testsObjectifs.length === 0 ? (
+      {droitsParcours.peutGererEssais ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <ClipboardList className="size-4 text-primary" aria-hidden /> 2. Exécution des tests objectifs (Cellule)
+            </CardTitle>
             <p className="text-sm text-muted-foreground">
-              Ajoutez des tests objectifs dans le programme ci-dessus puis enregistrez pour saisir les mesures.
+              Tests techniques effectués par la cellule : les opérateurs n&apos;ont pas à les refaire et consultent leurs résultats en lecture seule.
             </p>
-          ) : (
-            <div className="flex flex-col divide-y">
-              {prog.testsObjectifs.map((t) => {
-                const m = mesures[t.id] ?? { statut: t.statut, resultatMesure: t.resultatMesure, commentaire: t.commentaire };
-                return (
-                  <div key={t.id} className="grid gap-3 py-3 first:pt-0 lg:grid-cols-[1.2fr_9rem_1fr_1fr_auto] lg:items-center">
-                    <div>
-                      <p className="text-sm font-medium">
-                        {t.code} · {t.intitule}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Attendu : {t.cibleAttendue || "—"} · Méthode : {t.methode || "—"}
-                      </p>
-                    </div>
-                    <Select
-                      value={m.statut}
-                      disabled={!droitsParcours.peutGererEssais}
-                      onChange={(e) =>
-                        setMesures((prev) => ({
-                          ...prev,
-                          [t.id]: { ...m, statut: e.target.value as StatutTestObjectif },
-                        }))
-                      }
-                    >
-                      {Object.values(StatutTestObjectif).map((st) => (
-                        <option key={st} value={st}>
-                          {LIBELLE_STATUT_TEST_OBJECTIF[st]}
-                        </option>
-                      ))}
-                    </Select>
-                    <Input
-                      value={m.resultatMesure}
-                      disabled={!droitsParcours.peutGererEssais}
-                      placeholder="Mesure observée"
-                      onChange={(e) =>
-                        setMesures((prev) => ({
-                          ...prev,
-                          [t.id]: { ...m, resultatMesure: e.target.value },
-                        }))
-                      }
-                    />
-                    <Input
-                      value={m.commentaire}
-                      disabled={!droitsParcours.peutGererEssais}
-                      placeholder="Commentaire"
-                      onChange={(e) =>
-                        setMesures((prev) => ({
-                          ...prev,
-                          [t.id]: { ...m, commentaire: e.target.value },
-                        }))
-                      }
-                    />
-                    {droitsParcours.peutGererEssais && (
+          </CardHeader>
+          <CardContent>
+            {prog.testsObjectifs.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Ajoutez des tests objectifs dans le programme ci-dessus puis enregistrez pour saisir les mesures.
+              </p>
+            ) : (
+              <div className="flex flex-col divide-y">
+                {prog.testsObjectifs.map((t) => {
+                  const m = mesures[t.id] ?? { statut: t.statut, resultatMesure: t.resultatMesure, commentaire: t.commentaire };
+                  return (
+                    <div key={t.id} className="grid gap-3 py-3 first:pt-0 lg:grid-cols-[1.2fr_9rem_1fr_1fr_auto] lg:items-center">
+                      <div>
+                        <p className="text-sm font-medium">
+                          {t.code} · {t.intitule}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Attendu : {t.cibleAttendue || "—"} · Méthode : {t.methode || "—"}
+                        </p>
+                      </div>
+                      <Select
+                        value={m.statut}
+                        onChange={(e) =>
+                          setMesures((prev) => ({
+                            ...prev,
+                            [t.id]: { ...m, statut: e.target.value as StatutTestObjectif },
+                          }))
+                        }
+                      >
+                        {Object.values(StatutTestObjectif).map((st) => (
+                          <option key={st} value={st}>
+                            {LIBELLE_STATUT_TEST_OBJECTIF[st]}
+                          </option>
+                        ))}
+                      </Select>
+                      <Input
+                        value={m.resultatMesure}
+                        placeholder="Mesure observée"
+                        onChange={(e) =>
+                          setMesures((prev) => ({
+                            ...prev,
+                            [t.id]: { ...m, resultatMesure: e.target.value },
+                          }))
+                        }
+                      />
+                      <Input
+                        value={m.commentaire}
+                        placeholder="Commentaire"
+                        onChange={(e) =>
+                          setMesures((prev) => ({
+                            ...prev,
+                            [t.id]: { ...m, commentaire: e.target.value },
+                          }))
+                        }
+                      />
                       <Button
                         type="button"
                         size="sm"
@@ -491,14 +492,21 @@ export function EditeurEssais({ vue }: { vue: ParcoursProjetVue }) {
                       >
                         Enregistrer
                       </Button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+        <ResultatsTestsObjectifs
+          tests={prog.testsObjectifs}
+          synthese={synthese.objectifs}
+          titre="2. Résultats des tests objectifs (réalisés par la cellule)"
+          sousTitre="Tests techniques pris en charge par la cellule — consultation seule (les opérateurs n'ont pas à les refaire)."
+        />
+      )}
 
       {/* 3. Tests subjectifs (campagne opérateurs + moyennes) */}
       <Card>
@@ -507,28 +515,35 @@ export function EditeurEssais({ vue }: { vue: ParcoursProjetVue }) {
             <div>
               <CardTitle className="text-base">3. Tests subjectifs (retours des opérateurs)</CardTitle>
               <p className="text-sm text-muted-foreground">
-                L&apos;ouverture de la campagne notifie l&apos;ensemble des opérateurs (pas uniquement le porteur de projet) afin de recueillir leurs notes et avis.
+                Réservé aux opérateurs pour les critères restants (non couverts par les tests objectifs). L&apos;ouverture de la campagne notifie l&apos;ensemble des opérateurs (pas uniquement le porteur du projet).
               </p>
             </div>
-            {droitsParcours.peutGererEssais && (
-              <div className="flex flex-wrap gap-2">
-                {prog.campagneSubjectiveStatut !== "OUVERTE" ? (
-                  <Button type="button" size="sm" disabled={enCours} onClick={() => lancer(() => actionOuvrirCampagneSubjective(projet.id))}>
-                    <BellRing className="size-4" aria-hidden /> Ouvrir et notifier tous les opérateurs
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={enCours}
-                    onClick={() => lancer(() => actionCloturerCampagneSubjective(projet.id))}
-                  >
-                    <Lock className="size-4" aria-hidden /> Clôturer les réponses
-                  </Button>
-                )}
-              </div>
-            )}
+            <div className="flex flex-wrap gap-2">
+              {droitsParcours.peutRepondreSubjectif && (
+                <Button asChild size="sm">
+                  <Link href={`/essais/${projet.id}`}>Répondre au test subjectif</Link>
+                </Button>
+              )}
+              {droitsParcours.peutGererEssais && (
+                <>
+                  {prog.campagneSubjectiveStatut !== "OUVERTE" ? (
+                    <Button type="button" size="sm" disabled={enCours} onClick={() => lancer(() => actionOuvrirCampagneSubjective(projet.id))}>
+                      <BellRing className="size-4" aria-hidden /> Ouvrir et notifier tous les opérateurs
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={enCours}
+                      onClick={() => lancer(() => actionCloturerCampagneSubjective(projet.id))}
+                    >
+                      <Lock className="size-4" aria-hidden /> Clôturer les réponses
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
           </div>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">

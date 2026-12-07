@@ -431,8 +431,23 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
 
   it("branche essais : tests objectifs, campagne subjective multi-opérateurs, calcul de moyennes et rapport finalisé", async () => {
     const hugo = await sessionDe(repos, "usr_mbr_data"); // cellule DATA (prj_satisfaction, statutEssais NON_DEMARREE)
+    const julien = await sessionDe(repos, "usr_suiv_dev");
+    const chefDev = await sessionDe(repos, "usr_chef_dev");
+    const sa = await sessionDe(repos, "usr_admin_srv");
+    const chefDep = await sessionDe(repos, "usr_chef_dep");
     const op1 = await sessionDe(repos, "usr_porteur_op1"); // Antoine (non porteur de prj_satisfaction, mais notifié !)
     const op2 = await sessionDe(repos, "usr_porteur_op2"); // Nadia (porteur de prj_satisfaction)
+
+    // Un opérateur ne peut jamais créer le programme d'essai ni modifier/exécuter les tests objectifs
+    await expect(
+      enregistrerProgrammeEssai(op2, "prj_satisfaction", {
+        objectifGeneral: "Tentative opérateur",
+        protocole: "",
+        conditionsEssai: "",
+        testsObjectifs: [],
+        questionsSubjectives: QUESTIONS_SUBJECTIVES_DEFAUT,
+      }),
+    ).rejects.toThrow(AccesRefuseError);
 
     await enregistrerProgrammeEssai(hugo, "prj_satisfaction", {
       objectifGeneral: "Valider le questionnaire de satisfaction post-clôture et l'export baromètre.",
@@ -450,6 +465,14 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     expect(vue.parcours.programmeEssai.testsObjectifs).toHaveLength(2);
 
     const [t1, t2] = vue.parcours.programmeEssai.testsObjectifs;
+    await expect(
+      mettreAJourTestObjectif(op2, "prj_satisfaction", t1!.id, {
+        statut: StatutTestObjectif.CONFORME,
+        resultatMesure: "Tentative",
+        commentaire: "",
+      }),
+    ).rejects.toThrow(AccesRefuseError);
+
     await mettreAJourTestObjectif(hugo, "prj_satisfaction", t1!.id, {
       statut: StatutTestObjectif.CONFORME,
       resultatMesure: "145 ms",
@@ -468,11 +491,59 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     expect(notifsOp1.some((n) => n.type === TypeNotification.TEST_SUBJECTIF_A_REPONDRE && n.lien === "/essais/prj_satisfaction")).toBe(true);
     expect(notifsOp2.some((n) => n.type === TypeNotification.TEST_SUBJECTIF_A_REPONDRE && n.lien === "/essais/prj_satisfaction")).toBe(true);
 
-    // Les deux opérateurs voient la campagne dans /essais et peuvent charger le questionnaire
+    // Seuls les opérateurs peuvent accéder aux campagnes subjectives et y répondre (pas cellule, suiveur, chef cellule, SA ni chef dép.)
+    for (const nonOp of [hugo, julien, chefDev, sa, chefDep]) {
+      await expect(listerCampagnesSubjectivesPourParticipant(nonOp)).rejects.toThrow(AccesRefuseError);
+      await expect(obtenirCampagneSubjective(nonOp, "prj_satisfaction")).rejects.toThrow(AccesRefuseError);
+      await expect(
+        soumettreReponseTestSubjectif(nonOp, "prj_satisfaction", {
+          notes: { q_ergonomie: 4, q_adequation: 4, q_fiabilite: 4, q_gain: 4, q_deploiement: 4 },
+          avisGeneral: "Non opérateur",
+          pointsPositifs: "",
+          pointsNegatifs: "",
+          recommande: true,
+        }),
+      ).rejects.toThrow(AccesRefuseError);
+    }
+    expect((await obtenirParcoursProjet(hugo, "prj_satisfaction")).droitsParcours.peutRepondreSubjectif).toBe(false);
+    expect((await obtenirParcoursProjet(chefDep, "prj_satisfaction")).droitsParcours.peutRepondreSubjectif).toBe(false);
+
+    // Le porteur du projet (op2) accède au parcours essais en lecture seule sur les tests objectifs et peut répondre au subjectif
+    const vueOp2 = await obtenirParcoursProjet(op2, "prj_satisfaction");
+    expect(vueOp2.droitsParcours.peutGererEssais).toBe(false);
+    expect(vueOp2.droitsParcours.peutRepondreSubjectif).toBe(true);
+    expect(vueOp2.parcours.programmeEssai.testsObjectifs).toHaveLength(2);
+
+    // Les deux opérateurs voient la campagne dans /essais avec la synthèse et le détail des tests objectifs déjà faits par la cellule
     const campagnesOp1 = await listerCampagnesSubjectivesPourParticipant(op1);
-    expect(campagnesOp1.some((c) => c.projetId === "prj_satisfaction")).toBe(true);
+    const campSatOp1 = campagnesOp1.find((c) => c.projetId === "prj_satisfaction");
+    expect(campSatOp1?.syntheseObjectifs).toMatchObject({
+      total: 2,
+      testes: 2,
+      conformes: 1,
+      nonConformes: 1,
+      tauxConformite: 50,
+    });
     const detailOp1 = await obtenirCampagneSubjective(op1, "prj_satisfaction");
     expect(detailOp1.questions).toHaveLength(QUESTIONS_SUBJECTIVES_DEFAUT.length);
+    expect(detailOp1.syntheseObjectifs).toMatchObject({
+      total: 2,
+      testes: 2,
+      conformes: 1,
+      nonConformes: 1,
+      tauxConformite: 50,
+    });
+    expect(detailOp1.testsObjectifs).toHaveLength(2);
+    expect(detailOp1.testsObjectifs[0]).toMatchObject({
+      code: "OBJ-01",
+      statut: StatutTestObjectif.CONFORME,
+      resultatMesure: "145 ms",
+    });
+    expect(detailOp1.testsObjectifs[1]).toMatchObject({
+      code: "OBJ-02",
+      statut: StatutTestObjectif.NON_CONFORME,
+      resultatMesure: "Champ IP encore journalisé",
+    });
 
     // Note hors borne [1..5] refusée
     await expect(
