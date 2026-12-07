@@ -204,7 +204,7 @@ export function construireDocumentCCAP(
     badgeStatut: LIBELLE_STATUT_ADMIN[statutAdmin],
     avertissement: nonRetour
       ? {
-          variante: "danger",
+          variante: "succes",
           titre: "Acte d'engagement signé — Point de non-retour sur le financement",
           texte: `CCAP signé (${v(marche.ccapSigneNomFichier, "pièce jointe")}) le ${marche.dateSignatureActe ? formaterDate(marche.dateSignatureActe) : "—"} pour ${marche.montantEngageCentimes !== null ? formaterMontant(marche.montantEngageCentimes) : "montant non précisé"}.`,
         }

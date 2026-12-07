@@ -74,7 +74,7 @@ function TableauProjets({
               <div className="flex flex-col gap-1 text-xs">
                 <span className="inline-flex items-center gap-1">
                   {p.parcours.acteEngagementSigne ? (
-                    <Badge variant="danger" className="gap-1">
+                    <Badge className="gap-1 border-emerald-800/30 bg-emerald-800 text-white hover:bg-emerald-800">
                       <Lock className="size-3" aria-hidden /> Engagé (non-retour)
                     </Badge>
                   ) : (

@@ -21,7 +21,7 @@ function EtatNoeud({
         statut === "ignore" && "border-2 border-dashed border-emerald-500 bg-emerald-50 text-emerald-700",
         statut === "actif" && "bg-primary text-primary-foreground ring-4 ring-primary/15 shadow-xs",
         statut === "alerte" && "bg-amber-500 text-white ring-4 ring-amber-500/20 shadow-xs",
-        statut === "verrou" && "bg-red-600 text-white ring-4 ring-red-500/20 shadow-xs",
+        statut === "verrou" && "bg-emerald-800 text-white ring-4 ring-emerald-800/20 shadow-xs",
         statut === "attente" && "border-2 border-muted-foreground/30 bg-card text-muted-foreground",
         className,
       )}
@@ -151,8 +151,9 @@ export function FriseParallele({
         : "fill-border";
 
   const estModifsAdmin = parcours.statutAdmin === StatutBrancheAdmin.CCTP_MODIFICATIONS_DEMANDEES;
+  const essaisFini = parcours.statutEssais === StatutBrancheEssais.RAPPORT_FINALISE;
   const strokeAdmin = parcours.acteEngagementSigne
-    ? "stroke-red-500"
+    ? "stroke-emerald-600"
     : estModifsAdmin
       ? "stroke-amber-500"
       : adminEtape >= 1
@@ -161,7 +162,7 @@ export function FriseParallele({
           ? "stroke-primary"
           : "stroke-border";
   const bgLeadAdmin = parcours.acteEngagementSigne
-    ? "bg-red-500"
+    ? "bg-emerald-600"
     : estModifsAdmin
       ? "bg-amber-500"
       : adminEtape >= 1
@@ -170,14 +171,16 @@ export function FriseParallele({
           ? "bg-primary"
           : "bg-border";
 
-  const strokeEssais =
-    essaisEtape >= 1
+  const strokeEssais = essaisFini
+    ? "stroke-emerald-600"
+    : essaisEtape >= 1
       ? "stroke-emerald-500"
       : parcours.stbSoumis
         ? "stroke-primary"
         : "stroke-border";
-  const bgLeadEssais =
-    essaisEtape >= 1
+  const bgLeadEssais = essaisFini
+    ? "bg-emerald-600"
+    : essaisEtape >= 1
       ? "bg-emerald-500"
       : parcours.stbSoumis
         ? "bg-primary"
@@ -355,7 +358,7 @@ export function FriseParallele({
             className={cn(
               "relative h-[104px] rounded-xl ring-1 ring-inset",
               parcours.acteEngagementSigne
-                ? "bg-red-50/45 ring-red-300"
+                ? "bg-emerald-100/80 ring-emerald-500/70"
                 : estModifsAdmin
                   ? "bg-amber-50/40 ring-amber-300"
                   : "bg-muted/20 ring-border",
@@ -370,7 +373,7 @@ export function FriseParallele({
                 className={cn(
                   "rounded-full border px-2 py-0.5 text-[11px] font-medium",
                   parcours.acteEngagementSigne
-                    ? "border-red-300 bg-red-100/80 text-red-900"
+                    ? "border-emerald-800/30 bg-emerald-800 text-white"
                     : estModifsAdmin
                       ? "border-amber-300 bg-amber-100/80 text-amber-900"
                       : "border-border bg-card text-muted-foreground",
@@ -404,7 +407,7 @@ export function FriseParallele({
               className={cn(
                 "absolute top-[56px] left-[70%] h-[2.5px] w-[20%] -translate-y-1/2",
                 parcours.acteEngagementSigne
-                  ? "bg-red-500"
+                  ? "bg-emerald-800"
                   : adminEtape >= 5
                     ? "bg-emerald-500"
                     : "bg-border",
@@ -433,8 +436,8 @@ export function FriseParallele({
             href={`/projets/${projetId}/essais`}
             className={cn(
               "relative h-[104px] rounded-xl ring-1 ring-inset",
-              parcours.statutEssais === StatutBrancheEssais.RAPPORT_FINALISE
-                ? "bg-emerald-50/35 ring-emerald-300/80"
+              essaisFini
+                ? "bg-emerald-100/80 ring-emerald-500/70"
                 : "bg-muted/20 ring-border",
             )}
           >
@@ -449,7 +452,14 @@ export function FriseParallele({
                     Campagne ouverte
                   </span>
                 )}
-                <span className="rounded-full border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                <span
+                  className={cn(
+                    "rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                    essaisFini
+                      ? "border-emerald-600/30 bg-emerald-600 text-white"
+                      : "border-border bg-card text-muted-foreground",
+                  )}
+                >
                   {LIBELLE_STATUT_ESSAIS[parcours.statutEssais]}
                 </span>
               </div>

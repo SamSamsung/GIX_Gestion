@@ -133,7 +133,7 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
       )}
 
       {vue.pointNonRetour && (
-        <Alert variant="erreur" className="border-red-400 bg-red-50 text-red-950">
+        <Alert variant="succes" className="border-emerald-600/60 bg-emerald-50 text-emerald-950">
           <Lock className="size-4" aria-hidden />
           <div>
             <p className="font-semibold">
@@ -167,7 +167,14 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
       <Card className="py-4">
         <CardContent className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="text-sm font-semibold">État courant :</span>
-          <Badge variant={vue.pointNonRetour ? "danger" : st === StatutBrancheAdmin.CCTP_SOUMIS_SA ? "warning" : "secondary"}>
+          <Badge
+            variant={st === StatutBrancheAdmin.CCTP_SOUMIS_SA ? "warning" : "secondary"}
+            className={
+              vue.pointNonRetour
+                ? "border-emerald-800/30 bg-emerald-800 text-white hover:bg-emerald-800"
+                : undefined
+            }
+          >
             {LIBELLE_STATUT_ADMIN[st]}
           </Badge>
           {parcours.marche.referenceMarche && (
@@ -576,8 +583,8 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
                   )}
                 </div>
 
-                <div className="flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50/30 p-3.5">
-                  <p className="flex items-center gap-1.5 text-sm font-semibold text-red-900">
+                <div className="flex flex-col gap-3 rounded-lg border border-emerald-600/40 bg-emerald-50/60 p-3.5">
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-950">
                     <Lock className="size-4" aria-hidden /> Étape 3b · Dépôt du CCAP signé (Acte d&apos;engagement)
                   </p>
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -625,9 +632,8 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
                   {acteSignableParSA && (
                     <Button
                       type="button"
-                      variant="destructive"
                       disabled={enCours}
-                      className="w-fit"
+                      className="w-fit bg-emerald-800 text-white hover:bg-emerald-900"
                       onClick={() =>
                         lancer(() =>
                           actionDeposerCCAPSigne(projet.id, {
@@ -728,7 +734,7 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
 
               <div
                 className={`flex flex-col gap-2.5 rounded-lg border p-3 ${
-                  vue.pointNonRetour ? "border-red-200 bg-red-50/30" : ""
+                  vue.pointNonRetour ? "border-emerald-500/60 bg-emerald-100/60" : ""
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -745,7 +751,7 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
                     )}
                   </div>
                   {vue.pointNonRetour ? (
-                    <Badge variant="danger" className="gap-1">
+                    <Badge className="gap-1 border-emerald-800/30 bg-emerald-800 text-white hover:bg-emerald-800">
                       <Lock className="size-3" aria-hidden /> Signé et déposé — Point de non-retour
                     </Badge>
                   ) : (

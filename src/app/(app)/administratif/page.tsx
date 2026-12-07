@@ -84,7 +84,7 @@ export default async function PageServiceAdministratif({
                   <TableCell className="hidden md:table-cell">{d.cellule}</TableCell>
                   <TableCell>
                     {d.acteEngagementSigne ? (
-                      <Badge variant="danger" className="gap-1">
+                      <Badge className="gap-1 border-emerald-800/30 bg-emerald-800 text-white hover:bg-emerald-800">
                         <Lock className="size-3" aria-hidden /> Acte d&apos;engagement signé
                       </Badge>
                     ) : (

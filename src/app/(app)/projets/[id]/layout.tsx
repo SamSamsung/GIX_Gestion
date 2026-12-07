@@ -92,7 +92,7 @@ export default async function LayoutProjet({ children, params }: { children: Rea
           <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">
             {projet.nom}
             {e.parcours.acteEngagementSigne && (
-              <Badge variant="danger" className="gap-1">
+              <Badge className="gap-1 border-emerald-800/30 bg-emerald-800 text-white hover:bg-emerald-800">
                 <Lock className="size-3" aria-hidden /> Financement engagé
               </Badge>
             )}
