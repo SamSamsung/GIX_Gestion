@@ -7,7 +7,6 @@ import { obtenirVuePorteur } from "@/server/services/projets";
 import { PageHeader } from "@/components/page-header";
 import { FriseParallele } from "@/components/parcours/frise-parallele";
 import { MeteoBadge } from "@/components/projet/meteo-badge";
-import { PhaseStepper } from "@/components/projet/phase-stepper";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -112,7 +111,6 @@ export default async function PagePorteur() {
                 </div>
               </CardHeader>
               <CardContent className="flex flex-col gap-4">
-                <PhaseStepper phase={p.phase} />
                 <FriseParallele projetId={p.id} parcours={p.parcours} compact cliquable={false} />
 
                 <div className="grid gap-4 rounded-lg bg-muted/40 p-3 sm:grid-cols-4">

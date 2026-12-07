@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { AccesRefuseError, exigerPermission } from "@/server/access/session";
 import { obtenirParcoursProjet, type ParcoursProjetVue } from "@/server/services/parcours";
 import { EditeurParcours } from "@/components/parcours/editeur-parcours";
-import { FriseParallele } from "@/components/parcours/frise-parallele";
 
 export const metadata: Metadata = { title: "Parcours & Frise chronologique" };
 
@@ -18,20 +17,5 @@ export default async function PageProjetParcours({ params }: { params: Promise<{
     throw err;
   }
 
-  return (
-    <div className="flex flex-col gap-6">
-      <FriseParallele
-        projetId={id}
-        parcours={{
-          stbSoumis: vue.parcours.stb.soumis,
-          cdcStatut: vue.parcours.cdc.statut,
-          statutAdmin: vue.parcours.statutAdmin,
-          statutEssais: vue.parcours.statutEssais,
-          acteEngagementSigne: vue.pointNonRetour,
-          campagneSubjectiveOuverte: vue.parcours.programmeEssai.campagneSubjectiveStatut === "OUVERTE",
-        }}
-      />
-      <EditeurParcours vue={vue} />
-    </div>
-  );
+  return <EditeurParcours vue={vue} />;
 }

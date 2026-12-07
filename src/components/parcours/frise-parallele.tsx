@@ -1,24 +1,44 @@
 import Link from "next/link";
-import { Check, FlaskConical, Landmark, Lock, Split } from "lucide-react";
-import { StatutBrancheAdmin, StatutBrancheEssais, LIBELLE_STATUT_ADMIN, LIBELLE_STATUT_ESSAIS } from "@/domain";
+import { Check, FlaskConical, Landmark, Lock, RotateCcw } from "lucide-react";
+import { LIBELLE_STATUT_ADMIN, LIBELLE_STATUT_ESSAIS, StatutBrancheAdmin, StatutBrancheEssais } from "@/domain";
 import type { ResumeParcours } from "@/server/services/projets";
 import { cn } from "@/lib/utils";
 
-function EtatNoeud({ fait, actif, danger }: { fait: boolean; actif?: boolean; danger?: boolean }) {
+type EtatNoeudStatut = "fait" | "ignore" | "actif" | "alerte" | "verrou" | "attente";
+
+function EtatNoeud({
+  statut,
+  className,
+}: {
+  statut: EtatNoeudStatut;
+  className?: string;
+}) {
   return (
     <span
       className={cn(
-        "flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold",
-        danger
-          ? "border-red-600 bg-red-600 text-white"
-          : fait
-            ? "border-emerald-600 bg-emerald-600 text-white"
-            : actif
-              ? "border-primary bg-primary text-primary-foreground"
-              : "border-border bg-background text-muted-foreground",
+        "relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-shadow",
+        statut === "fait" && "bg-emerald-600 text-white shadow-xs",
+        statut === "ignore" && "border-2 border-dashed border-emerald-500 bg-emerald-50 text-emerald-700",
+        statut === "actif" && "bg-primary text-primary-foreground ring-4 ring-primary/15 shadow-xs",
+        statut === "alerte" && "bg-amber-500 text-white ring-4 ring-amber-500/20 shadow-xs",
+        statut === "verrou" && "bg-red-600 text-white ring-4 ring-red-500/20 shadow-xs",
+        statut === "attente" && "border-2 border-muted-foreground/30 bg-card text-muted-foreground",
+        className,
       )}
     >
-      {danger ? <Lock className="size-3" aria-hidden /> : fait ? <Check className="size-3" aria-hidden /> : "•"}
+      {statut === "verrou" ? (
+        <Lock className="size-3.5" aria-hidden />
+      ) : statut === "alerte" ? (
+        <RotateCcw className="size-3.5" aria-hidden />
+      ) : statut === "fait" ? (
+        <Check className="size-3.5 stroke-[2.5]" aria-hidden />
+      ) : statut === "ignore" ? (
+        <Check className="size-3.5" aria-hidden />
+      ) : statut === "actif" ? (
+        <span className="size-2 rounded-full bg-primary-foreground" aria-hidden />
+      ) : (
+        <span className="size-1.5 rounded-full bg-muted-foreground/40" aria-hidden />
+      )}
     </span>
   );
 }
@@ -36,7 +56,7 @@ function NoeudLien({
 }) {
   if (cliquable) {
     return (
-      <Link href={href} className={cn("block transition-colors hover:border-primary/60", className)}>
+      <Link href={href} className={cn("block transition-colors hover:ring-primary/50", className)}>
         {children}
       </Link>
     );
@@ -45,11 +65,11 @@ function NoeudLien({
 }
 
 /**
- * Frise chronologique parallèle :
- * Tronc commun : 1. Besoin STB -> 2. Cahier des charges (facultatif)
- * Division en deux branches parallèles :
- *   - Branche Administrative (Marché) : CCTP -> Relecture SA -> CCAP -> Dépôt marché -> Acte d'engagement
- *   - Branche Essais : Programme d'essai -> Tests objectifs & subjectifs -> Rapport d'essai
+ * Schéma horizontal d'avancée du projet :
+ * Tronc commun (STB -> CDC facultatif) suivi d'une séparation visuelle vers deux branches
+ * parallèles alignées en X (10 % -> 90 %) et décalées en Y :
+ *   - En haut : Branche Administrative / Marché (CCTP -> Relecture SA -> CCAP -> Dépôt -> Acte signé)
+ *   - En bas  : Branche Essais / Qualification (Programme -> Tests objectifs & subjectifs -> Rapport)
  */
 export function FriseParallele({
   projetId,
@@ -63,14 +83,6 @@ export function FriseParallele({
   cliquable?: boolean;
 }) {
   const cdcFait = parcours.cdcStatut === "FINALISE" || parcours.cdcStatut === "NON_REQUIS";
-  const cdcLabel =
-    parcours.cdcStatut === "FINALISE"
-      ? "CDC finalisé"
-      : parcours.cdcStatut === "NON_REQUIS"
-        ? "CDC non requis"
-        : parcours.cdcStatut === "EN_COURS"
-          ? "CDC en cours"
-          : "CDC (facultatif)";
 
   const adminEtape = (() => {
     switch (parcours.statutAdmin) {
@@ -107,152 +119,376 @@ export function FriseParallele({
 
   const peutCliquer = Boolean(cliquable && projetId);
 
-  if (compact) {
-    return (
-      <div className="rounded-lg border bg-muted/25 p-3">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <NoeudLien
-            cliquable={peutCliquer}
-            href={`/projets/${projetId}/parcours`}
-            className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1"
-          >
-            <EtatNoeud fait={parcours.stbSoumis} actif={!parcours.stbSoumis} />
-            <span className="font-medium">1. Besoin STB</span>
-          </NoeudLien>
-          <span className="text-muted-foreground" aria-hidden>→</span>
-          <NoeudLien
-            cliquable={peutCliquer}
-            href={`/projets/${projetId}/parcours`}
-            className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1"
-          >
-            <EtatNoeud fait={cdcFait} actif={parcours.cdcStatut === "EN_COURS"} />
-            <span className="font-medium">2. {cdcLabel}</span>
-          </NoeudLien>
-          <span className="inline-flex items-center gap-1 text-muted-foreground" aria-hidden>
-            → <Split className="size-3.5" />
+  const stbStatut: EtatNoeudStatut = parcours.stbSoumis ? "fait" : "actif";
+  const cdcNoeudStatut: EtatNoeudStatut =
+    parcours.cdcStatut === "FINALISE"
+      ? "fait"
+      : parcours.cdcStatut === "NON_REQUIS"
+        ? "ignore"
+        : parcours.cdcStatut === "EN_COURS" || (parcours.stbSoumis && parcours.cdcStatut === "NON_DEMARRE")
+          ? "actif"
+          : "attente";
+  const cdcSousTitre =
+    parcours.cdcStatut === "FINALISE"
+      ? "Finalisé"
+      : parcours.cdcStatut === "NON_REQUIS"
+        ? "Non requis"
+        : parcours.cdcStatut === "EN_COURS"
+          ? "En cours"
+          : "Facultatif";
+
+  const strokeTronc =
+    parcours.stbSoumis && cdcFait
+      ? "stroke-emerald-500"
+      : parcours.stbSoumis
+        ? "stroke-primary"
+        : "stroke-border";
+  const fillTronc =
+    parcours.stbSoumis && cdcFait
+      ? "fill-emerald-500"
+      : parcours.stbSoumis
+        ? "fill-primary"
+        : "fill-border";
+
+  const estModifsAdmin = parcours.statutAdmin === StatutBrancheAdmin.CCTP_MODIFICATIONS_DEMANDEES;
+  const strokeAdmin = parcours.acteEngagementSigne
+    ? "stroke-red-500"
+    : estModifsAdmin
+      ? "stroke-amber-500"
+      : adminEtape >= 1
+        ? "stroke-emerald-500"
+        : parcours.stbSoumis
+          ? "stroke-primary"
+          : "stroke-border";
+  const bgLeadAdmin = parcours.acteEngagementSigne
+    ? "bg-red-500"
+    : estModifsAdmin
+      ? "bg-amber-500"
+      : adminEtape >= 1
+        ? "bg-emerald-500"
+        : parcours.stbSoumis
+          ? "bg-primary"
+          : "bg-border";
+
+  const strokeEssais =
+    essaisEtape >= 1
+      ? "stroke-emerald-500"
+      : parcours.stbSoumis
+        ? "stroke-primary"
+        : "stroke-border";
+  const bgLeadEssais =
+    essaisEtape >= 1
+      ? "bg-emerald-500"
+      : parcours.stbSoumis
+        ? "bg-primary"
+        : "bg-border";
+
+  const etapesAdmin: {
+    x: string;
+    titre: string;
+    sousTitre: string;
+    statut: EtatNoeudStatut;
+  }[] = [
+    {
+      x: "10%",
+      titre: "CCTP",
+      sousTitre: estModifsAdmin ? "Modifs SA" : "cellule",
+      statut: estModifsAdmin
+        ? "alerte"
+        : adminEtape >= 2
+          ? "fait"
+          : parcours.statutAdmin === StatutBrancheAdmin.CCTP_BROUILLON ||
+              (parcours.statutAdmin === StatutBrancheAdmin.NON_DEMARREE && parcours.stbSoumis)
+            ? "actif"
+            : "attente",
+    },
+    {
+      x: "30%",
+      titre: "Relecture",
+      sousTitre: "SA",
+      statut:
+        adminEtape >= 3
+          ? "fait"
+          : parcours.statutAdmin === StatutBrancheAdmin.CCTP_SOUMIS_SA
+            ? "actif"
+            : "attente",
+    },
+    {
+      x: "50%",
+      titre: "CCAP",
+      sousTitre: "SA",
+      statut:
+        adminEtape >= 4
+          ? "fait"
+          : parcours.statutAdmin === StatutBrancheAdmin.CCTP_VALIDE
+            ? "actif"
+            : "attente",
+    },
+    {
+      x: "70%",
+      titre: "Dépôt",
+      sousTitre: "marché",
+      statut:
+        adminEtape >= 5
+          ? "fait"
+          : parcours.statutAdmin === StatutBrancheAdmin.CCAP_REDIGE
+            ? "actif"
+            : "attente",
+    },
+    {
+      x: "90%",
+      titre: "Acte signé",
+      sousTitre: "non-retour",
+      statut: parcours.acteEngagementSigne
+        ? "verrou"
+        : parcours.statutAdmin === StatutBrancheAdmin.MARCHE_DEPOSE
+          ? "actif"
+          : "attente",
+    },
+  ];
+
+  const etapesEssais: {
+    x: string;
+    largeurLabel: string;
+    titre: string;
+    sousTitre: string;
+    statut: EtatNoeudStatut;
+  }[] = [
+    {
+      x: "10%",
+      largeurLabel: "w-[92px]",
+      titre: "Programme",
+      sousTitre: "d'essai",
+      statut:
+        essaisEtape >= 1
+          ? "fait"
+          : parcours.statutEssais === StatutBrancheEssais.NON_DEMARREE && parcours.stbSoumis
+            ? "actif"
+            : "attente",
+    },
+    {
+      x: "50%",
+      largeurLabel: "w-[160px]",
+      titre: "Tests objectifs",
+      sousTitre: "& subjectifs",
+      statut:
+        essaisEtape >= 3
+          ? "fait"
+          : parcours.statutEssais === StatutBrancheEssais.PROGRAMME_REDIGE ||
+              parcours.statutEssais === StatutBrancheEssais.ESSAIS_EN_COURS
+            ? "actif"
+            : "attente",
+    },
+    {
+      x: "90%",
+      largeurLabel: "w-[92px]",
+      titre: "Rapport",
+      sousTitre: "d'essai",
+      statut: essaisEtape >= 3 ? "fait" : "attente",
+    },
+  ];
+
+  return (
+    <div className={cn("overflow-x-auto", !compact && "pb-0.5")}>
+      <div className="flex h-[220px] min-w-[780px] items-stretch">
+        {/* 1. Tronc commun à gauche : STB -> CDC */}
+        <NoeudLien
+          cliquable={peutCliquer}
+          href={`/projets/${projetId}/parcours`}
+          className="relative h-[220px] w-[224px] shrink-0 rounded-xl bg-muted/25 ring-1 ring-inset ring-border"
+        >
+          <span className="absolute top-2.5 left-3.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Tronc commun
           </span>
+
+          {/* Rails du tronc commun centrés en y = 114 */}
+          <div
+            className={cn(
+              "absolute top-[114px] left-[26%] h-[2.5px] w-[48%] -translate-y-1/2",
+              parcours.stbSoumis ? "bg-emerald-500" : "bg-border",
+            )}
+          />
+          <div
+            className={cn(
+              "absolute top-[114px] right-0 left-[74%] h-[2.5px] -translate-y-1/2",
+              parcours.stbSoumis && cdcFait
+                ? "bg-emerald-500"
+                : parcours.stbSoumis
+                  ? "bg-primary/60"
+                  : "bg-border",
+            )}
+          />
+
+          {/* Nœud 1 : STB */}
+          <div className="absolute top-[114px] left-[26%] -translate-x-1/2 -translate-y-1/2">
+            <EtatNoeud statut={stbStatut} />
+          </div>
+          <div className="absolute top-[132px] left-[26%] w-[94px] -translate-x-1/2 text-center text-[11px] leading-[13px]">
+            <p className="font-semibold text-foreground">STB</p>
+            <p className="text-muted-foreground">{parcours.stbSoumis ? "Besoin soumis" : "À saisir"}</p>
+          </div>
+
+          {/* Nœud 2 : CDC (facultatif) */}
+          <div className="absolute top-[114px] left-[74%] -translate-x-1/2 -translate-y-1/2">
+            <EtatNoeud statut={cdcNoeudStatut} />
+          </div>
+          <div className="absolute top-[132px] left-[74%] w-[94px] -translate-x-1/2 text-center text-[11px] leading-[13px]">
+            <p className="font-semibold text-foreground">CDC</p>
+            <p className="text-muted-foreground">{cdcSousTitre}</p>
+          </div>
+        </NoeudLien>
+
+        {/* 2. Séparation courbe (bifurcation Tronc -> Administratif haut / Essais bas) */}
+        <svg className="h-[220px] w-14 shrink-0" viewBox="0 0 56 220" fill="none" aria-hidden>
+          <path d="M 0 114 L 14 114" strokeWidth="2.5" strokeLinecap="round" className={strokeTronc} />
+          <path d="M 14 114 C 34 114, 24 56, 56 56" strokeWidth="2.5" strokeLinecap="round" className={strokeAdmin} />
+          <path d="M 14 114 C 34 114, 24 172, 56 172" strokeWidth="2.5" strokeLinecap="round" className={strokeEssais} />
+          <circle cx="14" cy="114" r="3.5" className={fillTronc} />
+        </svg>
+
+        {/* 3. Deux branches parallèles alignées sur le même X (10 % -> 90 %) et décalées en Y */}
+        <div className="flex min-w-[500px] flex-1 flex-col gap-3">
+          {/* Branche du haut : Administratif / Marché (y track = 56) */}
           <NoeudLien
             cliquable={peutCliquer}
             href={`/projets/${projetId}/marche`}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1",
-              parcours.acteEngagementSigne ? "border-red-300 bg-red-50 text-red-900" : "bg-card",
+              "relative h-[104px] rounded-xl ring-1 ring-inset",
+              parcours.acteEngagementSigne
+                ? "bg-red-50/45 ring-red-300"
+                : estModifsAdmin
+                  ? "bg-amber-50/40 ring-amber-300"
+                  : "bg-muted/20 ring-border",
             )}
           >
-            <Landmark className="size-3.5 text-primary" aria-hidden />
-            <span className="font-medium">Admin :</span>
-            <span>{LIBELLE_STATUT_ADMIN[parcours.statutAdmin]}</span>
+            <div className="flex h-8 items-center justify-between gap-2 px-3.5 pt-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <Landmark className="size-3.5 text-primary" aria-hidden />
+                Administratif (Marché)
+              </span>
+              <span
+                className={cn(
+                  "rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                  parcours.acteEngagementSigne
+                    ? "border-red-300 bg-red-100/80 text-red-900"
+                    : estModifsAdmin
+                      ? "border-amber-300 bg-amber-100/80 text-amber-900"
+                      : "border-border bg-card text-muted-foreground",
+                )}
+              >
+                {LIBELLE_STATUT_ADMIN[parcours.statutAdmin]}
+              </span>
+            </div>
+
+            {/* Rails alignés de 0% à 90% en y = 56 */}
+            <div className={cn("absolute top-[56px] left-0 h-[2.5px] w-[10%] -translate-y-1/2", bgLeadAdmin)} />
+            <div
+              className={cn(
+                "absolute top-[56px] left-[10%] h-[2.5px] w-[20%] -translate-y-1/2",
+                adminEtape >= 2 ? "bg-emerald-500" : estModifsAdmin ? "bg-amber-400" : "bg-border",
+              )}
+            />
+            <div
+              className={cn(
+                "absolute top-[56px] left-[30%] h-[2.5px] w-[20%] -translate-y-1/2",
+                adminEtape >= 3 ? "bg-emerald-500" : "bg-border",
+              )}
+            />
+            <div
+              className={cn(
+                "absolute top-[56px] left-[50%] h-[2.5px] w-[20%] -translate-y-1/2",
+                adminEtape >= 4 ? "bg-emerald-500" : "bg-border",
+              )}
+            />
+            <div
+              className={cn(
+                "absolute top-[56px] left-[70%] h-[2.5px] w-[20%] -translate-y-1/2",
+                parcours.acteEngagementSigne
+                  ? "bg-red-500"
+                  : adminEtape >= 5
+                    ? "bg-emerald-500"
+                    : "bg-border",
+              )}
+            />
+
+            {etapesAdmin.map((etape) => (
+              <div key={etape.x}>
+                <div className="absolute top-[56px] -translate-x-1/2 -translate-y-1/2" style={{ left: etape.x }}>
+                  <EtatNoeud statut={etape.statut} />
+                </div>
+                <div
+                  className="absolute top-[73px] w-[92px] -translate-x-1/2 text-center text-[11px] leading-[13px]"
+                  style={{ left: etape.x }}
+                >
+                  <p className="font-medium text-foreground">{etape.titre}</p>
+                  <p className="text-muted-foreground">{etape.sousTitre}</p>
+                </div>
+              </div>
+            ))}
           </NoeudLien>
+
+          {/* Branche du bas : Essais / Qualification (y track = 56 interne, soit 172 dans le canvas) */}
           <NoeudLien
             cliquable={peutCliquer}
             href={`/projets/${projetId}/essais`}
-            className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1"
+            className={cn(
+              "relative h-[104px] rounded-xl ring-1 ring-inset",
+              parcours.statutEssais === StatutBrancheEssais.RAPPORT_FINALISE
+                ? "bg-emerald-50/35 ring-emerald-300/80"
+                : "bg-muted/20 ring-border",
+            )}
           >
-            <FlaskConical className="size-3.5 text-emerald-600" aria-hidden />
-            <span className="font-medium">Essais :</span>
-            <span>{LIBELLE_STATUT_ESSAIS[parcours.statutEssais]}</span>
+            <div className="flex h-8 items-center justify-between gap-2 px-3.5 pt-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <FlaskConical className="size-3.5 text-emerald-600" aria-hidden />
+                Essais (Qualification)
+              </span>
+              <div className="flex items-center gap-1.5">
+                {parcours.campagneSubjectiveOuverte && (
+                  <span className="rounded-full border border-emerald-300 bg-emerald-100/80 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                    Campagne ouverte
+                  </span>
+                )}
+                <span className="rounded-full border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                  {LIBELLE_STATUT_ESSAIS[parcours.statutEssais]}
+                </span>
+              </div>
+            </div>
+
+            {/* Rails alignés de 0% à 90% en y = 56 (alignés en X sur 10% / 50% / 90% avec Administratif) */}
+            <div className={cn("absolute top-[56px] left-0 h-[2.5px] w-[10%] -translate-y-1/2", bgLeadEssais)} />
+            <div
+              className={cn(
+                "absolute top-[56px] left-[10%] h-[2.5px] w-[40%] -translate-y-1/2",
+                essaisEtape >= 1 ? "bg-emerald-500" : "bg-border",
+              )}
+            />
+            <div
+              className={cn(
+                "absolute top-[56px] left-[50%] h-[2.5px] w-[40%] -translate-y-1/2",
+                essaisEtape >= 3 ? "bg-emerald-500" : "bg-border",
+              )}
+            />
+
+            {etapesEssais.map((etape) => (
+              <div key={etape.x}>
+                <div className="absolute top-[56px] -translate-x-1/2 -translate-y-1/2" style={{ left: etape.x }}>
+                  <EtatNoeud statut={etape.statut} />
+                </div>
+                <div
+                  className={cn(
+                    "absolute top-[73px] -translate-x-1/2 text-center text-[11px] leading-[13px]",
+                    etape.largeurLabel,
+                  )}
+                  style={{ left: etape.x }}
+                >
+                  <p className="font-medium text-foreground">{etape.titre}</p>
+                  <p className="text-muted-foreground">{etape.sousTitre}</p>
+                </div>
+              </div>
+            ))}
           </NoeudLien>
         </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-4 rounded-xl border bg-card p-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <NoeudLien
-          cliquable={peutCliquer}
-          href={`/projets/${projetId}/parcours`}
-          className="flex min-w-48 flex-1 items-center gap-2.5 rounded-lg border bg-muted/20 p-3"
-        >
-          <EtatNoeud fait={parcours.stbSoumis} actif={!parcours.stbSoumis} />
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Étape 1</p>
-            <p className="text-sm font-medium">STB (Besoin opérateur)</p>
-            <p className="text-xs text-muted-foreground">{parcours.stbSoumis ? "Soumise et générée" : "À compléter"}</p>
-          </div>
-        </NoeudLien>
-        <span className="hidden text-muted-foreground sm:inline" aria-hidden>→</span>
-        <NoeudLien
-          cliquable={peutCliquer}
-          href={`/projets/${projetId}/parcours`}
-          className="flex min-w-48 flex-1 items-center gap-2.5 rounded-lg border bg-muted/20 p-3"
-        >
-          <EtatNoeud fait={cdcFait} actif={parcours.cdcStatut === "EN_COURS"} />
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Étape 2 (facultative)</p>
-            <p className="text-sm font-medium">{cdcLabel}</p>
-            <p className="text-xs text-muted-foreground">PDF / LibreOffice générable</p>
-          </div>
-        </NoeudLien>
-      </div>
-
-      <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-        <Split className="size-4 text-primary" aria-hidden />
-        <span>Division de la frise — exécution en parallèle</span>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <NoeudLien
-          cliquable={peutCliquer}
-          href={`/projets/${projetId}/marche`}
-          className={cn(
-            "rounded-lg border p-3.5",
-            parcours.acteEngagementSigne ? "border-red-300 bg-red-50/40" : "bg-muted/15",
-          )}
-        >
-          <div className="mb-2.5 flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-sm font-semibold">
-              <Landmark className="size-4 text-primary" aria-hidden /> Branche Administrative (Marché)
-            </span>
-            <span className="text-xs font-medium text-muted-foreground">{LIBELLE_STATUT_ADMIN[parcours.statutAdmin]}</span>
-          </div>
-          <ol className="flex flex-wrap items-center gap-2 text-xs">
-            {[
-              { lbl: "CCTP cellule", seuil: 2 },
-              { lbl: "Relecture SA", seuil: 3 },
-              { lbl: "CCAP (SA)", seuil: 4 },
-              { lbl: "Dépôt marché", seuil: 5 },
-              { lbl: "Acte d'engagement (non-retour)", seuil: 6, danger: true },
-            ].map((e, i) => (
-              <li key={e.lbl} className="flex items-center gap-1.5">
-                <EtatNoeud
-                  fait={adminEtape >= e.seuil}
-                  actif={adminEtape === e.seuil - 1}
-                  danger={e.danger && adminEtape >= 6}
-                />
-                <span className={cn(adminEtape >= e.seuil && "font-medium")}>{e.lbl}</span>
-                {i < 4 && <span className="text-muted-foreground" aria-hidden>→</span>}
-              </li>
-            ))}
-          </ol>
-        </NoeudLien>
-
-        <NoeudLien
-          cliquable={peutCliquer}
-          href={`/projets/${projetId}/essais`}
-          className="rounded-lg border bg-muted/15 p-3.5"
-        >
-          <div className="mb-2.5 flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-sm font-semibold">
-              <FlaskConical className="size-4 text-emerald-600" aria-hidden /> Branche Essais (Qualification)
-            </span>
-            <span className="text-xs font-medium text-muted-foreground">{LIBELLE_STATUT_ESSAIS[parcours.statutEssais]}</span>
-          </div>
-          <ol className="flex flex-wrap items-center gap-2 text-xs">
-            {[
-              { lbl: "Programme d'essai", seuil: 1 },
-              { lbl: "Tests objectifs (cellule) & subjectifs (opérateurs)", seuil: 2 },
-              { lbl: "Rapport d'essai consolidé", seuil: 3 },
-            ].map((e, i) => (
-              <li key={e.lbl} className="flex items-center gap-1.5">
-                <EtatNoeud fait={essaisEtape >= e.seuil} actif={essaisEtape === e.seuil - 1} />
-                <span className={cn(essaisEtape >= e.seuil && "font-medium")}>{e.lbl}</span>
-                {i < 2 && <span className="text-muted-foreground" aria-hidden>→</span>}
-              </li>
-            ))}
-          </ol>
-        </NoeudLien>
       </div>
     </div>
   );
