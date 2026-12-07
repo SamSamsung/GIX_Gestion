@@ -7,6 +7,7 @@ import { listerMesLivrables, type LivrableVue } from "@/server/services/livrable
 import { PageHeader } from "@/components/page-header";
 import { StatutLivrableBadge } from "@/components/cellule/statut-livrable-badge";
 import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formaterDate } from "@/lib/utils";
@@ -28,7 +29,10 @@ function Groupe({ titre, description, livrables }: { titre: string; description:
           {livrables.map((l) => (
             <li key={l.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
-                <p className="font-medium">{l.titre}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-medium">{l.titre}</p>
+                  {l.validationAdministrative && <Badge variant="warning">Validation administrative</Badge>}
+                </div>
                 <p className="text-xs text-muted-foreground">
                   {l.type} · {l.projet.nom}
                   {l.tache && ` · ${l.tache.titre}`}
@@ -74,7 +78,7 @@ export default async function PageMesLivrables({ searchParams }: { searchParams:
       <PageHeader titre="Mes livrables" description="Livrables dont vous êtes responsable ou liés à vos tâches." />
       {depot === "ok" && (
         <Alert variant="succes" className="mb-4">
-          <p>Livrable déposé. Le porteur du projet a été prévenu et va le valider.</p>
+          <p>Livrable déposé. Le suiveur du projet (ou le service administratif) a été prévenu et va le valider.</p>
         </Alert>
       )}
       <div className="flex flex-col gap-6">
@@ -84,7 +88,7 @@ export default async function PageMesLivrables({ searchParams }: { searchParams:
           </Card>
         )}
         <Groupe titre="À déposer" description="Rejetés à corriger en priorité, puis livrables attendus." livrables={[...par("REJETE"), ...par("ATTENDU")]} />
-        <Groupe titre="En attente de validation" description="Le porteur du projet doit les valider ou les rejeter." livrables={par("DEPOSE")} />
+        <Groupe titre="En attente de validation" description="Le suiveur du projet ou le service administratif doit les valider ou les rejeter." livrables={par("DEPOSE")} />
         <Groupe titre="Validés" description="Plus aucune action nécessaire." livrables={par("VALIDE")} />
       </div>
     </>

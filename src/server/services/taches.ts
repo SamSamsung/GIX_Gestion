@@ -1,10 +1,12 @@
 import "server-only";
 import {
+  Perimetre,
   StatutBlocage,
   TRANSITIONS_STATUT,
   TypeEntite,
   autoriser,
   calculerMiseAJourTache,
+  perimetresActifs,
   verifierProjetModifiable,
   type Id,
   type Livrable,
@@ -14,7 +16,7 @@ import {
 } from "@/domain";
 import { aujourdhuiISO } from "@/lib/dates";
 import { getRepositories } from "@/server/data";
-import { filtreProjets, ressourceProjet } from "@/server/access/perimetre";
+import { projetsVisiblesPour, ressourceProjet } from "@/server/access/perimetre";
 import { AccesRefuseError, verifierAcces, type Session } from "@/server/access/session";
 import { difference, journaliser } from "./audit";
 import { HORS_PERIMETRE, chargerProjet, chargerProjets, exigerProjetModifiable, nomComplet } from "./commun";
@@ -53,9 +55,10 @@ async function versVues(session: Session, taches: Tache[]): Promise<TacheVue[]> 
   if (taches.length === 0) return [];
   const repos = getRepositories();
   const ids = taches.map((t) => t.id);
+  const lotIds = [...new Set(taches.map((t) => t.lotId).filter((x): x is Id => !!x))];
   const [projets, lots, saisies, blocages] = await Promise.all([
     chargerProjets(taches.map((t) => t.projetId)),
-    repos.lots.lister({ id: [...new Set(taches.map((t) => t.lotId))] }),
+    lotIds.length ? repos.lots.lister({ id: lotIds }) : Promise.resolve([]),
     repos.saisiesTemps.lister({ tacheId: ids }),
     repos.blocages.lister({ tacheId: ids, statut: StatutBlocage.OUVERT }),
   ]);
@@ -84,7 +87,7 @@ async function versVues(session: Session, taches: Tache[]): Promise<TacheVue[]> 
         chargeEstimeeHeures: t.chargeEstimeeHeures,
         tempsPasseHeures: temps.get(t.id) ?? 0,
         projet: { id: projet.id, code: projet.code, nom: projet.nom },
-        lot: { id: t.lotId, nom: lotParId.get(t.lotId)?.nom ?? "—" },
+        lot: { id: t.lotId ?? "", nom: t.lotId ? (lotParId.get(t.lotId)?.nom ?? "—") : "Sans lot" },
         blocageOuvert: blocage ? { description: blocage.description, depuis: blocage.creeLe } : null,
         modifiable,
       },
@@ -94,22 +97,27 @@ async function versVues(session: Session, taches: Tache[]): Promise<TacheVue[]> 
 
 /** Ids des projets où l'utilisateur peut lire les tâches. */
 async function projetsLisibles(session: Session): Promise<Id[]> {
-  const projets = await getRepositories().projets.lister(filtreProjets(session.contexte, "tache.lire"));
+  const projets = await projetsVisiblesPour(getRepositories(), session.contexte, "tache.lire");
   return projets.map((p) => p.id);
 }
 
-/** « Mes tâches » : tâches qui me sont assignées, dans mon périmètre. */
+/** « Mes tâches » : tâches assignées par défaut, ou toutes les tâches de la cellule si `portee: "cellule"`. */
 export async function listerMesTaches(
   session: Session,
-  filtre: { projetId?: Id } = {},
-): Promise<{ taches: TacheVue[]; projets: { id: Id; nom: string }[] }> {
+  filtre: { projetId?: Id; portee?: "moi" | "cellule" } = {},
+): Promise<{ taches: TacheVue[]; projets: { id: Id; nom: string }[]; peutVoirCellule: boolean }> {
   const repos = getRepositories();
   const lisibles = await projetsLisibles(session);
-  const toutes = await repos.taches.lister({ assigneIds: session.utilisateur.id, projetId: lisibles });
+  const peutVoirCellule = perimetresActifs(session.contexte, "tache.mettreAJour").some(
+    (p) => p === Perimetre.CELLULE || p === Perimetre.GLOBAL,
+  );
+  const voirTout = filtre.portee === "cellule" && peutVoirCellule;
+  const toutes = voirTout
+    ? await repos.taches.lister({ projetId: lisibles })
+    : await repos.taches.lister({ assigneIds: session.utilisateur.id, projetId: lisibles });
   const projetsAvecTaches = await chargerProjets(toutes.map((t) => t.projetId));
   const selection = filtre.projetId ? toutes.filter((t) => t.projetId === filtre.projetId) : toutes;
   const vues = await versVues(session, selection);
-  // Tâches ouvertes d'abord (par échéance), terminées en fin de liste.
   vues.sort(
     (a, b) =>
       Number(a.statut === "TERMINEE") - Number(b.statut === "TERMINEE") ||
@@ -118,6 +126,7 @@ export async function listerMesTaches(
   return {
     taches: vues,
     projets: [...projetsAvecTaches.values()].map((p) => ({ id: p.id, nom: p.nom })).sort((a, b) => a.nom.localeCompare(b.nom)),
+    peutVoirCellule,
   };
 }
 
@@ -145,7 +154,7 @@ export async function obtenirTache(session: Session, tacheId: Id): Promise<Tache
     assignes: assignes.map(nomComplet),
     transitionsPossibles: [...TRANSITIONS_STATUT[tache.statut]],
     raisonLectureSeule: !droit.autorise
-      ? "Vous n'êtes pas assigné à cette tâche : consultation seule."
+      ? "Vous n'êtes pas autorisé à modifier cette tâche : consultation seule."
       : !etatProjet.ok
         ? etatProjet.erreur
         : null,

@@ -36,8 +36,9 @@ export function avancementPondere(taches: Pick<Tache, "avancement" | "chargeEsti
 
 export interface EnTeteProjet {
   projet: Projet;
-  programme: { id: Id; nom: string };
-  porteur: string;
+  programme: { id: Id; nom: string } | null;
+  suiveur: string;
+  porteur: string | null;
   cellule: string;
   etatMeteo: EtatMeteo;
   droits: DroitsProjet;
@@ -47,9 +48,10 @@ export interface EnTeteProjet {
 export async function obtenirEnTeteProjet(session: Session, projetId: Id): Promise<EnTeteProjet> {
   const projet = await projetAutorise(session, projetId, "projet.lire");
   const repos = getRepositories();
-  const [programme, porteur, cellule, etats, ev, enAttente] = await Promise.all([
-    repos.programmes.trouverParId(projet.programmeId),
-    repos.utilisateurs.trouverParId(projet.porteurId),
+  const [programme, suiveur, porteur, cellule, etats, ev, enAttente] = await Promise.all([
+    projet.programmeId ? repos.programmes.trouverParId(projet.programmeId) : Promise.resolve(null),
+    repos.utilisateurs.trouverParId(projet.suiveurId),
+    projet.porteurId ? repos.utilisateurs.trouverParId(projet.porteurId) : Promise.resolve(null),
     repos.cellules.trouverParId(projet.celluleId),
     etatsMeteo([projet]),
     evaluerGateProjet(projet),
@@ -57,8 +59,9 @@ export async function obtenirEnTeteProjet(session: Session, projetId: Id): Promi
   ]);
   return {
     projet,
-    programme: { id: projet.programmeId, nom: programme?.nom ?? "—" },
-    porteur: nomComplet(porteur),
+    programme: programme ? { id: programme.id, nom: programme.nom } : null,
+    suiveur: nomComplet(suiveur),
+    porteur: porteur ? nomComplet(porteur) : null,
     cellule: cellule?.libelle ?? "—",
     etatMeteo: etats.get(projet.id)!,
     droits: droitsSurProjet(session, projet),
@@ -82,16 +85,22 @@ export async function obtenirSynthese(session: Session, projetId: Id): Promise<S
   const projet = await projetAutorise(session, projetId, "projet.lire");
   const d = droitsSurProjet(session, projet);
   const repos = getRepositories();
-  const [taches, lignes, jalons, risques, actions, livrables, blocages, temps] = await Promise.all([
+  const [taches, lignes, jalons, risques, actions, livrables, types, blocages, temps] = await Promise.all([
     repos.taches.lister({ projetId }),
     d["budget.lire"] ? repos.lignesBudget.lister({ projetId }) : Promise.resolve(null),
     repos.jalons.lister({ projetId }, { trierPar: "datePrevue" }),
     d["risque.lire"] ? repos.risques.lister({ projetId }) : Promise.resolve(null),
     d["risque.lire"] ? repos.actions.lister({ projetId }) : Promise.resolve(null),
     repos.livrables.lister({ projetId, statut: StatutLivrable.DEPOSE }),
+    repos.typesLivrable.lister(),
     d["blocage.lire"] ? repos.blocages.compter({ projetId, statut: StatutBlocage.OUVERT }) : Promise.resolve(null),
     repos.saisiesTemps.lister({ projetId }),
   ]);
+  const adminTypeIds = new Set(types.filter((t) => t.validationAdministrative).map((t) => t.id));
+  const livVal =
+    d["livrable.valider"] || d["livrable.validerAdmin"]
+      ? livrables.filter((l) => (adminTypeIds.has(l.typeLivrableId) ? d["livrable.validerAdmin"] : d["livrable.valider"])).length
+      : null;
   const jour = aujourdhuiISO();
   return {
     avancement: avancementPondere(taches),
@@ -117,7 +126,7 @@ export async function obtenirSynthese(session: Session, projetId: Id): Promise<S
     actionsEnRetard: actions
       ? actions.filter((a) => (a.statut === StatutAction.A_FAIRE || a.statut === StatutAction.EN_COURS) && a.echeance < jour).length
       : null,
-    livrablesAValider: d["livrable.valider"] ? livrables.length : null,
+    livrablesAValider: livVal,
     blocagesOuverts: blocages,
     heuresSaisies: temps.reduce((s, t) => s + t.heures, 0),
   };

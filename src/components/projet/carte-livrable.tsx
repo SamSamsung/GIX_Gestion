@@ -3,6 +3,7 @@ import type { LivrableProjetVue } from "@/server/services/projet/livrables-proje
 import { actionRejeterLivrable, actionValiderLivrable } from "@/app/(app)/projets/actions";
 import { BoutonAction, Champ, Formulaire } from "@/components/formulaire";
 import { StatutLivrableBadge } from "@/components/cellule/statut-livrable-badge";
+import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/input";
 import { Repli } from "@/components/ui/repli";
 import { formaterDate } from "@/lib/utils";
@@ -16,7 +17,10 @@ export function CarteLivrable({ l, afficherProjet = false }: { l: LivrableProjet
     <div className="flex flex-col gap-3 py-4 first:pt-0">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="font-medium">{l.titre}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-medium">{l.titre}</p>
+            {l.validationAdministrative && <Badge variant="warning">Validation administrative</Badge>}
+          </div>
           <p className="text-xs text-muted-foreground">
             {afficherProjet && `${l.projet.nom} · `}
             {l.type} · responsable : {l.responsable}

@@ -18,9 +18,8 @@ import {
   type Projet,
 } from "@/domain";
 import { aujourdhuiISO } from "@/lib/dates";
-import { filtreProjets } from "@/server/access/perimetre";
+import { filtreProjets, ressourceProjet } from "@/server/access/perimetre";
 import { AccesRefuseError, verifierAcces, type Session } from "@/server/access/session";
-import { ressourceProjet } from "@/server/access/perimetre";
 import { getRepositories } from "@/server/data";
 import { journaliser } from "./audit";
 import { chargerProjet, nomComplet } from "./commun";
@@ -30,15 +29,18 @@ import { etatsMeteo } from "./projet/meteo";
 import { avancementPondere } from "./projet/synthese";
 
 // -----------------------------------------------------------------------------
-// Tableau de bord consolidé
+// Tableau de bord consolidé (Vue Chef de département)
 // -----------------------------------------------------------------------------
 
 export interface LigneProjetMacro {
   id: Id;
   code: string;
   nom: string;
-  programmeId: Id;
-  porteur: string;
+  programmeId: Id | null;
+  suiveur: string;
+  porteur: string | null;
+  couleur: string;
+  url: string | null;
   phase: Phase;
   statut: StatutProjet;
   meteo: Meteo | null;
@@ -52,6 +54,7 @@ export interface LigneProjetMacro {
   derapageCout: boolean;
   jalonsClesEnRetard: number;
   tachesEnRetard: number;
+  heuresLoguees: number;
   /** Date de fin prévue (référence, sinon fiche). */
   dateFin: string | null;
   finDepassee: boolean;
@@ -63,18 +66,32 @@ export interface SyntheseProgramme {
   id: Id;
   code: string;
   nom: string;
-  directeur: string;
+  couleur: string;
+  url: string | null;
+  chefDepartement: string;
   projets: LigneProjetMacro[];
   meteo: Record<Meteo | "AUCUNE", number>;
   budgetReference: Centimes;
   budgetConsomme: Centimes;
+  avancementMoyen: number;
 }
 
 export interface TableauDeBord {
   programmes: SyntheseProgramme[];
+  horsProgramme: LigneProjetMacro[];
+  tachesEnRetardListe: { id: Id; titre: string; projetId: Id; projetNom: string; echeance: string }[];
   kpi: {
     projets: number;
     actifs: number;
+    tachesTotal: number;
+    tachesTerminees: number;
+    tachesEnCours: number;
+    tachesAFaire: number;
+    tachesBloquees: number;
+    heuresLoguees: number;
+    budgetTotalReference: Centimes;
+    budgetTotalConsomme: Centimes;
+    tauxBudgetGlobal: number;
     /** Part des projets actifs sans retard (jalon clé, fin, tâches). */
     delaiOk: number;
     projetsEnRetard: number;
@@ -97,28 +114,35 @@ const pourcentage = (n: number, total: number) => (total === 0 ? 100 : Math.roun
 export async function obtenirTableauDeBord(session: Session): Promise<TableauDeBord> {
   exigerRole(session, "tableauBord.lire");
   const repos = getRepositories();
-  const projets = await repos.projets.lister(filtreProjets(session.contexte, "tableauBord.lire"), { trierPar: "code" });
+  const projets = await repos.projets.lister(filtreProjets(session.contexte, "tableauBord.lire"), { trierPar: "ordre" });
   const ids = projets.map((p) => p.id);
-  const programmesVisibles = await repos.programmes.lister(undefined, { trierPar: "code" });
-  const [taches, lignes, jalons, risques, dpp, dch, porteurs, directeurs, etats] = await Promise.all([
+  const programmesVisibles = await repos.programmes.lister(undefined, { trierPar: "ordre" });
+  const userIds = [
+    ...new Set([
+      ...projets.map((p) => p.suiveurId),
+      ...projets.map((p) => p.porteurId).filter((x): x is Id => !!x),
+      ...programmesVisibles.map((p) => p.chefDepartementId),
+    ]),
+  ];
+  const [taches, lignes, jalons, risques, dpp, dch, saisies, users, etats] = await Promise.all([
     repos.taches.lister({ projetId: ids }),
     repos.lignesBudget.lister({ projetId: ids }),
     repos.jalons.lister({ projetId: ids, estCle: true }),
     repos.risques.lister({ projetId: ids }),
     repos.demandesPassagePhase.lister({ projetId: ids, statut: StatutDemande.SOUMISE }),
     repos.demandesChangement.lister({ projetId: ids, statut: StatutDemande.SOUMISE }),
-    repos.utilisateurs.lister({ id: [...new Set(projets.map((p) => p.porteurId))] }),
-    repos.utilisateurs.lister({ id: programmesVisibles.map((p) => p.directeurId) }),
+    repos.saisiesTemps.lister({ projetId: ids }),
+    userIds.length ? repos.utilisateurs.lister({ id: userIds }) : Promise.resolve([]),
     etatsMeteo(projets),
   ]);
   const jour = aujourdhuiISO();
-  const nom = new Map([...porteurs, ...directeurs].map((u) => [u.id, nomComplet(u)]));
+  const nom = new Map(users.map((u) => [u.id, nomComplet(u)]));
   const parProjet = <T extends { projetId: Id }>(xs: T[]) => {
     const m = new Map<Id, T[]>();
     for (const x of xs) m.set(x.projetId, [...(m.get(x.projetId) ?? []), x]);
     return m;
   };
-  const [tP, lP, jP, rP] = [parProjet(taches), parProjet(lignes), parProjet(jalons), parProjet(risques)];
+  const [tP, lP, jP, rP, sP] = [parProjet(taches), parProjet(lignes), parProjet(jalons), parProjet(risques), parProjet(saisies)];
   const demandes = parProjet([...dpp, ...dch]);
 
   const lignesProjets: LigneProjetMacro[] = projets.map((p) => {
@@ -128,12 +152,16 @@ export async function obtenirTableauDeBord(session: Session): Promise<TableauDeB
     const consomme = (lP.get(p.id) ?? []).reduce((s, l) => s + l.consomme, 0);
     const taux = ref ? Math.round((consomme / ref) * 100) : null;
     const dateFin = p.reference?.dateFin ?? p.dateFin;
+    const heuresLoguees = (sP.get(p.id) ?? []).reduce((s, x) => s + x.heures, 0);
     return {
       id: p.id,
       code: p.code,
       nom: p.nom,
       programmeId: p.programmeId,
-      porteur: nom.get(p.porteurId) ?? "—",
+      suiveur: nom.get(p.suiveurId) ?? "—",
+      porteur: p.porteurId ? (nom.get(p.porteurId) ?? "—") : null,
+      couleur: p.couleur,
+      url: p.url,
       phase: p.phase,
       statut: p.statut,
       meteo: p.derniereMeteo,
@@ -145,6 +173,7 @@ export async function obtenirTableauDeBord(session: Session): Promise<TableauDeB
       derapageCout: taux !== null && (taux > 100 || taux > avancement + 10),
       jalonsClesEnRetard: (jP.get(p.id) ?? []).filter((j) => !j.dateReelle && j.datePrevue < jour).length,
       tachesEnRetard: ts.filter((t) => t.statut !== StatutTache.TERMINEE && !!t.dateEcheance && t.dateEcheance < jour).length,
+      heuresLoguees,
       dateFin,
       finDepassee: !!dateFin && dateFin < jour && p.statut === StatutProjet.ACTIF,
       risquesEleves: (rP.get(p.id) ?? []).filter((r) => r.statut !== StatutRisque.CLOS && r.criticite >= SEUIL_CRITICITE_ELEVEE).length,
@@ -160,22 +189,46 @@ export async function obtenirTableauDeBord(session: Session): Promise<TableauDeB
       id: pg.id,
       code: pg.code,
       nom: pg.nom,
-      directeur: nom.get(pg.directeurId) ?? "—",
+      couleur: pg.couleur,
+      url: pg.url,
+      chefDepartement: nom.get(pg.chefDepartementId) ?? "—",
       projets: ps,
       meteo,
       budgetReference: ps.reduce((s, l) => s + (l.budgetReference ?? 0), 0),
       budgetConsomme: ps.reduce((s, l) => s + l.budgetConsomme, 0),
+      avancementMoyen: ps.length ? Math.round(ps.reduce((s, l) => s + l.avancement, 0) / ps.length) : 0,
     };
   });
+
+  const horsProgramme = lignesProjets.filter((l) => !l.programmeId);
+  const projetNom = new Map(projets.map((p) => [p.id, p.nom]));
+  const tachesEnRetardListe = taches
+    .filter((t) => t.statut !== StatutTache.TERMINEE && !!t.dateEcheance && t.dateEcheance < jour)
+    .sort((a, b) => a.dateEcheance!.localeCompare(b.dateEcheance!))
+    .map((t) => ({ id: t.id, titre: t.titre, projetId: t.projetId, projetNom: projetNom.get(t.projetId) ?? "—", echeance: t.dateEcheance! }));
 
   const actifs = lignesProjets.filter((l) => l.statut === StatutProjet.ACTIF);
   const enRetard = actifs.filter((l) => l.jalonsClesEnRetard > 0 || l.finDepassee || l.tachesEnRetard > 2).length;
   const derapage = actifs.filter((l) => l.derapageCout).length;
+  const budgetTotalReference = lignesProjets.reduce((s, l) => s + (l.budgetReference ?? 0), 0);
+  const budgetTotalConsomme = lignesProjets.reduce((s, l) => s + l.budgetConsomme, 0);
+
   return {
     programmes,
+    horsProgramme,
+    tachesEnRetardListe,
     kpi: {
       projets: lignesProjets.length,
       actifs: actifs.length,
+      tachesTotal: taches.length,
+      tachesTerminees: taches.filter((t) => t.statut === StatutTache.TERMINEE).length,
+      tachesEnCours: taches.filter((t) => t.statut === StatutTache.EN_COURS || t.statut === StatutTache.EN_REVUE).length,
+      tachesAFaire: taches.filter((t) => t.statut === StatutTache.A_FAIRE).length,
+      tachesBloquees: taches.filter((t) => t.statut === StatutTache.BLOQUEE).length,
+      heuresLoguees: saisies.reduce((s, x) => s + x.heures, 0),
+      budgetTotalReference,
+      budgetTotalConsomme,
+      tauxBudgetGlobal: budgetTotalReference ? Math.round((budgetTotalConsomme / budgetTotalReference) * 100) : 0,
       delaiOk: pourcentage(actifs.length - enRetard, actifs.length),
       projetsEnRetard: enRetard,
       coutOk: pourcentage(actifs.length - derapage, actifs.length),
@@ -214,10 +267,11 @@ export interface RoadmapVue {
 export async function obtenirRoadmap(session: Session): Promise<RoadmapVue> {
   exigerRole(session, "roadmap.lire");
   const repos = getRepositories();
-  const projets = await repos.projets.lister(filtreProjets(session.contexte, "roadmap.lire"), { trierPar: "code" });
+  const projets = await repos.projets.lister(filtreProjets(session.contexte, "roadmap.lire"), { trierPar: "ordre" });
   const ids = projets.map((p) => p.id);
+  const progIds = [...new Set(projets.map((p) => p.programmeId).filter((x): x is Id => !!x))];
   const [programmes, jalons] = await Promise.all([
-    repos.programmes.lister({ id: [...new Set(projets.map((p) => p.programmeId))] }, { trierPar: "code" }),
+    progIds.length ? repos.programmes.lister({ id: progIds }, { trierPar: "ordre" }) : Promise.resolve([]),
     repos.jalons.lister({ projetId: ids, estCle: true }, { trierPar: "datePrevue" }),
   ]);
   return {
@@ -349,9 +403,9 @@ export async function deciderArbitrage(session: Session, d: DonneesArbitrage): P
     });
   }
   for (const p of projets) {
-    if (p.porteurId === session.utilisateur.id) continue;
+    if (p.suiveurId === session.utilisateur.id) continue;
     await notifier({
-      destinataireId: p.porteurId,
+      destinataireId: p.suiveurId,
       type: TypeNotification.DEMANDE_TRAITEE,
       titre: d.effet === "SUSPENDRE" ? `Projet suspendu : ${p.nom}` : d.effet === "REACTIVER" ? `Projet réactivé : ${p.nom}` : `Arbitrage : ${d.sujet}`,
       message: d.decision,
@@ -365,7 +419,7 @@ export async function deciderArbitrage(session: Session, d: DonneesArbitrage): P
 export async function optionsArbitrage(session: Session) {
   const repos = getRepositories();
   const projets = await repos.projets.lister(filtreProjets(session.contexte, "arbitrage.decider"), { trierPar: "code" });
-  const programmes = await repos.programmes.lister(undefined, { trierPar: "code" });
+  const programmes = await repos.programmes.lister(undefined, { trierPar: "ordre" });
   return programmes
     .filter((pg) => autoriser(session.contexte, "arbitrage.decider", { programmeId: pg.id }).autorise)
     .map((pg) => ({

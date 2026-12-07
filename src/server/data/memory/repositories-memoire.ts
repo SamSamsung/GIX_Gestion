@@ -115,6 +115,7 @@ export function creerRepositoriesMemoire(d: JeuDeDonnees): Repositories {
     new CollectionMemoire<T>(nom, prefixe, items);
 
   const utilisateurs = col("Utilisateur", "usr", d.utilisateurs);
+  const programmes = col("Programme", "prg", d.programmes);
   const lots = col("Lot", "lot", d.lots);
   const taches = col("Tâche", "tac", d.taches);
   const affectations = col("Affectation", "aff", d.affectations);
@@ -138,7 +139,7 @@ export function creerRepositoriesMemoire(d: JeuDeDonnees): Repositories {
     categoriesBudget: crud(col("Catégorie budgétaire", "cat", d.categoriesBudget)),
     modelesProjet: crud(col("Modèle de projet", "mod", d.modelesProjet)),
     portefeuilles: crud(col("Portefeuille", "ptf", d.portefeuilles)),
-    programmes: crud(col("Programme", "prg", d.programmes)),
+    programmes: { ...crud(programmes), supprimer: programmes.supprimer.bind(programmes) },
     projets: crud(col("Projet", "prj", d.projets)),
     lots: { ...crud(lots), supprimer: lots.supprimer.bind(lots) },
     taches: { ...crud(taches), supprimer: taches.supprimer.bind(taches) },

@@ -13,8 +13,14 @@ export type IconeNavigation =
   | "nouveau"
   | "valider"
   | "tableauBord"
+  | "portefeuille"
+  | "kanban"
   | "roadmap"
+  | "tempsBudget"
   | "decisions"
+  | "suiveurs"
+  | "administratif"
+  | "porteur"
   | "audit"
   | "utilisateurs"
   | "referentiels"
@@ -33,33 +39,45 @@ export interface SectionNavigation {
 }
 
 const NAVIGATION: Record<Role, SectionNavigation[]> = {
+  [Role.PORTEUR_PROJET]: [
+    {
+      titre: "Vue Porteur",
+      entrees: [
+        { href: "/porteur", libelle: "Mes projets demandés", icone: "porteur", permission: "projet.lire" },
+      ],
+    },
+  ],
+
   [Role.MEMBRE_CELLULE]: [
     {
       titre: "Vue Cellule",
       entrees: [
+        { href: "/projets", libelle: "Projets de la cellule", icone: "projets", permission: "projet.lire" },
+        { href: "/projets/nouveau", libelle: "Nouveau projet", icone: "nouveau", permission: "projet.creer" },
         { href: "/cellule", libelle: "Mes tâches", icone: "taches", permission: "tache.lire" },
         { href: "/cellule/temps", libelle: "Temps passé", icone: "temps", permission: "temps.saisir" },
-        { href: "/cellule/livrables", libelle: "Mes livrables", icone: "livrables", permission: "livrable.deposer" },
+        { href: "/cellule/livrables", libelle: "Livrables", icone: "livrables", permission: "livrable.deposer" },
       ],
     },
     {
-      // Visible uniquement si le membre est désigné porteur d'au moins un projet
-      // (porte sur `projet.modifier`, qui n'est actif que si `projetsPortes.size > 0`).
-      titre: "Vue Projet",
+      // Visible uniquement si le membre est désigné suiveur d'au moins un projet.
+      titre: "Suivi de projet",
       entrees: [
-        { href: "/projets", libelle: "Projets portés", icone: "projets", permission: "projet.modifier" },
-        { href: "/projets/validations", libelle: "À valider", icone: "valider", permission: "livrable.valider" },
+        { href: "/projets/decisions", libelle: "Étapes à valider", icone: "decisions", permission: "gate.valider" },
+        { href: "/projets/validations", libelle: "Livrables à valider", icone: "valider", permission: "livrable.valider" },
         { href: "/audit", libelle: "Journal d'audit", icone: "audit", permission: "audit.lire" },
       ],
     },
   ],
-  [Role.PORTEUR_PROJET]: [
+
+  [Role.SUIVEUR_PROJET]: [
     {
-      titre: "Vue Projet",
+      titre: "Vue Suiveur de projet",
       entrees: [
-        { href: "/projets", libelle: "Mes projets", icone: "projets", permission: "projet.lire" },
+        { href: "/projets", libelle: "Projets de la cellule", icone: "projets", permission: "projet.lire" },
+        { href: "/projets/decisions", libelle: "Étapes à valider", icone: "decisions", permission: "gate.valider" },
+        { href: "/projets/validations", libelle: "Livrables à valider", icone: "valider", permission: "livrable.valider" },
         { href: "/projets/nouveau", libelle: "Nouveau projet", icone: "nouveau", permission: "projet.creer" },
-        { href: "/projets/validations", libelle: "À valider", icone: "valider", permission: "livrable.valider" },
         { href: "/audit", libelle: "Journal d'audit", icone: "audit", permission: "audit.lire" },
       ],
     },
@@ -68,19 +86,60 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
       entrees: [
         { href: "/cellule", libelle: "Mes tâches", icone: "taches", permission: "tache.lire" },
         { href: "/cellule/temps", libelle: "Temps passé", icone: "temps", permission: "temps.saisir" },
-        { href: "/cellule/livrables", libelle: "Mes livrables", icone: "livrables", permission: "livrable.deposer" },
+        { href: "/cellule/livrables", libelle: "Livrables", icone: "livrables", permission: "livrable.deposer" },
       ],
     },
   ],
-  [Role.DIRECTEUR_PROGRAMME]: [
+
+  [Role.CHEF_CELLULE]: [
     {
-      titre: "Vue Macro",
+      titre: "Vue Chef de cellule",
+      entrees: [
+        { href: "/projets", libelle: "Projets de la cellule", icone: "projets", permission: "projet.lire" },
+        { href: "/cellule/suiveurs", libelle: "Assigner les suiveurs", icone: "suiveurs", permission: "projet.changerSuiveur" },
+        { href: "/projets/nouveau", libelle: "Nouveau projet", icone: "nouveau", permission: "projet.creer" },
+        { href: "/audit", libelle: "Journal d'audit", icone: "audit", permission: "audit.lire" },
+      ],
+    },
+    {
+      titre: "Vue Cellule",
+      entrees: [
+        { href: "/cellule", libelle: "Mes tâches", icone: "taches", permission: "tache.lire" },
+        { href: "/cellule/temps", libelle: "Temps passé", icone: "temps", permission: "temps.saisir" },
+        { href: "/cellule/livrables", libelle: "Livrables", icone: "livrables", permission: "livrable.deposer" },
+      ],
+    },
+    {
+      // Visible uniquement si le chef de cellule est aussi désigné suiveur d'un projet.
+      titre: "Suivi de projet",
+      entrees: [
+        { href: "/projets/decisions", libelle: "Étapes à valider", icone: "decisions", permission: "gate.valider" },
+        { href: "/projets/validations", libelle: "Livrables à valider", icone: "valider", permission: "livrable.valider" },
+      ],
+    },
+  ],
+
+  [Role.SERVICE_ADMINISTRATIF]: [
+    {
+      titre: "Service administratif",
+      entrees: [
+        { href: "/administratif", libelle: "Documents à valider", icone: "administratif", permission: "livrable.validerAdmin" },
+        { href: "/projets", libelle: "Projets", icone: "projets", permission: "projet.lire" },
+      ],
+    },
+  ],
+
+  [Role.CHEF_DEPARTEMENT]: [
+    {
+      titre: "Vue Chef de département",
       entrees: [
         { href: "/macro", libelle: "Tableau de bord", icone: "tableauBord", permission: "tableauBord.lire" },
-        { href: "/projets", libelle: "Tous les projets", icone: "projets", permission: "projet.lire" },
-        { href: "/projets/nouveau", libelle: "Nouveau projet", icone: "nouveau", permission: "projet.creer" },
-        { href: "/macro/roadmap", libelle: "Roadmap", icone: "roadmap", permission: "roadmap.lire" },
-        { href: "/macro/decisions", libelle: "Décisions", icone: "decisions", permission: "gate.valider" },
+        { href: "/macro/portefeuille", libelle: "Programmes & Projets", icone: "portefeuille", permission: "programme.gerer" },
+        { href: "/macro/kanban", libelle: "Kanban", icone: "kanban", permission: "tache.mettreAJour" },
+        { href: "/macro/roadmap", libelle: "Timeline", icone: "roadmap", permission: "roadmap.lire" },
+        { href: "/macro/temps-budget", libelle: "Temps & Budget", icone: "tempsBudget", permission: "programme.gerer" },
+        { href: "/macro/decisions", libelle: "Arbitrages", icone: "decisions", permission: "arbitrage.decider" },
+        { href: "/projets", libelle: "Fiches projets", icone: "projets", permission: "projet.lire" },
         { href: "/audit", libelle: "Journal d'audit", icone: "audit", permission: "audit.lire" },
       ],
     },
@@ -96,8 +155,13 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
 };
 
 /** Menu du rôle ou du contexte utilisateur, limité aux entrées autorisées par la matrice des droits. */
-export function navigationPour(roleOuCtx: Role | Pick<ContexteUtilisateur, "role" | "projetsPortes">): SectionNavigation[] {
-  const ctx = typeof roleOuCtx === "string" ? { role: roleOuCtx, projetsPortes: new Set<string>() } : roleOuCtx;
+export function navigationPour(
+  roleOuCtx: Role | Pick<ContexteUtilisateur, "role" | "projetsSuivis" | "projetsPortes">,
+): SectionNavigation[] {
+  const ctx =
+    typeof roleOuCtx === "string"
+      ? { role: roleOuCtx, projetsSuivis: new Set<string>(), projetsPortes: new Set<string>() }
+      : roleOuCtx;
   return NAVIGATION[ctx.role]
     .map((s) => ({ ...s, entrees: s.entrees.filter((e) => peutExercer(ctx, e.permission)) }))
     .filter((s) => s.entrees.length > 0);
@@ -105,7 +169,10 @@ export function navigationPour(roleOuCtx: Role | Pick<ContexteUtilisateur, "role
 
 /** Écran d'accueil de chaque rôle (après connexion). */
 export const ACCUEIL_PAR_ROLE: Record<Role, string> = {
-  [Role.MEMBRE_CELLULE]: "/cellule",
-  [Role.PORTEUR_PROJET]: "/projets",
-  [Role.DIRECTEUR_PROGRAMME]: "/macro",
+  [Role.PORTEUR_PROJET]: "/porteur",
+  [Role.MEMBRE_CELLULE]: "/projets",
+  [Role.SUIVEUR_PROJET]: "/projets",
+  [Role.CHEF_CELLULE]: "/projets",
+  [Role.SERVICE_ADMINISTRATIF]: "/administratif",
+  [Role.CHEF_DEPARTEMENT]: "/macro",
 };

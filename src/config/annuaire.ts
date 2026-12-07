@@ -12,22 +12,34 @@ import { Role } from "@/domain";
 
 export interface DroitsAnnuaire {
   role: Role;
-  /** Obligatoire pour les membres et porteurs (borne le périmètre). */
+  /** Obligatoire pour les rôles rattachés à une cellule (membre, suiveur, chef de cellule). */
   celluleId: string | null;
 }
 
 export const CORRESPONDANCE_GROUPES: Record<string, DroitsAnnuaire> = {
-  "GIX-DIRECTEURS": { role: Role.DIRECTEUR_PROGRAMME, celluleId: null },
-  "GIX-PORTEURS-DEV": { role: Role.PORTEUR_PROJET, celluleId: "cel_dev" },
-  "GIX-PORTEURS-INFRA": { role: Role.PORTEUR_PROJET, celluleId: "cel_infra" },
-  "GIX-PORTEURS-DATA": { role: Role.PORTEUR_PROJET, celluleId: "cel_data" },
+  "GIX-CHEFS-DEPARTEMENT": { role: Role.CHEF_DEPARTEMENT, celluleId: null },
+  "GIX-SERVICE-ADMIN": { role: Role.SERVICE_ADMINISTRATIF, celluleId: null },
+  "GIX-PORTEURS": { role: Role.PORTEUR_PROJET, celluleId: null },
+  "GIX-CHEFS-CELLULE-DEV": { role: Role.CHEF_CELLULE, celluleId: "cel_dev" },
+  "GIX-CHEFS-CELLULE-INFRA": { role: Role.CHEF_CELLULE, celluleId: "cel_infra" },
+  "GIX-CHEFS-CELLULE-DATA": { role: Role.CHEF_CELLULE, celluleId: "cel_data" },
+  "GIX-SUIVEURS-DEV": { role: Role.SUIVEUR_PROJET, celluleId: "cel_dev" },
+  "GIX-SUIVEURS-INFRA": { role: Role.SUIVEUR_PROJET, celluleId: "cel_infra" },
+  "GIX-SUIVEURS-DATA": { role: Role.SUIVEUR_PROJET, celluleId: "cel_data" },
   "GIX-MEMBRES-DEV": { role: Role.MEMBRE_CELLULE, celluleId: "cel_dev" },
   "GIX-MEMBRES-INFRA": { role: Role.MEMBRE_CELLULE, celluleId: "cel_infra" },
   "GIX-MEMBRES-DATA": { role: Role.MEMBRE_CELLULE, celluleId: "cel_data" },
 };
 
 /** Si une personne est dans plusieurs groupes GIX, le rôle le plus élevé l'emporte. */
-const PRIORITE: Role[] = [Role.DIRECTEUR_PROGRAMME, Role.PORTEUR_PROJET, Role.MEMBRE_CELLULE];
+const PRIORITE: Role[] = [
+  Role.CHEF_DEPARTEMENT,
+  Role.CHEF_CELLULE,
+  Role.SUIVEUR_PROJET,
+  Role.MEMBRE_CELLULE,
+  Role.SERVICE_ADMINISTRATIF,
+  Role.PORTEUR_PROJET,
+];
 
 export function droitsDepuisGroupes(groupes: readonly string[]): DroitsAnnuaire | null {
   const candidats = groupes.map((g) => CORRESPONDANCE_GROUPES[g]).filter((d): d is DroitsAnnuaire => !!d);

@@ -56,8 +56,11 @@ describe("provisionnement à la connexion", () => {
   });
 
   it("prend le rôle le plus élevé quand plusieurs groupes GIX s'appliquent", () => {
-    expect(droitsDepuisGroupes(["GIX-MEMBRES-DEV", "GIX-PORTEURS-DEV", "AUTRE"])).toEqual({ role: "PORTEUR_PROJET", celluleId: "cel_dev" });
-    expect(droitsDepuisGroupes(["GIX-PORTEURS-DEV", "GIX-DIRECTEURS"])).toEqual({ role: "DIRECTEUR_PROGRAMME", celluleId: null });
+    expect(droitsDepuisGroupes(["GIX-PORTEURS", "GIX-MEMBRES-DEV"])).toEqual({ role: "MEMBRE_CELLULE", celluleId: "cel_dev" });
+    expect(droitsDepuisGroupes(["GIX-MEMBRES-DEV", "GIX-SUIVEURS-DEV", "AUTRE"])).toEqual({ role: "SUIVEUR_PROJET", celluleId: "cel_dev" });
+    expect(droitsDepuisGroupes(["GIX-SUIVEURS-DEV", "GIX-CHEFS-CELLULE-DEV"])).toEqual({ role: "CHEF_CELLULE", celluleId: "cel_dev" });
+    expect(droitsDepuisGroupes(["GIX-CHEFS-CELLULE-DEV", "GIX-CHEFS-DEPARTEMENT"])).toEqual({ role: "CHEF_DEPARTEMENT", celluleId: null });
+    expect(droitsDepuisGroupes(["GIX-SERVICE-ADMIN", "GIX-PORTEURS"])).toEqual({ role: "SERVICE_ADMINISTRATIF", celluleId: null });
     expect(droitsDepuisGroupes(["TOUS-SALARIES"])).toBeNull();
   });
 });

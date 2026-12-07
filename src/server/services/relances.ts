@@ -1,5 +1,5 @@
 import "server-only";
-import { StatutProjet, TypeNotification, type Id } from "@/domain";
+import { Role, StatutProjet, TypeNotification, type Id } from "@/domain";
 import { aujourdhuiISO, semaineISO, versDate } from "@/lib/dates";
 import { getRepositories } from "@/server/data";
 import { etatsMeteo } from "./projet/meteo";
@@ -9,9 +9,9 @@ export const JOUR_RELANCE_METEO = 4;
 
 /**
  * Relances et alertes de la météo hebdomadaire obligatoire :
- *  - à partir du jeudi, relance du porteur si la météo de la semaine manque ;
+ *  - à partir du jeudi, relance du suiveur si la météo de la semaine manque ;
  *  - après l'échéance (vendredi 18 h) ou si la semaine précédente manque,
- *    alerte du porteur ET du directeur de programme.
+ *    alerte du suiveur ET du chef de département.
  * Idempotent : au plus une relance et une alerte par projet, destinataire et semaine.
  *
  * TODO: brancher ordonnanceur interne — en production, appeler cette fonction
@@ -24,7 +24,12 @@ export async function executerRelancesMeteo(maintenant = new Date()): Promise<nu
   const jour = aujourdhuiISO(maintenant);
   const semaine = semaineISO(jour);
   const jourSemaine = versDate(jour).getUTCDay() || 7;
-  const directeurs = new Map((await repos.programmes.lister()).map((p) => [p.id, p.directeurId]));
+  const [programmes, chefsDep] = await Promise.all([
+    repos.programmes.lister(),
+    repos.utilisateurs.lister({ role: Role.CHEF_DEPARTEMENT, actif: true }),
+  ]);
+  const chefsParProg = new Map(programmes.map((p) => [p.id, p.chefDepartementId]));
+  const chefDefaut = chefsDep[0]?.id ?? null;
   let envoyees = 0;
 
   const envoyerUneFois = async (destinataireId: Id, type: TypeNotification, titre: string, message: string, lien: string) => {
@@ -38,13 +43,15 @@ export async function executerRelancesMeteo(maintenant = new Date()): Promise<nu
     const etat = etats.get(p.id);
     const lien = `/projets/${p.id}/meteo`;
     if (etat === "A_FAIRE" && jourSemaine >= JOUR_RELANCE_METEO) {
-      await envoyerUneFois(p.porteurId, TypeNotification.RELANCE_METEO, `Météo ${semaine} à publier : ${p.nom}`, "La météo hebdomadaire est attendue avant vendredi 18 h.", lien);
+      await envoyerUneFois(p.suiveurId, TypeNotification.RELANCE_METEO, `Météo ${semaine} à publier : ${p.nom}`, "La météo hebdomadaire est attendue avant vendredi 18 h.", lien);
     }
     if (etat === "EN_RETARD") {
       const titre = `Météo ${semaine} en retard : ${p.nom}`;
-      await envoyerUneFois(p.porteurId, TypeNotification.ALERTE_METEO_EN_RETARD, titre, "La météo hebdomadaire obligatoire n'a pas été publiée dans les délais.", lien);
-      const dir = directeurs.get(p.programmeId);
-      if (dir) await envoyerUneFois(dir, TypeNotification.ALERTE_METEO_EN_RETARD, titre, `Le porteur du projet ${p.code} n'a pas publié sa météo.`, lien);
+      await envoyerUneFois(p.suiveurId, TypeNotification.ALERTE_METEO_EN_RETARD, titre, "La météo hebdomadaire obligatoire n'a pas été publiée dans les délais.", lien);
+      const chef = (p.programmeId ? chefsParProg.get(p.programmeId) : null) ?? chefDefaut;
+      if (chef && chef !== p.suiveurId) {
+        await envoyerUneFois(chef, TypeNotification.ALERTE_METEO_EN_RETARD, titre, `Le suiveur du projet ${p.code} n'a pas publié sa météo.`, lien);
+      }
     }
   }
   return envoyees;

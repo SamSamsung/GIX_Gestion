@@ -115,7 +115,7 @@ export type ModeleProjetRepository = Crud<ModeleProjet>;
 // -----------------------------------------------------------------------------
 
 export type PortefeuilleRepository = Crud<Portefeuille>;
-export type ProgrammeRepository = Crud<Programme>;
+export type ProgrammeRepository = Crud<Programme> & RepositorySuppression;
 /** Pas de suppression physique : la suppression d'un projet est logique (`supprimeLe`). */
 export type ProjetRepository = Crud<Projet>;
 export type LotRepository = Crud<Lot> & RepositorySuppression;

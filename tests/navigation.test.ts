@@ -4,25 +4,38 @@ import { ACCUEIL_PAR_ROLE, navigationPour } from "@/config/navigation";
 
 describe("navigation par rôle", () => {
   it.each(ROLES)("%s : chaque entrée est autorisée par la matrice, l'accueil est dans le menu", (role) => {
-    const ctx = { role, projetsPortes: new Set<string>() };
+    const ctx = { role, projetsSuivis: new Set<string>(), projetsPortes: new Set<string>() };
     const entrees = navigationPour(ctx).flatMap((s) => s.entrees);
     expect(entrees.length).toBeGreaterThan(0);
     for (const e of entrees) expect(peutExercer(ctx, e.permission)).toBe(true);
     expect(entrees.map((e) => e.href)).toContain(ACCUEIL_PAR_ROLE[role]);
   });
 
-  it("le directeur dispose de la Vue Macro et de l'Administration", () => {
-    expect(navigationPour(Role.DIRECTEUR_PROGRAMME).map((s) => s.titre)).toEqual(["Vue Macro", "Administration"]);
+  it("le chef de département dispose de la Vue Chef de département et de l'Administration", () => {
+    expect(navigationPour(Role.CHEF_DEPARTEMENT).map((s) => s.titre)).toEqual(["Vue Chef de département", "Administration"]);
   });
 
-  it("le porteur dispose de la Vue Projet et de la Vue Cellule", () => {
-    expect(navigationPour(Role.PORTEUR_PROJET).map((s) => s.titre)).toEqual(["Vue Projet", "Vue Cellule"]);
+  it("le chef de cellule voit Suivi de projet uniquement s'il suit au moins un projet", () => {
+    expect(navigationPour(Role.CHEF_CELLULE).map((s) => s.titre)).toEqual(["Vue Chef de cellule", "Vue Cellule"]);
+    const avecSuivi = navigationPour({ role: Role.CHEF_CELLULE, projetsSuivis: new Set(["p1"]), projetsPortes: new Set() });
+    expect(avecSuivi.map((s) => s.titre)).toEqual(["Vue Chef de cellule", "Vue Cellule", "Suivi de projet"]);
   });
 
-  it("le membre ne voit la Vue Projet que s'il porte au moins un projet", () => {
-    expect(navigationPour(Role.MEMBRE_CELLULE).map((s) => s.titre)).toEqual(["Vue Cellule"]);
-    const avecProjet = navigationPour({ role: Role.MEMBRE_CELLULE, projetsPortes: new Set(["p1"]) });
-    expect(avecProjet.map((s) => s.titre)).toEqual(["Vue Cellule", "Vue Projet"]);
-    expect(avecProjet.flatMap((s) => s.entrees).map((e) => e.href)).not.toContain("/projets/nouveau");
+  it("le suiveur de projet dispose de la Vue Suiveur de projet et de la Vue Cellule", () => {
+    expect(navigationPour(Role.SUIVEUR_PROJET).map((s) => s.titre)).toEqual(["Vue Suiveur de projet", "Vue Cellule"]);
+  });
+
+  it("le membre ne voit Suivi de projet que s'il est désigné suiveur d'au moins un projet", () => {
+    const sansSuivi = navigationPour(Role.MEMBRE_CELLULE);
+    expect(sansSuivi.map((s) => s.titre)).toEqual(["Vue Cellule"]);
+    expect(sansSuivi.flatMap((s) => s.entrees).map((e) => e.href)).toContain("/projets/nouveau");
+
+    const avecSuivi = navigationPour({ role: Role.MEMBRE_CELLULE, projetsSuivis: new Set(["p1"]), projetsPortes: new Set() });
+    expect(avecSuivi.map((s) => s.titre)).toEqual(["Vue Cellule", "Suivi de projet"]);
+  });
+
+  it("le service administratif et le porteur disposent de leur vue dédiée", () => {
+    expect(navigationPour(Role.SERVICE_ADMINISTRATIF).map((s) => s.titre)).toEqual(["Service administratif"]);
+    expect(navigationPour(Role.PORTEUR_PROJET).map((s) => s.titre)).toEqual(["Vue Porteur"]);
   });
 });

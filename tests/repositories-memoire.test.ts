@@ -21,7 +21,7 @@ describe("repositories en mémoire", () => {
     expect((await r.projets.trouverParId("prj_crm"))!.nom).toBe("Référentiel client unique");
   });
 
-  it("création et modification horodatées, id non modifiable", async () => {
+  it("création, modification horodatées et suppression logique/physique", async () => {
     const r = repos();
     const c = await r.cellules.creer({ code: "X", libelle: "Test", actif: true });
     expect(c.id).toMatch(/^cel_/);
@@ -29,13 +29,28 @@ describe("repositories en mémoire", () => {
     expect(m.id).toBe(c.id);
     expect(m.libelle).toBe("Modifiée");
     await expect(r.cellules.modifier("inconnu", {})).rejects.toBeInstanceOf(EntiteIntrouvableError);
+
+    const prg = await r.programmes.creer({
+      portefeuilleId: "ptf_transfo",
+      code: "TMP",
+      nom: "Temp",
+      description: "",
+      chefDepartementId: "usr_chef_dep",
+      couleur: "#4f6df5",
+      url: null,
+      ordre: 99,
+      dateDebut: "2026-01-01",
+      dateFin: "2026-12-31",
+    });
+    await r.programmes.supprimer(prg.id);
+    expect(await r.programmes.trouverParId(prg.id)).toBeNull();
   });
 
   it("audit : append-only, chaîné, altération détectée", async () => {
     const r = repos();
     const base = {
-      acteurId: "usr_dir",
-      acteurRole: "DIRECTEUR_PROGRAMME" as const,
+      acteurId: "usr_chef_dep",
+      acteurRole: "CHEF_DEPARTEMENT" as const,
       entiteType: "PROJET" as const,
       entiteId: "prj_crm",
       projetId: "prj_crm",

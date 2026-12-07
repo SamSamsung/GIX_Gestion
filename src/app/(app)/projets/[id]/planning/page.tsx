@@ -28,13 +28,9 @@ export default async function PagePlanning({ params }: { params: Promise<{ id: s
       {peutModifier && (
         <div className="grid gap-3 lg:grid-cols-3">
           <Repli titre={<span className="flex items-center gap-2"><Plus className="size-4" aria-hidden /> Ajouter une tâche</span>} className="lg:col-span-3">
-            {p.lots.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Créez d&apos;abord un lot.</p>
-            ) : (
-              <Formulaire action={actionCreerTache} libelle="Créer la tâche" reinitialiser champsCaches={{ projetId: id }}>
-                <ChampsTache lots={p.lots} membres={p.membres} />
-              </Formulaire>
-            )}
+            <Formulaire action={actionCreerTache} libelle="Créer la tâche" reinitialiser champsCaches={{ projetId: id }}>
+              <ChampsTache lots={p.lots.filter((l) => l.id !== "sans-lot")} membres={p.membres} />
+            </Formulaire>
           </Repli>
           <Repli titre={<span className="flex items-center gap-2"><Plus className="size-4" aria-hidden /> Ajouter un lot</span>}>
             <Formulaire action={actionCreerLot} libelle="Créer le lot" reinitialiser champsCaches={{ projetId: id }}>

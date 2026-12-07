@@ -4,7 +4,15 @@ import { LIBELLE_PHASE } from "@/domain";
 import { exigerPermission, ouAccesRefuse } from "@/server/access/session";
 import { LIBELLE_STATUT_DEMANDE, LIBELLE_TYPE_CHANGEMENT, obtenirGouvernance } from "@/server/services/projet/gouvernance";
 import { actionSupprimerProjet } from "@/app/(app)/admin/actions";
-import { actionAnnulerPassage, actionCocher, actionModifierFiche, actionSoumettreChangement, actionSoumettrePassage } from "../../actions";
+import { actionDeciderPassage } from "@/app/(app)/macro/actions";
+import {
+  actionAnnulerPassage,
+  actionCocher,
+  actionModifierFiche,
+  actionSoumettreChangement,
+  actionSoumettrePassage,
+  actionValiderPassageDirect,
+} from "../../actions";
 import { BoutonAction, Champ, Formulaire } from "@/components/formulaire";
 import { CriteresGate } from "@/components/projet/criteres-gate";
 import { Alert } from "@/components/ui/alert";
@@ -47,7 +55,7 @@ export default async function PageGouvernance({ params }: { params: Promise<{ id
 
   return (
     <div className="flex flex-col gap-6">
-      {/* 1. Gate courant : action principale de l'écran */}
+      {/* 1. Gate courant : soumission par la cellule, validation par le suiveur du projet */}
       {actif && (
         <Card>
           <CardHeader>
@@ -55,14 +63,14 @@ export default async function PageGouvernance({ params }: { params: Promise<{ id
               Passage {ev.cible === "Archivage" ? "à l'archivage" : `en ${ev.cible}`}
             </CardTitle>
             <p className="text-sm text-muted-foreground">
-              Conditions de sortie de la phase {LIBELLE_PHASE[ev.phase]}, définies par le modèle du projet. Validation par le directeur de programme.
+              Conditions de sortie de la phase {LIBELLE_PHASE[ev.phase]}, définies par le modèle du projet. Validation par le suiveur du projet.
             </p>
           </CardHeader>
           <CardContent className="flex flex-col gap-5">
             {g.demandeEnCours ? (
               <Alert variant="info">
                 <Clock aria-hidden />
-                <div>
+                <div className="flex-1">
                   <p>
                     <strong>Demande en attente de décision</strong>, soumise le {formaterDate(g.demandeEnCours.soumiseLe)} par {g.demandeEnCours.demandeur}. La fiche et la checklist sont verrouillées d&apos;ici la décision.
                   </p>
@@ -109,13 +117,52 @@ export default async function PageGouvernance({ params }: { params: Promise<{ id
               </div>
             )}
 
-            {droits["gate.soumettre"] && !enAttente && ev.pret && (
-              <Formulaire action={actionSoumettrePassage} libelle={`Soumettre le passage ${ev.cible === "Archivage" ? "à l'archivage" : `en ${ev.cible}`}`} champsCaches={{ projetId: id }}>
-                <Champ id="g-com" libelle="Commentaire pour le directeur" optionnel>
+            {/* Si une demande est soumise et que l'utilisateur est le Suiveur (et pas l'auteur) : il peut décider directement ici */}
+            {droits["gate.valider"] && g.demandeEnCours && g.demandeEnCours.demandeurId !== session.utilisateur.id && (
+              <div className="rounded-lg border bg-muted/30 p-4">
+                <p className="mb-2 text-sm font-semibold">Décision du suiveur sur cette demande</p>
+                <Formulaire action={actionDeciderPassage} libelle="Enregistrer la décision" taille="sm" champsCaches={{ demandeId: g.demandeEnCours.id }}>
+                  <fieldset>
+                    <legend className="mb-1.5 text-sm font-medium">Décision</legend>
+                    <div className="flex flex-wrap gap-4 text-sm">
+                      <label className="flex items-center gap-2">
+                        <input type="radio" name="decision" value="APPROUVER" required disabled={!ev.pret} className="accent-primary" /> Approuver
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <input type="radio" name="decision" value="REFUSER" required className="accent-primary" /> Refuser
+                      </label>
+                    </div>
+                  </fieldset>
+                  <Champ id={`dec-${g.demandeEnCours.id}`} libelle="Commentaire" aide="Obligatoire en cas de refus (10 caractères minimum).">
+                    <Textarea id={`dec-${g.demandeEnCours.id}`} name="commentaire" className="min-h-16" />
+                  </Champ>
+                </Formulaire>
+              </div>
+            )}
+
+            {/* Si aucune demande en cours et toutes conditions réunies */}
+            {!enAttente && ev.pret && (droits["gate.valider"] ? (
+              <Formulaire
+                action={actionValiderPassageDirect}
+                libelle={`Valider le passage ${ev.cible === "Archivage" ? "à l'archivage" : `en ${ev.cible}`}`}
+                champsCaches={{ projetId: id }}
+              >
+                <Champ id="g-com-dir" libelle="Commentaire de validation" optionnel>
+                  <Textarea id="g-com-dir" name="commentaire" className="min-h-16" />
+                </Champ>
+              </Formulaire>
+            ) : droits["gate.soumettre"] ? (
+              <Formulaire
+                action={actionSoumettrePassage}
+                libelle={`Soumettre le passage ${ev.cible === "Archivage" ? "à l'archivage" : `en ${ev.cible}`}`}
+                champsCaches={{ projetId: id }}
+              >
+                <Champ id="g-com" libelle="Commentaire pour le suiveur de projet" optionnel>
                   <Textarea id="g-com" name="commentaire" className="min-h-16" />
                 </Champ>
               </Formulaire>
-            )}
+            ) : null)}
+
             {ev.phase === "CADRAGE" && (
               <p className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Lock className="size-3.5" aria-hidden /> À la validation de ce gate, la référence (périmètre, budget, dates) sera figée.
@@ -312,7 +359,7 @@ export default async function PageGouvernance({ params }: { params: Promise<{ id
         </Card>
       )}
       {droits["projet.supprimer"] && (
-        <Repli titre="Supprimer le projet (directeur de programme)">
+        <Repli titre="Supprimer le projet (chef de département)">
           <Formulaire action={actionSupprimerProjet} libelle="Supprimer définitivement des vues" variante="destructive" taille="sm" champsCaches={{ projetId: id }}>
             <p className="text-sm text-muted-foreground">Suppression logique : le projet disparaît de toutes les vues mais reste dans le journal d&apos;audit.</p>
             <Champ id="sup-motif" libelle="Motif">

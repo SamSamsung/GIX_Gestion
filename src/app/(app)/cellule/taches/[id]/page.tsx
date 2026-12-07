@@ -47,7 +47,7 @@ export default async function PageTache({
 
       {blocage === "signale" && (
         <Alert variant="succes" className="mb-4">
-          <p>Blocage signalé. Le porteur du projet a été prévenu.</p>
+          <p>Blocage signalé. Le suiveur du projet et l&apos;équipe cellule ont été prévenus.</p>
         </Alert>
       )}
 
@@ -59,7 +59,7 @@ export default async function PageTache({
               <div>
                 <p className="font-medium">Tâche bloquée depuis le {formaterDate(t.blocageOuvert.depuis)}</p>
                 <p className="mt-1">{t.blocageOuvert.description}</p>
-                <p className="mt-1 text-xs">Prochaine étape : le porteur du projet résout le blocage.</p>
+                <p className="mt-1 text-xs">Prochaine étape : le suiveur ou un membre de la cellule résout le blocage.</p>
               </div>
             </Alert>
           )}

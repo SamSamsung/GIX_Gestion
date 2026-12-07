@@ -77,10 +77,13 @@ export async function publierMeteo(session: Session, projetId: Id, d: DonneesMet
   await journaliser(session, { action: "meteo.publier", entiteType: TypeEntite.METEO, entiteId: m.id, projet, avant: { meteo: projet.derniereMeteo }, apres: { semaine, ...d } });
 
   if (d.globale === Meteo.ROUGE) {
-    const programme = await repos.programmes.trouverParId(projet.programmeId);
-    if (programme) {
+    const programme = projet.programmeId ? await repos.programmes.trouverParId(projet.programmeId) : null;
+    const destinataires = programme
+      ? [programme.chefDepartementId]
+      : (await repos.utilisateurs.lister({ role: "CHEF_DEPARTEMENT", actif: true })).map((u) => u.id);
+    for (const dest of destinataires) {
       await notifier({
-        destinataireId: programme.directeurId,
+        destinataireId: dest,
         type: TypeNotification.ALERTE_METEO_EN_RETARD,
         titre: `Météo rouge : ${projet.nom}`,
         message: `${nomComplet(session.utilisateur)} : ${d.pointsAttention}`,

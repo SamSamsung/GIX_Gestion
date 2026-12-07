@@ -39,14 +39,14 @@ export interface PlanningVue {
   referenceFigee: boolean;
 }
 
-/** Personnes assignables : affectées au projet (affectation active) + porteur. */
-async function personnesAssignables(projetId: Id, porteurId: Id) {
+/** Personnes assignables : affectées au projet (affectation active) + suiveur. */
+async function personnesAssignables(projetId: Id, suiveurId: Id) {
   const repos = getRepositories();
   const aujourdhui = aujourdhuiISO();
   const affectations = (await repos.affectations.lister({ projetId })).filter(
     (a) => a.dateDebut <= aujourdhui && (a.dateFin === null || a.dateFin >= aujourdhui),
   );
-  const ids = [...new Set([porteurId, ...affectations.map((a) => a.utilisateurId)])];
+  const ids = [...new Set([suiveurId, ...affectations.map((a) => a.utilisateurId)])];
   const users = await repos.utilisateurs.lister({ id: ids, actif: true }, { trierPar: "nom" });
   return users.map((u) => ({ id: u.id, nom: nomComplet(u) }));
 }
@@ -58,37 +58,49 @@ export async function obtenirPlanning(session: Session, projetId: Id): Promise<P
     repos.lots.lister({ projetId }, { trierPar: "ordre" }),
     repos.taches.lister({ projetId }, { trierPar: "dateDebut" }),
     repos.jalons.lister({ projetId }, { trierPar: "datePrevue" }),
-    personnesAssignables(projetId, projet.porteurId),
+    personnesAssignables(projetId, projet.suiveurId),
   ]);
   const ids = [...new Set([...taches.flatMap((t) => t.assigneIds), ...lots.map((l) => l.responsableId).filter((x): x is Id => !!x)])];
   const users = new Map((await repos.utilisateurs.lister({ id: ids })).map((u) => [u.id, nomComplet(u)]));
   const aujourdhui = aujourdhuiISO();
   const figee = referenceFigee(projet);
 
+  const mapTache = (t: (typeof taches)[number]): TachePlanning => ({
+    id: t.id,
+    titre: t.titre,
+    statut: t.statut,
+    avancement: t.avancement,
+    dateDebut: t.dateDebut,
+    dateEcheance: t.dateEcheance,
+    chargeEstimeeHeures: t.chargeEstimeeHeures,
+    assignes: t.assigneIds.map((id) => ({ id, nom: users.get(id) ?? "—" })),
+    enRetard: !!t.dateEcheance && t.dateEcheance < aujourdhui && t.statut !== StatutTache.TERMINEE,
+  });
+
+  const lotsVues = lots.map((l) => ({
+    id: l.id,
+    code: l.code,
+    nom: l.nom,
+    responsable: l.responsableId ? (users.get(l.responsableId) ?? null) : null,
+    taches: taches.filter((t) => t.lotId === l.id).map(mapTache),
+  }));
+  const sansLot = taches.filter((t) => !t.lotId || !lots.some((l) => l.id === t.lotId));
+  if (sansLot.length > 0) {
+    lotsVues.push({
+      id: "sans-lot",
+      code: "—",
+      nom: "Tâches sans lot",
+      responsable: null,
+      taches: sansLot.map(mapTache),
+    });
+  }
+
   return {
     dateDebut: projet.dateDebut,
     dateFin: projet.dateFin,
     referenceFigee: figee,
     membres,
-    lots: lots.map((l) => ({
-      id: l.id,
-      code: l.code,
-      nom: l.nom,
-      responsable: l.responsableId ? (users.get(l.responsableId) ?? null) : null,
-      taches: taches
-        .filter((t) => t.lotId === l.id)
-        .map((t) => ({
-          id: t.id,
-          titre: t.titre,
-          statut: t.statut,
-          avancement: t.avancement,
-          dateDebut: t.dateDebut,
-          dateEcheance: t.dateEcheance,
-          chargeEstimeeHeures: t.chargeEstimeeHeures,
-          assignes: t.assigneIds.map((id) => ({ id, nom: users.get(id) ?? "—" })),
-          enRetard: !!t.dateEcheance && t.dateEcheance < aujourdhui && t.statut !== StatutTache.TERMINEE,
-        })),
-    })),
+    lots: lotsVues,
     jalons: jalons.map((j) => ({ ...j, verrouille: figee && j.estCle })),
   };
 }
@@ -108,6 +120,7 @@ export async function creerLot(session: Session, projetId: Id, d: { nom: string;
     ordre: Math.max(0, ...lots.map((l) => l.ordre)) + 1,
     dateDebut: null,
     dateFin: null,
+    url: null,
   });
   await journaliser(session, { action: "lot.creer", entiteType: TypeEntite.LOT, entiteId: lot.id, projet, apres: { nom: lot.nom } });
 }
@@ -115,7 +128,7 @@ export async function creerLot(session: Session, projetId: Id, d: { nom: string;
 // --- Tâches ----------------------------------------------------------------------
 
 export interface DonneesTache {
-  lotId: Id;
+  lotId: Id | null;
   titre: string;
   description: string;
   dateDebut: string | null;
@@ -124,13 +137,15 @@ export interface DonneesTache {
   assigneIds: Id[];
 }
 
-async function verifierDonneesTache(projetId: Id, porteurId: Id, d: DonneesTache) {
-  const lot = await getRepositories().lots.trouverParId(d.lotId);
-  if (!lot || lot.projetId !== projetId) throw new RegleMetierError("Le lot choisi n'appartient pas à ce projet.");
+async function verifierDonneesTache(projetId: Id, suiveurId: Id, d: DonneesTache) {
+  if (d.lotId) {
+    const lot = await getRepositories().lots.trouverParId(d.lotId);
+    if (!lot || lot.projetId !== projetId) throw new RegleMetierError("Le lot choisi n'appartient pas à ce projet.");
+  }
   if (d.dateDebut && d.dateEcheance && d.dateEcheance < d.dateDebut) {
     throw new RegleMetierError("L'échéance doit être postérieure à la date de début.");
   }
-  const assignables = new Set((await personnesAssignables(projetId, porteurId)).map((m) => m.id));
+  const assignables = new Set((await personnesAssignables(projetId, suiveurId)).map((m) => m.id));
   const intrus = d.assigneIds.filter((id) => !assignables.has(id));
   if (intrus.length) throw new RegleMetierError("On ne peut assigner que des personnes affectées au projet (onglet Équipe).");
 }
@@ -150,13 +165,17 @@ async function notifierAssignes(session: Session, ids: Id[], titre: string, proj
 export async function creerTache(session: Session, projetId: Id, d: DonneesTache) {
   const projet = await projetModifiable(session, projetId, "tache.creer");
   if (d.assigneIds.length) verifierAcces(session, "tache.affecter", ressourceProjet(projet));
-  await verifierDonneesTache(projetId, projet.porteurId, d);
+  await verifierDonneesTache(projetId, projet.suiveurId, d);
   const repos = getRepositories();
   const tache = await repos.taches.creer({
     ...d,
     projetId,
     statut: StatutTache.A_FAIRE,
     avancement: 0,
+    budgetAlloue: null,
+    couleur: null,
+    url: null,
+    estJalon: false,
     dependances: [],
     ordreKanban: await repos.taches.compter({ projetId }),
   });
@@ -170,7 +189,7 @@ export async function obtenirTachePourEdition(session: Session, tacheId: Id) {
   const projet = await projetAutorise(session, tache.projetId, "planning.modifier");
   const [lots, membres] = await Promise.all([
     getRepositories().lots.lister({ projetId: projet.id }, { trierPar: "ordre" }),
-    personnesAssignables(projet.id, projet.porteurId),
+    personnesAssignables(projet.id, projet.suiveurId),
   ]);
   return { tache, projet, lots, membres };
 }
@@ -182,7 +201,7 @@ export async function modifierTache(session: Session, tacheId: Id, d: DonneesTac
   const projet = await projetModifiable(session, tache.projetId, "planning.modifier");
   const assignationChange = JSON.stringify([...d.assigneIds].sort()) !== JSON.stringify([...tache.assigneIds].sort());
   if (assignationChange) verifierAcces(session, "tache.affecter", ressourceProjet(projet));
-  await verifierDonneesTache(projet.id, projet.porteurId, d);
+  await verifierDonneesTache(projet.id, projet.suiveurId, d);
   const diff = difference(tache, d);
   if (!diff.change) return;
   await repos.taches.modifier(tacheId, d);

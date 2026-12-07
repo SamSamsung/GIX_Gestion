@@ -45,7 +45,7 @@ export async function listerReferentiels(session: Session) {
 export async function enregistrerReferentiel(
   session: Session,
   type: TypeReferentiel,
-  d: { id: Id | null; code: string; libelle: string; description: string; actif: boolean },
+  d: { id: Id | null; code: string; libelle: string; description: string; actif: boolean; validationAdministrative?: boolean },
 ) {
   verifierAcces(session, "referentiel.gerer", {});
   const repos = getRepositories();
@@ -57,7 +57,12 @@ export async function enregistrerReferentiel(
   };
   const code = d.code.trim().toUpperCase();
   if ((await repo.lister({ code })).some((x) => x.id !== d.id)) throw new RegleMetierError(`Le code ${code} existe déjà.`);
-  const valeurs = { code, libelle: d.libelle, actif: d.actif, ...(type === "typesLivrable" ? { description: d.description } : {}) };
+  const valeurs = {
+    code,
+    libelle: d.libelle,
+    actif: d.actif,
+    ...(type === "typesLivrable" ? { description: d.description, validationAdministrative: !!d.validationAdministrative } : {}),
+  };
 
   if (!d.id) {
     const x = await repo.creer(valeurs);
@@ -136,7 +141,7 @@ export async function changerActivationModele(session: Session, id: Id, actif: b
   await journaliser(session, { action: "modele.activation", entiteType: TypeEntite.MODELE_PROJET, entiteId: id, avant: { actif: m.actif }, apres: { actif } });
 }
 
-// --- Suppression logique d'un projet (directeur de programme uniquement) -----------------
+// --- Suppression logique d'un projet (chef de département uniquement) -----------------
 
 export async function supprimerProjet(session: Session, projetId: Id, motif: string) {
   const projet = await chargerProjet(projetId);

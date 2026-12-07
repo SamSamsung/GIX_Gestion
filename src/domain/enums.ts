@@ -8,17 +8,23 @@ const valeurs = <T extends Record<string, string>>(o: T) => Object.values(o) as 
 
 // --- Rôles applicatifs -------------------------------------------------------
 export const Role = {
-  MEMBRE_CELLULE: "MEMBRE_CELLULE",
   PORTEUR_PROJET: "PORTEUR_PROJET",
-  DIRECTEUR_PROGRAMME: "DIRECTEUR_PROGRAMME",
+  MEMBRE_CELLULE: "MEMBRE_CELLULE",
+  SUIVEUR_PROJET: "SUIVEUR_PROJET",
+  CHEF_CELLULE: "CHEF_CELLULE",
+  SERVICE_ADMINISTRATIF: "SERVICE_ADMINISTRATIF",
+  CHEF_DEPARTEMENT: "CHEF_DEPARTEMENT",
 } as const;
 export type Role = (typeof Role)[keyof typeof Role];
 export const ROLES = valeurs(Role);
 
 export const LIBELLE_ROLE: Record<Role, string> = {
+  PORTEUR_PROJET: "Porteur de projet (opérateur)",
   MEMBRE_CELLULE: "Membre de cellule",
-  PORTEUR_PROJET: "Porteur de projet",
-  DIRECTEUR_PROGRAMME: "Directeur de programme",
+  SUIVEUR_PROJET: "Suiveur de projet",
+  CHEF_CELLULE: "Chef de cellule",
+  SERVICE_ADMINISTRATIF: "Service administratif",
+  CHEF_DEPARTEMENT: "Chef de département",
 };
 
 // --- Cycle de vie projet -----------------------------------------------------

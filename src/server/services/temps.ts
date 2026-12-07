@@ -1,10 +1,12 @@
 import "server-only";
 import {
   MAX_HEURES_PAR_JOUR,
+  Perimetre,
   SEMAINES_SAISIE_MODIFIABLES,
   StatutTache,
   TypeEntite,
   autoriser,
+  perimetresActifs,
   validerHeures,
   verifierProjetModifiable,
   type Id,
@@ -13,7 +15,7 @@ import {
 } from "@/domain";
 import { aujourdhuiISO, decalerSemaine, joursDeSemaine, libelleJour, lundiDeSemaine, semaineISO } from "@/lib/dates";
 import { getRepositories } from "@/server/data";
-import { filtreProjets, ressourceProjet } from "@/server/access/perimetre";
+import { projetsVisiblesPour, ressourceProjet } from "@/server/access/perimetre";
 import { AccesRefuseError, type Session } from "@/server/access/session";
 import { journaliser } from "./audit";
 import { HORS_PERIMETRE, chargerProjets } from "./commun";
@@ -51,12 +53,17 @@ function fenetreSaisie(aujourdhui = aujourdhuiISO()) {
   };
 }
 
-/** Tâches sur lesquelles je peux saisir : assignées, projet lisible. */
-async function mesTachesSaisissables(session: Session): Promise<Tache[]> {
+/** Tâches sur lesquelles l'utilisateur peut saisir : toutes les tâches du périmètre si CELLULE/GLOBAL, sinon assignées. */
+async function tachesSaisissables(session: Session): Promise<Tache[]> {
   const repos = getRepositories();
-  const lisibles = await repos.projets.lister(filtreProjets(session.contexte, "tache.lire"));
+  const lisibles = await projetsVisiblesPour(repos, session.contexte, "tache.lire");
   if (lisibles.length === 0) return [];
-  return repos.taches.lister({ assigneIds: session.utilisateur.id, projetId: lisibles.map((p) => p.id) });
+  const pIds = lisibles.map((p) => p.id);
+  const perims = perimetresActifs(session.contexte, "temps.saisir");
+  if (perims.includes(Perimetre.CELLULE) || perims.includes(Perimetre.GLOBAL)) {
+    return repos.taches.lister({ projetId: pIds });
+  }
+  return repos.taches.lister({ assigneIds: session.utilisateur.id, projetId: pIds });
 }
 
 export async function obtenirFeuilleDeTemps(session: Session, semaine: string): Promise<FeuilleDeTemps> {
@@ -64,12 +71,17 @@ export async function obtenirFeuilleDeTemps(session: Session, semaine: string): 
   const jours = joursDeSemaine(semaine);
   const fenetre = fenetreSaisie();
   const [taches, saisies] = await Promise.all([
-    mesTachesSaisissables(session),
+    tachesSaisissables(session),
     repos.saisiesTemps.lister({ utilisateurId: session.utilisateur.id, date: jours }),
   ]);
   const tachesSaisies = new Set(saisies.map((s) => s.tacheId));
-  // Lignes affichées : tâches non terminées + toute tâche ayant déjà du temps cette semaine.
-  const affichees = taches.filter((t) => t.statut !== StatutTache.TERMINEE || tachesSaisies.has(t.id));
+  const estAssigneee = (t: Tache) => t.assigneIds.includes(session.utilisateur.id);
+  // Lignes affichées : tâches assignées non terminées, ou tâches ayant déjà du temps saisi cette semaine,
+  // ou (si l'utilisateur n'a aucune tâche assignée dans sa cellule) toutes les tâches ouvertes de sa cellule.
+  const aDesAssignees = taches.some(estAssigneee);
+  const affichees = taches.filter(
+    (t) => tachesSaisies.has(t.id) || (t.statut !== StatutTache.TERMINEE && (aDesAssignees ? estAssigneee(t) : true)),
+  );
   const projets = await chargerProjets(affichees.map((t) => t.projetId));
 
   const lignes: LigneFeuille[] = affichees.map((t) => {
@@ -118,7 +130,7 @@ export async function enregistrerFeuilleDeTemps(
   const moi = session.utilisateur.id;
 
   // 1. Contrôles d'accès et de validité, AVANT toute écriture.
-  const taches = new Map((await mesTachesSaisissables(session)).map((t) => [t.id, t]));
+  const taches = new Map((await tachesSaisissables(session)).map((t) => [t.id, t]));
   const projets = await chargerProjets([...taches.values()].map((t) => t.projetId));
   const cible = new Map<string, SaisieDemandee>();
   for (const d of demandes) {
@@ -126,7 +138,7 @@ export async function enregistrerFeuilleDeTemps(
     const projet = tache && projets.get(tache.projetId);
     if (!tache || !projet) throw new AccesRefuseError(HORS_PERIMETRE);
     if (!autoriser(session.contexte, "temps.saisir", ressourceProjet(projet, tache.assigneIds)).autorise) {
-      throw new AccesRefuseError("Vous ne pouvez saisir du temps que sur vos propres tâches.");
+      throw new AccesRefuseError("Vous ne pouvez pas saisir de temps sur cette tâche.");
     }
     if (!jours.has(d.date)) throw new RegleMetierError("Une date saisie n'appartient pas à la semaine affichée.");
     const v = validerHeures(d.heures);
@@ -171,7 +183,7 @@ export async function enregistrerFeuilleDeTemps(
   const totalJour = new Map<string, number>();
   for (const s of existantes) {
     const cle = `${s.tacheId}|${s.date}`;
-    const h = cible.has(cle) ? 0 : s.heures; // les lignes soumises remplacent les existantes
+    const h = cible.has(cle) ? 0 : s.heures;
     totalJour.set(s.date, (totalJour.get(s.date) ?? 0) + h);
   }
   for (const d of cible.values()) totalJour.set(d.date, (totalJour.get(d.date) ?? 0) + d.heures);

@@ -30,7 +30,13 @@ export default async function PageLivrablesProjet({ params }: { params: Promise<
                 <Input id="nl-titre" name="titre" required minLength={3} />
               </Champ>
               <Champ id="nl-type" libelle="Type">
-                <Select id="nl-type" name="typeLivrableId">{types.map((t) => <option key={t.id} value={t.id}>{t.libelle}</option>)}</Select>
+                <Select id="nl-type" name="typeLivrableId">
+                  {types.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.libelle}{t.validationAdministrative ? " (validation administrative)" : ""}
+                    </option>
+                  ))}
+                </Select>
               </Champ>
               <Champ id="nl-resp" libelle="Responsable du dépôt">
                 <Select id="nl-resp" name="responsableDepotId">{personnes.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}</Select>

@@ -4,6 +4,7 @@ import {
   TypeEntite,
   TypeNotification,
   autoriser,
+  peutExercer,
   type Id,
   type Livrable,
   type Phase,
@@ -13,7 +14,7 @@ import { getRepositories } from "@/server/data";
 import { filtreProjets, ressourceProjet } from "@/server/access/perimetre";
 import { AccesRefuseError, type Session } from "@/server/access/session";
 import { journaliser } from "../audit";
-import { HORS_PERIMETRE, chargerProjets, nomComplet } from "../commun";
+import { HORS_PERIMETRE, chargerProjet, chargerProjets, exigerProjetModifiable, nomComplet } from "../commun";
 import { RegleMetierError } from "../erreurs";
 import { notifier } from "../notifications";
 import { projetAutorise, projetModifiable } from "./acces";
@@ -22,6 +23,7 @@ export interface LivrableProjetVue {
   id: Id;
   titre: string;
   type: string;
+  validationAdministrative: boolean;
   statut: StatutLivrable;
   requisPourPhase: Phase | null;
   tache: string | null;
@@ -29,7 +31,7 @@ export interface LivrableProjetVue {
   motifRejet: string | null;
   versions: (VersionLivrable & { deposePar: string })[];
   projet: { id: Id; nom: string };
-  /** Validable par l'utilisateur : droit + déposé + il n'est pas l'auteur du dernier dépôt. */
+  /** Validable par l'utilisateur : droit (technique ou admin) + déposé + séparation des pouvoirs. */
   validable: boolean;
   raisonNonValidable: string | null;
 }
@@ -45,27 +47,34 @@ async function versVues(session: Session, livrables: Livrable[]): Promise<Livrab
   ]);
   const userIds = [...new Set([...versions.map((v) => v.deposeParId), ...livrables.map((l) => l.responsableDepotId).filter((x): x is Id => !!x)])];
   const users = new Map((await repos.utilisateurs.lister({ id: userIds })).map((u) => [u.id, nomComplet(u)]));
-  const type = new Map(types.map((t) => [t.id, t.libelle]));
+  const typeParId = new Map(types.map((t) => [t.id, t]));
   const tache = new Map(taches.map((t) => [t.id, t.titre]));
 
   return livrables.flatMap((l) => {
     const projet = projets.get(l.projetId);
     if (!projet) return [];
+    const typeObj = typeParId.get(l.typeLivrableId);
+    const estAdmin = !!typeObj?.validationAdministrative;
     const vs = versions.filter((v) => v.livrableId === l.id).map((v) => ({ ...v, deposePar: users.get(v.deposeParId) ?? "—" }));
-    const droit = autoriser(session.contexte, "livrable.valider", ressourceProjet(projet)).autorise;
+    const permissionRequise = estAdmin ? "livrable.validerAdmin" : "livrable.valider";
+    const droit = autoriser(session.contexte, permissionRequise, ressourceProjet(projet)).autorise;
     const auteur = vs[0]?.deposeParId === session.utilisateur.id;
-    const raison = !droit
-      ? null
-      : l.statut !== StatutLivrable.DEPOSE
+    const raison =
+      l.statut !== StatutLivrable.DEPOSE
         ? null
-        : auteur
-          ? "Vous avez déposé cette version : un autre valideur est nécessaire (séparation des pouvoirs)."
-          : null;
+        : !droit
+          ? estAdmin && autoriser(session.contexte, "livrable.valider", ressourceProjet(projet)).autorise
+            ? "Validation réservée au service administratif."
+            : null
+          : auteur
+            ? "Vous avez déposé cette version : un autre valideur est nécessaire (séparation des pouvoirs)."
+            : null;
     return [
       {
         id: l.id,
         titre: l.titre,
-        type: type.get(l.typeLivrableId) ?? "—",
+        type: typeObj?.libelle ?? "—",
+        validationAdministrative: estAdmin,
         statut: l.statut,
         requisPourPhase: l.requisPourPhase,
         tache: l.tacheId ? (tache.get(l.tacheId) ?? null) : null,
@@ -89,31 +98,80 @@ export async function obtenirLivrablesProjet(session: Session, projetId: Id) {
     repos.taches.lister({ projetId }, { trierPar: "titre" }),
     repos.affectations.lister({ projetId }),
   ]);
-  const personnes = await repos.utilisateurs.lister({ id: [projet.porteurId, ...affectations.map((a) => a.utilisateurId)], actif: true }, { trierPar: "nom" });
+  const personnes = await repos.utilisateurs.lister({ id: [projet.suiveurId, ...affectations.map((a) => a.utilisateurId)], actif: true }, { trierPar: "nom" });
   const ordre: Record<StatutLivrable, number> = { DEPOSE: 0, REJETE: 1, ATTENDU: 2, VALIDE: 3 };
   const vues = (await versVues(session, livrables)).sort((a, b) => ordre[a.statut] - ordre[b.statut] || a.titre.localeCompare(b.titre));
   return {
     livrables: vues,
-    types: types.map((t) => ({ id: t.id, libelle: t.libelle })),
+    types: types.map((t) => ({ id: t.id, libelle: t.libelle, validationAdministrative: t.validationAdministrative })),
     taches: taches.map((t) => ({ id: t.id, titre: t.titre })),
     personnes: personnes.map((u) => ({ id: u.id, nom: nomComplet(u) })),
   };
 }
 
-/** Tous les livrables en attente de MA validation (tous mes projets). */
+/** Tous les livrables techniques en attente de validation du suiveur (projets suivis). */
 export async function listerLivrablesAValider(session: Session): Promise<LivrableProjetVue[]> {
   const repos = getRepositories();
   const projets = await repos.projets.lister(filtreProjets(session.contexte, "livrable.valider"));
   if (projets.length === 0) return [];
-  const livrables = await repos.livrables.lister({ projetId: projets.map((p) => p.id), statut: StatutLivrable.DEPOSE });
-  return versVues(session, livrables);
+  const [livrables, types] = await Promise.all([
+    repos.livrables.lister({ projetId: projets.map((p) => p.id), statut: StatutLivrable.DEPOSE }),
+    repos.typesLivrable.lister(),
+  ]);
+  const adminIds = new Set(types.filter((t) => t.validationAdministrative).map((t) => t.id));
+  return versVues(
+    session,
+    livrables.filter((l) => !adminIds.has(l.typeLivrableId)),
+  );
+}
+
+/** Vue Service administratif (/administratif) : tous les documents nécessitant validation administrative. */
+export async function listerDocumentsAdministratifs(session: Session, filtreStatut?: StatutLivrable) {
+  if (!peutExercer(session.contexte, "livrable.validerAdmin")) {
+    throw new AccesRefuseError("Votre rôle ne permet pas d'accéder à la validation administrative.");
+  }
+  const repos = getRepositories();
+  const [projets, types, tousLivrables] = await Promise.all([
+    repos.projets.lister({ supprimeLe: null }),
+    repos.typesLivrable.lister(),
+    repos.livrables.lister(),
+  ]);
+  const projetIds = new Set(projets.map((p) => p.id));
+  const adminTypeIds = new Set(types.filter((t) => t.validationAdministrative).map((t) => t.id));
+  const docsAdmin = tousLivrables.filter((l) => projetIds.has(l.projetId) && adminTypeIds.has(l.typeLivrableId));
+
+  const compteurs = {
+    aValider: docsAdmin.filter((l) => l.statut === StatutLivrable.DEPOSE).length,
+    rejetes: docsAdmin.filter((l) => l.statut === StatutLivrable.REJETE).length,
+    attendus: docsAdmin.filter((l) => l.statut === StatutLivrable.ATTENDU).length,
+    valides: docsAdmin.filter((l) => l.statut === StatutLivrable.VALIDE).length,
+  };
+
+  const filtres = filtreStatut ? docsAdmin.filter((l) => l.statut === filtreStatut) : docsAdmin;
+  const ordre: Record<StatutLivrable, number> = { DEPOSE: 0, REJETE: 1, ATTENDU: 2, VALIDE: 3 };
+  const vues = (await versVues(session, filtres)).sort(
+    (a, b) => ordre[a.statut] - ordre[b.statut] || a.projet.nom.localeCompare(b.projet.nom) || a.titre.localeCompare(b.titre),
+  );
+  return { livrables: vues, compteurs };
 }
 
 async function chargerPourValidation(session: Session, livrableId: Id) {
   const repos = getRepositories();
   const livrable = await repos.livrables.trouverParId(livrableId);
   if (!livrable) throw new AccesRefuseError(HORS_PERIMETRE);
-  const projet = await projetModifiable(session, livrable.projetId, "livrable.valider");
+  const projet = await chargerProjet(livrable.projetId);
+  const type = await repos.typesLivrable.trouverParId(livrable.typeLivrableId);
+  const estAdmin = !!type?.validationAdministrative;
+  if (estAdmin) {
+    if (!autoriser(session.contexte, "livrable.validerAdmin", ressourceProjet(projet)).autorise) {
+      throw new AccesRefuseError("Ce document nécessite la validation du service administratif.");
+    }
+  } else {
+    if (!autoriser(session.contexte, "livrable.valider", ressourceProjet(projet)).autorise) {
+      throw new AccesRefuseError("Seul le suiveur du projet peut valider ce livrable.");
+    }
+  }
+  exigerProjetModifiable(projet);
   if (livrable.statut !== StatutLivrable.DEPOSE) throw new RegleMetierError("Seul un livrable déposé (en attente) peut être validé ou rejeté.");
   const [derniere] = await repos.versionsLivrable.lister({ livrableId }, { trierPar: "numero", ordre: "desc", limite: 1 });
   if (derniere?.deposeParId === session.utilisateur.id) {

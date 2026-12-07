@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
+import { LIBELLE_ROLE } from "@/domain";
 import { exigerPermission } from "@/server/access/session";
 import { consulterJournal, TAILLE_PAGE_AUDIT } from "@/server/services/journal";
 import { PageHeader } from "@/components/page-header";
@@ -13,7 +14,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 export const metadata: Metadata = { title: "Journal d'audit" };
 
 const fmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "medium", timeZone: "Europe/Paris" });
-const LIBELLE_ROLE: Record<string, string> = { MEMBRE_CELLULE: "Membre", PORTEUR_PROJET: "Porteur", DIRECTEUR_PROGRAMME: "Directeur" };
 
 function Valeurs({ v }: { v: Record<string, unknown> | null }) {
   if (!v || Object.keys(v).length === 0) return <span className="text-muted-foreground">—</span>;
@@ -48,7 +48,7 @@ export default async function PageAudit({ searchParams }: { searchParams: Promis
       ) : (
         <Alert variant="erreur" className="mb-4">
           <ShieldAlert aria-hidden />
-          <p>Altération détectée à partir de l&apos;événement {j.integrite.premierEvenementCorrompu}. Prévenez immédiatement le directeur de programme et la sécurité.</p>
+          <p>Altération détectée à partir de l&apos;événement {j.integrite.premierEvenementCorrompu}. Prévenez immédiatement le chef de département et la sécurité.</p>
         </Alert>
       )}
       <form className="mb-4 flex flex-wrap items-end gap-3" method="get">
@@ -88,7 +88,7 @@ export default async function PageAudit({ searchParams }: { searchParams: Promis
                   <TableCell className="whitespace-nowrap">{fmt.format(new Date(l.horodatage))}</TableCell>
                   <TableCell className="whitespace-nowrap">
                     {l.acteur}
-                    <span className="block text-muted-foreground">{LIBELLE_ROLE[l.acteurRole] ?? l.acteurRole}</span>
+                    <span className="block text-muted-foreground">{(LIBELLE_ROLE as Record<string, string>)[l.acteurRole] ?? l.acteurRole}</span>
                   </TableCell>
                   <TableCell>
                     <code className="font-medium">{l.action}</code>

@@ -43,11 +43,12 @@ async function decider(f: FormData, fn: typeof deciderPassage, libelle: string):
   const approuver = lu.donnees.decision === "APPROUVER";
   const r = await executer(async () => {
     await fn(session, lu.donnees.demandeId, approuver, lu.donnees.commentaire);
-    return approuver ? `${libelle} approuvé(e).` : `${libelle} refusé(e) ; le porteur est notifié.`;
+    return approuver ? `${libelle} approuvé(e).` : `${libelle} refusé(e) ; l'équipe est notifiée.`;
   });
   if (r.statut === "succes") {
     revalidatePath("/macro", "layout");
     revalidatePath("/projets", "layout");
+    revalidatePath("/projets/decisions");
   }
   return r;
 }

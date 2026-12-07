@@ -90,6 +90,8 @@ export const PAS_SAISIE_HEURES = 0.25;
 export const MAX_HEURES_PAR_JOUR = 24;
 /** Nombre de semaines passées (en plus de la semaine courante) encore modifiables. */
 export const SEMAINES_SAISIE_MODIFIABLES = 4;
+/** Taux horaire par défaut utilisé pour estimer le coût consommé à partir des heures loguées. */
+export const TAUX_HORAIRE_DEFAUT_EUROS = 45;
 
 export function validerHeures(heures: number): Resultat<number> {
   if (!Number.isFinite(heures) || heures < 0) return ko("Le temps saisi doit être positif.");

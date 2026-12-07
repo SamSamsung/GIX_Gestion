@@ -24,7 +24,7 @@ export const PERMISSIONS = [
   "projet.lire",
   "projet.creer", // uniquement à partir d'un modèle standardisé
   "projet.modifier", // fiche projet hors valeurs de référence
-  "projet.changerPorteur", // réaffecter le porteur d'un projet (directeur de programme)
+  "projet.changerSuiveur", // assigner / changer le suiveur d'un projet (chef de cellule / chef de département)
   "projet.suspendre", // via arbitrage
   "projet.supprimer", // suppression logique
   // Opérationnel (Vue Cellule)
@@ -39,7 +39,8 @@ export const PERMISSIONS = [
   "blocage.resoudre",
   "livrable.lire",
   "livrable.deposer",
-  "livrable.valider",
+  "livrable.valider", // validation technique par le suiveur du projet
+  "livrable.validerAdmin", // validation administrative (devis, conventions, PV…) par le service administratif
   // Administration projet (Vue Projet)
   "planning.lire",
   "planning.modifier", // lots, jalons, dates, dépendances
@@ -56,7 +57,7 @@ export const PERMISSIONS = [
   "changement.lire",
   "changement.soumettre",
   "changement.approuver",
-  // Pilotage (Vue Macro)
+  // Pilotage (Vue Chef de département)
   "tableauBord.lire",
   "roadmap.lire",
   "arbitrage.lire",
@@ -79,11 +80,13 @@ export const Perimetre = {
   SOI: "SOI",
   /** Projets où l'utilisateur a une AffectationProjet active. */
   PROJETS_AFFECTES: "PROJETS_AFFECTES",
-  /** Projets dont l'utilisateur est porteur. */
+  /** Projets suivis par l'utilisateur (Projet.suiveurId === user.id). */
+  PROJETS_SUIVIS: "PROJETS_SUIVIS",
+  /** Projets demandés par l'opérateur (Projet.porteurId === user.id). */
   PROJETS_PORTES: "PROJETS_PORTES",
   /** Projets de la cellule de l'utilisateur (Utilisateur.celluleId = Projet.celluleId). */
   CELLULE: "CELLULE",
-  /** Tout. Réservé au directeur de programme. */
+  /** Tout. Réservé au chef de département et au service administratif (lecture / docs admin). */
   GLOBAL: "GLOBAL",
 } as const;
 export type Perimetre = (typeof Perimetre)[keyof typeof Perimetre];
@@ -100,81 +103,114 @@ function lectureGlobale(): Droits {
 
 const {
   SOI,
-  PROJETS_AFFECTES: AFF,
+  PROJETS_SUIVIS: SUIV,
   PROJETS_PORTES: PORT,
   CELLULE,
   GLOBAL,
 } = Perimetre;
+
+/** Socle étendu des membres de cellule : droits quasi complets sur tous les projets de leur cellule. */
+const DROITS_CELLULE: Droits = {
+  "projet.lire": CELLULE,
+  "projet.creer": CELLULE,
+  "projet.modifier": CELLULE,
+  "tache.lire": CELLULE,
+  "tache.creer": CELLULE,
+  "tache.affecter": CELLULE,
+  "tache.mettreAJour": CELLULE,
+  "temps.lire": CELLULE,
+  "temps.saisir": CELLULE,
+  "blocage.lire": CELLULE,
+  "blocage.signaler": CELLULE,
+  "blocage.resoudre": CELLULE,
+  "livrable.lire": CELLULE,
+  "livrable.deposer": CELLULE,
+  "planning.lire": CELLULE,
+  "planning.modifier": CELLULE,
+  "ressource.lire": CELLULE,
+  "ressource.affecter": CELLULE,
+  "budget.lire": CELLULE,
+  "budget.modifier": CELLULE,
+  "risque.lire": CELLULE,
+  "risque.gerer": CELLULE,
+  "meteo.lire": CELLULE,
+  "meteo.publier": CELLULE,
+  "gate.soumettre": CELLULE,
+  "changement.lire": CELLULE,
+  "changement.soumettre": CELLULE,
+  "notification.lire": SOI,
+};
 
 /**
  * MATRICE DES DROITS — permission absente = refus.
  * Toute modification de cette matrice doit être revue (sécurité).
  */
 export const MATRICE_DROITS: Record<Role, Droits> = {
-  [Role.MEMBRE_CELLULE]: {
-    "projet.lire": AFF,
-    "tache.lire": AFF,
-    "tache.mettreAJour": SOI,
-    "temps.lire": SOI,
-    "temps.saisir": SOI,
-    "blocage.lire": AFF,
-    "blocage.signaler": SOI,
-    "livrable.lire": AFF,
-    "livrable.deposer": SOI,
-    "planning.lire": AFF,
-    "meteo.lire": AFF,
-    "notification.lire": SOI,
-  },
-
+  // Opérateur à l'origine du projet : vision en lecture seule, aucun pouvoir d'action.
   [Role.PORTEUR_PROJET]: {
     "projet.lire": PORT,
-    // Création depuis un modèle, uniquement dans SA cellule ; il en devient porteur.
-    // Pas de "projet.supprimer" pour le porteur.
-    "projet.creer": CELLULE,
-    "projet.modifier": PORT,
     "tache.lire": PORT,
-    "tache.creer": PORT,
-    "tache.affecter": PORT,
-    "tache.mettreAJour": PORT,
-    "temps.lire": PORT,
-    "temps.saisir": SOI,
-    "blocage.lire": PORT,
-    "blocage.signaler": PORT,
-    "blocage.resoudre": PORT,
-    "livrable.lire": PORT,
-    "livrable.deposer": PORT,
-    "livrable.valider": PORT,
     "planning.lire": PORT,
-    "planning.modifier": PORT,
-    "ressource.lire": PORT,
-    "ressource.affecter": PORT,
-    "budget.lire": PORT,
-    "budget.modifier": PORT,
-    "risque.lire": PORT,
-    "risque.gerer": PORT,
+    "livrable.lire": PORT,
     "meteo.lire": PORT,
-    "meteo.publier": PORT,
-    "gate.soumettre": PORT,
-    "changement.lire": PORT,
-    "changement.soumettre": PORT,
-    "audit.lire": PORT,
+    "risque.lire": PORT,
+    "blocage.lire": PORT,
     "notification.lire": SOI,
   },
 
-  [Role.DIRECTEUR_PROGRAMME]: {
-    // Le directeur de programme a une vue globale sur tous les programmes et projets
-    // de l'entreprise, rend les décisions de gouvernance et administre l'outil
-    // (référentiels, modèles, suppression logique). Il ne saisit pas le contenu
-    // opérationnel des projets (tâches, planning, budget, risques, météo…).
+  // Équipiers de la cellule : peuvent faire avancer tous les projets de leur cellule même en l'absence du suiveur.
+  [Role.MEMBRE_CELLULE]: DROITS_CELLULE,
+
+  // Suiveur de projet : droits cellule + validation des étapes, changements et livrables techniques sur ses projets suivis.
+  [Role.SUIVEUR_PROJET]: {
+    ...DROITS_CELLULE,
+    "gate.valider": SUIV,
+    "changement.approuver": SUIV,
+    "livrable.valider": SUIV,
+    "audit.lire": SUIV,
+  },
+
+  // Chef de cellule : droits cellule + assignation des suiveurs dans sa cellule + audit cellule.
+  [Role.CHEF_CELLULE]: {
+    ...DROITS_CELLULE,
+    "projet.changerSuiveur": CELLULE,
+    "audit.lire": CELLULE,
+  },
+
+  // Service administratif : valide les documents marqués « validation administrative » sur tous les projets.
+  [Role.SERVICE_ADMINISTRATIF]: {
+    "projet.lire": GLOBAL,
+    "livrable.lire": GLOBAL,
+    "livrable.validerAdmin": GLOBAL,
+    "budget.lire": GLOBAL,
+    "planning.lire": GLOBAL,
+    "meteo.lire": GLOBAL,
+    "notification.lire": SOI,
+  },
+
+  // Chef de département : vue macro globale + édition complète (programmes, projets, lots, tâches, timeline, temps/budget) + arbitrages & administration.
+  // La validation des étapes reste réservée aux Suiveurs de projet et la validation administrative au Service administratif.
+  [Role.CHEF_DEPARTEMENT]: {
     ...lectureGlobale(),
     "portefeuille.gerer": GLOBAL,
     "programme.gerer": GLOBAL,
     "projet.creer": GLOBAL,
-    "projet.changerPorteur": GLOBAL,
+    "projet.modifier": GLOBAL,
+    "projet.changerSuiveur": GLOBAL,
     "projet.suspendre": GLOBAL,
     "projet.supprimer": GLOBAL,
-    "gate.valider": GLOBAL,
-    "changement.approuver": GLOBAL,
+    "tache.creer": GLOBAL,
+    "tache.affecter": GLOBAL,
+    "tache.mettreAJour": GLOBAL,
+    "temps.saisir": GLOBAL,
+    "blocage.signaler": GLOBAL,
+    "blocage.resoudre": GLOBAL,
+    "livrable.deposer": GLOBAL,
+    "planning.modifier": GLOBAL,
+    "ressource.affecter": GLOBAL,
+    "budget.modifier": GLOBAL,
+    "risque.gerer": GLOBAL,
+    "meteo.publier": GLOBAL,
     "arbitrage.decider": GLOBAL,
     "referentiel.gerer": GLOBAL,
     "modele.gerer": GLOBAL,
@@ -191,6 +227,7 @@ export interface ContexteUtilisateur {
   id: Id;
   role: Role;
   projetsAffectes: ReadonlySet<Id>;
+  projetsSuivis: ReadonlySet<Id>;
   projetsPortes: ReadonlySet<Id>;
   celluleId: Id | null;
 }
@@ -210,14 +247,13 @@ export function perimetreDe(role: Role, permission: Permission): Perimetre | nul
 
 /**
  * Périmètres effectivement applicables pour un utilisateur et une permission :
- *  - Un PORTEUR_PROJET cumule ses droits de porteur (sur ses projets portés) et
- *    ses droits de membre (sur les projets où il est affecté comme membre).
- *  - Un MEMBRE_CELLULE désigné porteur d'un ou plusieurs projets par le directeur
- *    exerce les droits de porteur SUR SES PROJETS PORTÉS uniquement (pas de création).
- *  - Un DIRECTEUR_PROGRAMME exerce ses droits globaux de gouvernance et d'administration.
+ *  - Un MEMBRE_CELLULE ou CHEF_CELLULE désigné suiveur d'un ou plusieurs projets
+ *    exerce les droits de validation de Suiveur SUR SES PROJETS SUIVIS uniquement.
+ *  - Tout utilisateur désigné porteur (opérateur) sur un projet conserve au moins
+ *    la consultation seule sur ses projets demandés.
  */
 export function perimetresActifs(
-  user: Pick<ContexteUtilisateur, "role" | "projetsPortes">,
+  user: Pick<ContexteUtilisateur, "role" | "projetsSuivis" | "projetsPortes">,
   permission: Permission,
 ): Perimetre[] {
   const res: Perimetre[] = [];
@@ -225,9 +261,14 @@ export function perimetresActifs(
     if (p && !res.includes(p)) res.push(p);
   };
   ajouter(perimetreDe(user.role, permission));
-  if (user.role === Role.PORTEUR_PROJET) {
-    ajouter(perimetreDe(Role.MEMBRE_CELLULE, permission));
-  } else if (user.role === Role.MEMBRE_CELLULE && user.projetsPortes.size > 0) {
+  if (
+    (user.role === Role.MEMBRE_CELLULE || user.role === Role.CHEF_CELLULE) &&
+    user.projetsSuivis.size > 0
+  ) {
+    const pSuiveur = perimetreDe(Role.SUIVEUR_PROJET, permission);
+    if (pSuiveur === Perimetre.PROJETS_SUIVIS) ajouter(pSuiveur);
+  }
+  if (user.projetsPortes.size > 0) {
     const pPorteur = perimetreDe(Role.PORTEUR_PROJET, permission);
     if (pPorteur === Perimetre.PROJETS_PORTES) ajouter(pPorteur);
   }
@@ -236,7 +277,7 @@ export function perimetresActifs(
 
 /** L'utilisateur peut-il exercer la permission sur au moins une ressource ? */
 export function peutExercer(
-  user: Pick<ContexteUtilisateur, "role" | "projetsPortes">,
+  user: Pick<ContexteUtilisateur, "role" | "projetsSuivis" | "projetsPortes">,
   permission: Permission,
 ): boolean {
   return perimetresActifs(user, permission).length > 0;
@@ -254,6 +295,8 @@ export function estDansPerimetre(
       return (r.proprietaireIds ?? []).includes(user.id);
     case Perimetre.PROJETS_AFFECTES:
       return !!r.projetId && user.projetsAffectes.has(r.projetId);
+    case Perimetre.PROJETS_SUIVIS:
+      return !!r.projetId && user.projetsSuivis.has(r.projetId);
     case Perimetre.PROJETS_PORTES:
       return !!r.projetId && user.projetsPortes.has(r.projetId);
     case Perimetre.CELLULE:
@@ -266,8 +309,6 @@ export type Decision = { autorise: true } | { autorise: false; raison: string };
 /**
  * Point d'entrée unique du contrôle d'accès. Appelé par les services
  * serveur avant toute lecture ou écriture — jamais côté client seul.
- * Pour une permission « de ressource » sans ressource précise (ex. accès
- * à un menu), utiliser `peutExercer` (ou `aLaPermission` pour le rôle seul).
  */
 export function autoriser(
   user: ContexteUtilisateur,
@@ -290,26 +331,21 @@ export function aLaPermission(role: Role, permission: Permission): boolean {
 }
 
 // -----------------------------------------------------------------------------
-// Règles métier complémentaires (appliquées par les services, étape 6)
+// Règles métier complémentaires
 // -----------------------------------------------------------------------------
 export const REGLES_METIER = {
-  /** Personne ne valide/approuve ce qu'il a lui-même soumis ou déposé. */
+  /** Personne ne valide/approuve ce qu'il a lui-même soumis ou déposé (sauf validation directe d'étape par le suiveur). */
   separationDesPouvoirs: true,
   /** Les valeurs de référence (périmètre, budget total, dates/jalons clés)
    *  ne sont modifiables que par une DemandeChangement approuvée, dès le
    *  gate de Cadrage validé. */
   referenceSousControleChangement: true,
-  /** Création de projet : toujours depuis un modèle actif.
-   *  - Porteur : `celluleId` forcé à SA cellule, `porteurId` = lui-même.
-   *  - Directeur : sur tous les programmes ; il peut désigner tout membre actif
-   *    (porteur ou membre) de la cellule choisie comme porteur. */
-  creationProjet: { modeleObligatoire: true, porteurDansCellule: true },
-  /** Suppression = logique (supprimeLe), réservée au directeur de programme, auditée.
-   *  Un projet supprimé disparaît des vues mais reste dans l'audit. */
+  /** Création de projet : toujours depuis un modèle actif (ou création rapide chef de département basée sur modèle actif). */
+  creationProjet: { modeleObligatoire: true, suiveurDansCellule: true },
+  /** Suppression = logique (supprimeLe), réservée au chef de département, auditée. */
   suppressionLogiqueUniquement: true,
   /** Un projet SUSPENDU ou ARCHIVÉ est en lecture seule. */
   lectureSeuleSiNonActif: true,
-  /** Météo due chaque vendredi 18 h ; relance le vendredi matin, alerte
-   *  porteur + directeur si absente le lundi 12 h. */
+  /** Météo due chaque vendredi 18 h ; relance le jeudi, alerte suiveur + chef de département. */
   meteo: { jourEcheance: 5, heureEcheance: 18, alerteApresHeures: 66 },
 } as const;

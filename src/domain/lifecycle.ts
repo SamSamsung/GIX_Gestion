@@ -38,11 +38,10 @@ export function transitionAutorisee(depuis: Phase, vers: Phase): boolean {
  * La sortie de Clôture (archivage) est elle aussi un gate.
  */
 export const ACTEURS_GATE: Record<Phase, { soumetteur: Role; validateur: Role }> = {
-  // Initialisation → Cadrage : le porteur a complété la fiche d'initialisation.
-  INITIALISATION: { soumetteur: Role.PORTEUR_PROJET, validateur: Role.DIRECTEUR_PROGRAMME },
-  CADRAGE: { soumetteur: Role.PORTEUR_PROJET, validateur: Role.DIRECTEUR_PROGRAMME },
-  PLANIFICATION: { soumetteur: Role.PORTEUR_PROJET, validateur: Role.DIRECTEUR_PROGRAMME },
-  EXECUTION: { soumetteur: Role.PORTEUR_PROJET, validateur: Role.DIRECTEUR_PROGRAMME },
+  INITIALISATION: { soumetteur: Role.MEMBRE_CELLULE, validateur: Role.SUIVEUR_PROJET },
+  CADRAGE: { soumetteur: Role.MEMBRE_CELLULE, validateur: Role.SUIVEUR_PROJET },
+  PLANIFICATION: { soumetteur: Role.MEMBRE_CELLULE, validateur: Role.SUIVEUR_PROJET },
+  EXECUTION: { soumetteur: Role.MEMBRE_CELLULE, validateur: Role.SUIVEUR_PROJET },
   // Clôture → Archivé
-  CLOTURE: { soumetteur: Role.PORTEUR_PROJET, validateur: Role.DIRECTEUR_PROGRAMME },
+  CLOTURE: { soumetteur: Role.MEMBRE_CELLULE, validateur: Role.SUIVEUR_PROJET },
 };

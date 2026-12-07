@@ -38,18 +38,29 @@ function Indicateurs({ taches }: { taches: TacheVue[] }) {
 export default async function PageMesTaches({
   searchParams,
 }: {
-  searchParams: Promise<{ vue?: string; projet?: string }>;
+  searchParams: Promise<{ vue?: string; projet?: string; portee?: string }>;
 }) {
   const session = await exigerPermission("tache.lire");
-  const { vue, projet } = await searchParams;
-  const { taches, projets } = await listerMesTaches(session, { projetId: projet || undefined });
+  const { vue, projet, portee } = await searchParams;
+  const porteeActive = portee === "cellule" ? "cellule" : "moi";
+  const { taches, projets, peutVoirCellule } = await listerMesTaches(session, {
+    projetId: projet || undefined,
+    portee: porteeActive,
+  });
 
   return (
     <>
-      <PageHeader titre="Mes tâches" description="Les tâches qui vous sont assignées. Cliquez sur une tâche pour la mettre à jour." />
+      <PageHeader
+        titre={porteeActive === "cellule" && peutVoirCellule ? "Tâches de la cellule" : "Mes tâches"}
+        description={
+          porteeActive === "cellule" && peutVoirCellule
+            ? "Toutes les tâches des projets de votre cellule. Cliquez sur une tâche pour la mettre à jour."
+            : "Les tâches qui vous sont assignées. Cliquez sur une tâche pour la mettre à jour."
+        }
+      />
       <Indicateurs taches={taches} />
       <Suspense>
-        <BarreVue projets={projets} />
+        <BarreVue projets={projets} peutVoirCellule={peutVoirCellule} />
       </Suspense>
       {taches.length === 0 ? (
         <Card>

@@ -12,14 +12,21 @@ import { Repli } from "@/components/ui/repli";
 
 export const metadata: Metadata = { title: "Référentiels" };
 
-type Element = { id: string; code: string; libelle: string; actif: boolean; description?: string };
+type Element = { id: string; code: string; libelle: string; actif: boolean; description?: string; validationAdministrative?: boolean };
 
 function Champs({ type, e }: { type: TypeReferentiel; e?: Element }) {
   return (
     <div className="grid gap-2 sm:grid-cols-[8rem_1fr]">
       <Input name="code" aria-label="Code" placeholder="Code" required minLength={2} maxLength={12} defaultValue={e?.code} />
       <Input name="libelle" aria-label="Libellé" placeholder="Libellé" required minLength={2} defaultValue={e?.libelle} />
-      {type === "typesLivrable" && <Input name="description" aria-label="Description" placeholder="Description" className="sm:col-span-2" defaultValue={e?.description} />}
+      {type === "typesLivrable" && (
+        <>
+          <Input name="description" aria-label="Description" placeholder="Description" className="sm:col-span-2" defaultValue={e?.description} />
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+            <input type="checkbox" name="validationAdministrative" defaultChecked={e?.validationAdministrative ?? false} className="size-4 accent-primary" /> Validation par le service administratif
+          </label>
+        </>
+      )}
       <label className="flex items-center gap-2 text-sm sm:col-span-2">
         <input type="checkbox" name="actif" defaultChecked={e?.actif ?? true} className="size-4 accent-primary" /> Actif (proposé dans les formulaires)
       </label>
@@ -43,7 +50,10 @@ function Referentiel({ type, elements }: { type: TypeReferentiel; elements: Elem
                   {e.libelle}
                   {e.description && <span className="block text-xs text-muted-foreground">{e.description}</span>}
                 </span>
-                {!e.actif && <Badge variant="outline">Inactif</Badge>}
+                <span className="flex items-center gap-1.5">
+                  {e.validationAdministrative && <Badge variant="warning">Service admin</Badge>}
+                  {!e.actif && <Badge variant="outline">Inactif</Badge>}
+                </span>
               </div>
               <Repli titre="Modifier">
                 <Formulaire action={actionEnregistrerReferentiel} libelle="Enregistrer" taille="sm" champsCaches={{ type, id: e.id }}>

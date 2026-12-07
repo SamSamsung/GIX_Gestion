@@ -1,12 +1,13 @@
 import { redirect } from "next/navigation";
-import { ArrowRight, Pause, Archive } from "lucide-react";
+import { ArrowRight, Archive, Eye, Pause } from "lucide-react";
 import Link from "next/link";
-import { LIBELLE_ETAT_METEO } from "@/domain";
+import { LIBELLE_ETAT_METEO, Role } from "@/domain";
 import { AccesRefuseError, exigerPermission } from "@/server/access/session";
 import { obtenirEnTeteProjet, type EnTeteProjet } from "@/server/services/projet/synthese";
 import { MeteoBadge } from "@/components/projet/meteo-badge";
 import { OngletsProjet } from "@/components/projet/onglets-projet";
 import { PhaseStepper } from "@/components/projet/phase-stepper";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,7 @@ export default async function LayoutProjet({ children, params }: { children: Rea
   const { projet, droits } = e;
   const { gate } = e;
   const lienGouv = `/projets/${projet.id}/gouvernance`;
+  const lectureSeulePorteur = session.utilisateur.role === Role.PORTEUR_PROJET;
   const onglets = [
     { href: "", libelle: "Synthèse", ok: true },
     { href: "/planning", libelle: "Planning", ok: droits["planning.lire"] },
@@ -31,7 +33,7 @@ export default async function LayoutProjet({ children, params }: { children: Rea
     { href: "/budget", libelle: "Budget", ok: droits["budget.lire"] },
     { href: "/risques", libelle: "Risques et actions", ok: droits["risque.lire"] },
     { href: "/livrables", libelle: "Livrables", ok: droits["livrable.lire"] },
-    { href: "/gouvernance", libelle: "Gouvernance", ok: true, alerte: droits["gate.soumettre"] && gate.pret && !gate.demandeEnAttente },
+    { href: "/gouvernance", libelle: "Gouvernance", ok: !lectureSeulePorteur, alerte: (droits["gate.soumettre"] || droits["gate.valider"]) && gate.pret && !gate.demandeEnAttente },
     { href: "/meteo", libelle: "Météo", ok: droits["meteo.lire"], alerte: droits["meteo.publier"] && e.etatMeteo === "EN_RETARD" },
   ].filter((o) => o.ok);
 
@@ -39,7 +41,7 @@ export default async function LayoutProjet({ children, params }: { children: Rea
     <>
       <div className="mb-4 flex flex-col gap-1">
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          {projet.code} · {e.programme.nom}
+          {projet.code} · {e.programme ? e.programme.nom : "Hors programme"}
         </p>
         <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">
           {projet.nom}
@@ -51,9 +53,18 @@ export default async function LayoutProjet({ children, params }: { children: Rea
           )}
         </h1>
         <p className="text-sm text-muted-foreground">
-          Porteur : {e.porteur} · {e.cellule}
+          Suiveur : {e.suiveur} · {e.cellule}
+          {e.porteur && ` · Porteur (opérateur) : ${e.porteur}`}
         </p>
       </div>
+      {lectureSeulePorteur && (
+        <Alert variant="info" className="mb-4">
+          <Eye className="size-4" aria-hidden />
+          <p>
+            <strong>Vue consultation seule :</strong> vous suivez ce projet en tant que porteur de besoin. Les actions sont gérées par {e.cellule} (suiveur : {e.suiveur}).
+          </p>
+        </Alert>
+      )}
       <Card className="mb-4 gap-3 py-4">
         <CardContent className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -74,16 +85,25 @@ export default async function LayoutProjet({ children, params }: { children: Rea
               {projet.statut === "ARCHIVE" ? (
                 "aucune, le projet est archivé (lecture seule)."
               ) : projet.statut === "SUSPENDU" ? (
-                "le projet est suspendu par arbitrage ; il reprendra sur décision du directeur de programme."
+                "le projet est suspendu par arbitrage ; il reprendra sur décision du chef de département."
               ) : gate.demandeEnAttente ? (
-                <>passage {gate.cible === "Archivage" ? "à l'archivage" : `en ${gate.cible}`} soumis, en attente de la décision du directeur de programme.</>
+                <>passage {gate.cible === "Archivage" ? "à l'archivage" : `en ${gate.cible}`} soumis, en attente de la validation du suiveur de projet.</>
               ) : gate.pret ? (
-                <>
-                  toutes les conditions sont réunies : <Link href={lienGouv} className="font-medium text-primary hover:underline">soumettre le passage {gate.cible === "Archivage" ? "à l'archivage" : `en ${gate.cible}`}</Link>.
-                </>
+                lectureSeulePorteur ? (
+                  <>toutes les conditions sont réunies pour le passage {gate.cible === "Archivage" ? "à l'archivage" : `en ${gate.cible}`}.</>
+                ) : (
+                  <>
+                    toutes les conditions sont réunies : <Link href={lienGouv} className="font-medium text-primary hover:underline">
+                      {droits["gate.valider"] ? `valider le passage ${gate.cible === "Archivage" ? "à l'archivage" : `en ${gate.cible}`}` : `soumettre le passage ${gate.cible === "Archivage" ? "à l'archivage" : `en ${gate.cible}`}`}
+                    </Link>.
+                  </>
+                )
               ) : (
                 <>
-                  {gate.message} <Link href={lienGouv} className="whitespace-nowrap font-medium text-primary hover:underline">Voir le détail</Link>
+                  {gate.message}{" "}
+                  {!lectureSeulePorteur && (
+                    <Link href={lienGouv} className="whitespace-nowrap font-medium text-primary hover:underline">Voir le détail</Link>
+                  )}
                 </>
               )}
             </span>

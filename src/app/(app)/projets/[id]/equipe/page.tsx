@@ -4,7 +4,7 @@ import { TAUX_ALLOCATION_MAX } from "@/domain";
 import { exigerPermission, ouAccesRefuse } from "@/server/access/session";
 import { droitsSurProjet, projetAutorise } from "@/server/services/projet/acces";
 import { obtenirEquipe } from "@/server/services/projet/equipe";
-import { actionAffecter, actionChangerPorteur, actionModifierAffectation, actionRetirer } from "../../actions";
+import { actionAffecter, actionChangerSuiveur, actionModifierAffectation, actionRetirer } from "../../actions";
 import { BoutonAction, Champ, Formulaire } from "@/components/formulaire";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,38 +20,57 @@ export default async function PageEquipe({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const projet = await ouAccesRefuse(() => projetAutorise(session, id, "ressource.lire"));
   const droits = droitsSurProjet(session, projet);
-  const { porteur, membres, candidats, candidatsPorteur } = await obtenirEquipe(session, id);
+  const { suiveur, porteur, membres, candidats, candidatsSuiveur } = await obtenirEquipe(session, id);
   const peut = droits["ressource.affecter"];
-  const peutChangerPorteur = droits["projet.changerPorteur"];
+  const peutChangerSuiveur = droits["projet.changerSuiveur"];
 
   return (
     <div className="flex flex-col gap-6">
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Porteur du projet</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <p className="text-sm">
-            <span className="font-medium">{porteur.nom}</span>{" "}
-            <span className="text-muted-foreground">· {porteur.cellule}</span>
-          </p>
-          {peutChangerPorteur &&
-            (candidatsPorteur.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Aucun autre membre actif dans cette cellule.</p>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Suiveur du projet</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <p className="text-sm">
+              <span className="font-medium">{suiveur.nom}</span>{" "}
+              <span className="text-muted-foreground">· {suiveur.cellule}</span>
+            </p>
+            {peutChangerSuiveur &&
+              (candidatsSuiveur.length === 0 ? (
+                <p className="text-xs text-muted-foreground">Aucun autre membre actif dans cette cellule.</p>
+              ) : (
+                <Repli titre="Assigner / changer le suiveur du projet">
+                  <Formulaire action={actionChangerSuiveur} libelle="Désigner comme suiveur" taille="sm" reinitialiser champsCaches={{ projetId: id }}>
+                    <Champ id="chg-suiveur" libelle="Nouveau suiveur" aide={`Uniquement parmi les membres actifs de la cellule (${suiveur.cellule}).`}>
+                      <Select id="chg-suiveur" name="suiveurId" required defaultValue="">
+                        <option value="" disabled>Choisir…</option>
+                        {candidatsSuiveur.map((c) => <option key={c.id} value={c.id}>{c.nom} ({c.role})</option>)}
+                      </Select>
+                    </Champ>
+                  </Formulaire>
+                </Repli>
+              ))}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Porteur de projet (opérateur demandeur)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {porteur ? (
+              <p className="text-sm">
+                <span className="font-medium">{porteur.nom}</span>{" "}
+                <span className="text-muted-foreground">· vision en lecture seule sur le projet</span>
+              </p>
             ) : (
-              <Repli titre="Changer le porteur du projet">
-                <Formulaire action={actionChangerPorteur} libelle="Désigner comme porteur" taille="sm" reinitialiser champsCaches={{ projetId: id }}>
-                  <Champ id="chg-porteur" libelle="Nouveau porteur" aide={`Uniquement parmi les membres actifs de la cellule (${porteur.cellule}).`}>
-                    <Select id="chg-porteur" name="porteurId" required defaultValue="">
-                      <option value="" disabled>Choisir…</option>
-                      {candidatsPorteur.map((c) => <option key={c.id} value={c.id}>{c.nom} ({c.role})</option>)}
-                    </Select>
-                  </Champ>
-                </Formulaire>
-              </Repli>
-            ))}
-        </CardContent>
-      </Card>
+              <p className="text-sm text-muted-foreground">Aucun porteur opérateur rattaché (projet interne).</p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
       {peut && (
         <Repli titre={<span className="flex items-center gap-2"><Plus className="size-4" aria-hidden /> Affecter une personne</span>}>
           {candidats.length === 0 ? (

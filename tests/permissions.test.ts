@@ -5,111 +5,141 @@ const ctx = (p: Partial<ContexteUtilisateur> & Pick<ContexteUtilisateur, "role">
   id: "u1",
   celluleId: null,
   projetsAffectes: new Set(),
+  projetsSuivis: new Set(),
   projetsPortes: new Set(),
   ...p,
 });
 
 describe("matrice des droits", () => {
-  it("contient exactement 3 rôles applicatifs", () => {
-    expect(ROLES).toEqual([Role.MEMBRE_CELLULE, Role.PORTEUR_PROJET, Role.DIRECTEUR_PROGRAMME]);
+  it("contient exactement 6 rôles applicatifs", () => {
+    expect(ROLES).toEqual([
+      Role.PORTEUR_PROJET,
+      Role.MEMBRE_CELLULE,
+      Role.SUIVEUR_PROJET,
+      Role.CHEF_CELLULE,
+      Role.SERVICE_ADMINISTRATIF,
+      Role.CHEF_DEPARTEMENT,
+    ]);
   });
 
-  it("le membre ne lit que les projets auxquels il est affecté", () => {
-    const m = ctx({ role: Role.MEMBRE_CELLULE, projetsAffectes: new Set(["p1"]) });
-    expect(autoriser(m, "projet.lire", { projetId: "p1" }).autorise).toBe(true);
-    expect(autoriser(m, "projet.lire", { projetId: "p2" }).autorise).toBe(false);
+  it("le porteur de projet (opérateur) a une vue en lecture seule sur ses projets demandés", () => {
+    const op = ctx({ role: Role.PORTEUR_PROJET, projetsPortes: new Set(["p1"]) });
+    for (const perm of ["projet.lire", "tache.lire", "planning.lire", "livrable.lire", "meteo.lire", "risque.lire", "blocage.lire"] as const) {
+      expect(autoriser(op, perm, { projetId: "p1", proprietaireIds: ["u1"] }).autorise, perm).toBe(true);
+    }
+    expect(autoriser(op, "projet.lire", { projetId: "p2" }).autorise).toBe(false);
+    for (const perm of [
+      "budget.lire",
+      "projet.modifier",
+      "tache.mettreAJour",
+      "temps.saisir",
+      "livrable.deposer",
+      "gate.soumettre",
+      "gate.valider",
+      "arbitrage.decider",
+    ] as const) {
+      expect(autoriser(op, perm, { projetId: "p1", proprietaireIds: ["u1"] }).autorise, perm).toBe(false);
+    }
   });
 
-  it("le membre ne met à jour que ses propres tâches", () => {
-    const m = ctx({ role: Role.MEMBRE_CELLULE, projetsAffectes: new Set(["p1"]) });
-    expect(autoriser(m, "tache.mettreAJour", { projetId: "p1", proprietaireIds: ["u1"] }).autorise).toBe(true);
-    expect(autoriser(m, "tache.mettreAJour", { projetId: "p1", proprietaireIds: ["u2"] }).autorise).toBe(false);
+  it("le membre de cellule dispose de droits étendus sur tous les projets de sa cellule", () => {
+    const m = ctx({ role: Role.MEMBRE_CELLULE, celluleId: "c1" });
+    for (const perm of [
+      "projet.lire",
+      "projet.creer",
+      "projet.modifier",
+      "tache.lire",
+      "tache.creer",
+      "tache.affecter",
+      "tache.mettreAJour",
+      "temps.saisir",
+      "blocage.signaler",
+      "blocage.resoudre",
+      "livrable.deposer",
+      "planning.modifier",
+      "ressource.affecter",
+      "budget.modifier",
+      "risque.gerer",
+      "meteo.publier",
+      "gate.soumettre",
+      "changement.soumettre",
+    ] as const) {
+      expect(autoriser(m, perm, { projetId: "p1", celluleId: "c1", proprietaireIds: ["u2"] }).autorise, perm).toBe(true);
+      expect(autoriser(m, perm, { projetId: "p2", celluleId: "c2" }).autorise, `c2:${perm}`).toBe(false);
+    }
+    for (const perm of ["gate.valider", "changement.approuver", "livrable.valider", "livrable.validerAdmin", "projet.changerSuiveur", "projet.supprimer"] as const) {
+      expect(autoriser(m, perm, { projetId: "p1", celluleId: "c1" }).autorise, `refus:${perm}`).toBe(false);
+    }
   });
 
-  it("le porteur crée uniquement dans sa cellule et ne supprime jamais", () => {
-    const p = ctx({ role: Role.PORTEUR_PROJET, celluleId: "c1" });
-    expect(autoriser(p, "projet.creer", { celluleId: "c1" }).autorise).toBe(true);
-    expect(autoriser(p, "projet.creer", { celluleId: "c2" }).autorise).toBe(false);
-    expect(autoriser(p, "projet.creer", {}).autorise).toBe(false);
-    expect(autoriser(p, "projet.supprimer", { celluleId: "c1", projetId: "x" }).autorise).toBe(false);
+  it("un membre ou chef de cellule désigné suiveur exerce les validations uniquement sur ses projets suivis", () => {
+    const m = ctx({
+      role: Role.MEMBRE_CELLULE,
+      celluleId: "c1",
+      projetsSuivis: new Set(["p2"]),
+    });
+    for (const perm of ["gate.valider", "changement.approuver", "livrable.valider", "audit.lire"] as const) {
+      expect(autoriser(m, perm, { projetId: "p2", celluleId: "c1" }).autorise, `p2:${perm}`).toBe(true);
+      expect(autoriser(m, perm, { projetId: "p1", celluleId: "c1" }).autorise, `p1:${perm}`).toBe(false);
+    }
+    expect(autoriser(m, "livrable.validerAdmin", { projetId: "p2", celluleId: "c1" }).autorise).toBe(false);
   });
 
-  it("un porteur sans cellule ne peut rien créer", () => {
-    const p = ctx({ role: Role.PORTEUR_PROJET, celluleId: null });
-    expect(autoriser(p, "projet.creer", { celluleId: null }).autorise).toBe(false);
+  it("le suiveur de projet valide gates, changements et livrables techniques sur ses projets suivis", () => {
+    const s = ctx({ role: Role.SUIVEUR_PROJET, celluleId: "c1", projetsSuivis: new Set(["p1"]) });
+    expect(autoriser(s, "gate.valider", { projetId: "p1", celluleId: "c1" }).autorise).toBe(true);
+    expect(autoriser(s, "gate.valider", { projetId: "p2", celluleId: "c1" }).autorise).toBe(false);
+    expect(autoriser(s, "changement.approuver", { projetId: "p1", celluleId: "c1" }).autorise).toBe(true);
+    expect(autoriser(s, "livrable.valider", { projetId: "p1", celluleId: "c1" }).autorise).toBe(true);
+    expect(autoriser(s, "livrable.validerAdmin", { projetId: "p1", celluleId: "c1" }).autorise).toBe(false);
+    expect(autoriser(s, "projet.changerSuiveur", { projetId: "p1", celluleId: "c1" }).autorise).toBe(false);
   });
 
-  it("le directeur lit tout globalement, gouverne, administre l'outil et supprime seul les projets", () => {
-    const d = ctx({ role: Role.DIRECTEUR_PROGRAMME });
+  it("le chef de cellule assigne les suiveurs dans sa cellule et lit l'audit de sa cellule", () => {
+    const c = ctx({ role: Role.CHEF_CELLULE, celluleId: "c1" });
+    expect(autoriser(c, "projet.changerSuiveur", { projetId: "p1", celluleId: "c1" }).autorise).toBe(true);
+    expect(autoriser(c, "projet.changerSuiveur", { projetId: "p2", celluleId: "c2" }).autorise).toBe(false);
+    expect(autoriser(c, "audit.lire", { projetId: "p1", celluleId: "c1" }).autorise).toBe(true);
+    expect(autoriser(c, "gate.valider", { projetId: "p1", celluleId: "c1" }).autorise).toBe(false);
+  });
+
+  it("le service administratif valide uniquement les documents administratifs en périmètre global", () => {
+    const sa = ctx({ role: Role.SERVICE_ADMINISTRATIF });
+    expect(autoriser(sa, "livrable.validerAdmin", { projetId: "x" }).autorise).toBe(true);
+    expect(autoriser(sa, "projet.lire", { projetId: "x" }).autorise).toBe(true);
+    expect(autoriser(sa, "budget.lire", { projetId: "x" }).autorise).toBe(true);
+    for (const perm of ["livrable.valider", "gate.valider", "projet.modifier", "tache.mettreAJour", "arbitrage.decider"] as const) {
+      expect(autoriser(sa, perm, { projetId: "x" }).autorise, perm).toBe(false);
+    }
+  });
+
+  it("le chef de département lit tout globalement, gère programmes/projets/tâches/arbitrages, sans valider gates ni documents", () => {
+    const d = ctx({ role: Role.CHEF_DEPARTEMENT });
     for (const p of PERMISSIONS.filter((p) => p.endsWith(".lire") && p !== "notification.lire")) {
       expect(autoriser(d, p, { projetId: "n'importe", programmeId: "n'importe" }).autorise, p).toBe(true);
     }
     for (const p of [
-      "gate.valider",
-      "changement.approuver",
-      "arbitrage.decider",
+      "portefeuille.gerer",
+      "programme.gerer",
       "projet.creer",
-      "projet.changerPorteur",
+      "projet.modifier",
+      "projet.changerSuiveur",
       "projet.suspendre",
       "projet.supprimer",
+      "tache.creer",
+      "tache.mettreAJour",
+      "temps.saisir",
+      "arbitrage.decider",
       "referentiel.gerer",
       "modele.gerer",
     ] as const) {
       expect(autoriser(d, p, { projetId: "x", programmeId: "y" }).autorise, p).toBe(true);
     }
-    for (const r of [Role.MEMBRE_CELLULE, Role.PORTEUR_PROJET]) {
-      expect(MATRICE_DROITS[r]["projet.supprimer"]).toBeUndefined();
-      expect(MATRICE_DROITS[r]["projet.changerPorteur"]).toBeUndefined();
-    }
-  });
-
-  it("le directeur ne saisit pas le contenu opérationnel des projets", () => {
-    const d = ctx({ role: Role.DIRECTEUR_PROGRAMME });
-    for (const p of ["tache.mettreAJour", "meteo.publier", "livrable.valider", "budget.modifier"] as const) {
+    for (const p of ["gate.valider", "changement.approuver", "livrable.valider", "livrable.validerAdmin"] as const) {
       expect(autoriser(d, p, { projetId: "x" }).autorise, p).toBe(false);
     }
-  });
-
-  it("un membre de cellule désigné porteur d'un projet exerce les droits de porteur uniquement sur ce projet", () => {
-    const m = ctx({
-      role: Role.MEMBRE_CELLULE,
-      celluleId: "c1",
-      projetsAffectes: new Set(["p1"]),
-      projetsPortes: new Set(["p2"]),
-    });
-    // Sur p2 (porté) : droits porteur complets
-    for (const perm of ["projet.lire", "projet.modifier", "budget.lire", "gate.soumettre", "livrable.valider", "ressource.affecter"] as const) {
-      expect(autoriser(m, perm, { projetId: "p2" }).autorise, `p2:${perm}`).toBe(true);
-    }
-    // Sur p1 (affecté uniquement) : droits membre seulement
-    expect(autoriser(m, "projet.lire", { projetId: "p1" }).autorise).toBe(true);
-    expect(autoriser(m, "tache.mettreAJour", { projetId: "p1", proprietaireIds: ["u1"] }).autorise).toBe(true);
-    for (const perm of ["projet.modifier", "budget.lire", "gate.soumettre", "livrable.valider", "ressource.affecter"] as const) {
-      expect(autoriser(m, perm, { projetId: "p1" }).autorise, `p1:${perm}`).toBe(false);
-    }
-    // Pas de création de projet pour un membre de cellule, et rien sur p3
-    expect(autoriser(m, "projet.creer", { celluleId: "c1" }).autorise).toBe(false);
-    expect(autoriser(m, "projet.lire", { projetId: "p3" }).autorise).toBe(false);
-  });
-
-  it("un porteur de projet affecté comme membre sur un autre projet cumule ses droits par projet", () => {
-    const p = ctx({
-      role: Role.PORTEUR_PROJET,
-      celluleId: "c1",
-      projetsPortes: new Set(["p1"]),
-      projetsAffectes: new Set(["p2"]),
-    });
-    // Sur p1 (porté) : droits porteur
-    expect(autoriser(p, "budget.lire", { projetId: "p1" }).autorise).toBe(true);
-    expect(autoriser(p, "projet.modifier", { projetId: "p1" }).autorise).toBe(true);
-    // Sur p2 (affecté) : droits membre, pas droits porteur
-    expect(autoriser(p, "projet.lire", { projetId: "p2" }).autorise).toBe(true);
-    expect(autoriser(p, "tache.lire", { projetId: "p2" }).autorise).toBe(true);
-    expect(autoriser(p, "tache.mettreAJour", { projetId: "p2", proprietaireIds: ["u1"] }).autorise).toBe(true);
-    expect(autoriser(p, "blocage.signaler", { projetId: "p2", proprietaireIds: ["u1"] }).autorise).toBe(true);
-    expect(autoriser(p, "livrable.deposer", { projetId: "p2", proprietaireIds: ["u1"] }).autorise).toBe(true);
-    for (const perm of ["budget.lire", "projet.modifier", "gate.soumettre", "ressource.affecter"] as const) {
-      expect(autoriser(p, perm, { projetId: "p2" }).autorise, `p2:${perm}`).toBe(false);
+    for (const r of [Role.PORTEUR_PROJET, Role.MEMBRE_CELLULE, Role.SUIVEUR_PROJET, Role.CHEF_CELLULE, Role.SERVICE_ADMINISTRATIF]) {
+      expect(MATRICE_DROITS[r]["projet.supprimer"]).toBeUndefined();
     }
   });
 

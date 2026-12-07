@@ -11,7 +11,7 @@ export function ChampsTache({
 }: {
   lots: { id: Id; nom: string; code: string }[];
   membres: { id: Id; nom: string }[];
-  valeurs?: { lotId: Id; titre: string; description: string; dateDebut: string | null; dateEcheance: string | null; chargeEstimeeHeures: number | null; assigneIds: Id[] };
+  valeurs?: { lotId: Id | null; titre: string; description: string; dateDebut: string | null; dateEcheance: string | null; chargeEstimeeHeures: number | null; assigneIds: Id[] };
   prefixe?: string;
 }) {
   return (
@@ -19,8 +19,9 @@ export function ChampsTache({
       <Champ id={`${prefixe}-titre`} libelle="Titre" className="md:col-span-2">
         <Input id={`${prefixe}-titre`} name="titre" required minLength={3} maxLength={200} defaultValue={valeurs?.titre} />
       </Champ>
-      <Champ id={`${prefixe}-lot`} libelle="Lot">
-        <Select id={`${prefixe}-lot`} name="lotId" required defaultValue={valeurs?.lotId}>
+      <Champ id={`${prefixe}-lot`} libelle="Lot" optionnel>
+        <Select id={`${prefixe}-lot`} name="lotId" defaultValue={valeurs?.lotId ?? ""}>
+          <option value="">— Sans lot —</option>
           {lots.map((l) => (
             <option key={l.id} value={l.id}>
               {l.code} · {l.nom}

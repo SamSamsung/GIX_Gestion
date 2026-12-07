@@ -30,17 +30,20 @@ const cellules = [
 ];
 
 const typesLivrable = [
-  ["tyl_opportunite", "OPP", "Fiche d'opportunité", "Justifie l'intérêt du projet."],
-  ["tyl_cadrage", "CAD", "Note de cadrage", "Objectifs, périmètre, budget, risques."],
-  ["tyl_planning", "PLA", "Planning de référence", "Planning validé servant de base au suivi."],
-  ["tyl_recette", "REC", "PV de recette", "Procès-verbal de recette signé."],
-  ["tyl_bilan", "BIL", "Bilan de projet", "Retour d'expérience et bilan final."],
-  ["tyl_technique", "TEC", "Document technique", "Spécification, dossier d'architecture…"],
-].map(([id, code, libelle, description]) => ({
-  id: id!,
-  code: code!,
-  libelle: libelle!,
-  description: description!,
+  ["tyl_opportunite", "OPP", "Fiche d'opportunité", "Justifie l'intérêt du projet.", false],
+  ["tyl_cadrage", "CAD", "Note de cadrage", "Objectifs, périmètre, budget, risques.", false],
+  ["tyl_planning", "PLA", "Planning de référence", "Planning validé servant de base au suivi.", false],
+  ["tyl_recette", "REC", "PV de recette", "Procès-verbal de recette signé.", true],
+  ["tyl_devis", "DEV", "Devis / Bon de commande", "Pièce contractuelle ou devis validé par le service administratif.", true],
+  ["tyl_convention", "CONV", "Convention / Validation budgétaire", "Document administratif ou convention interne à viser.", true],
+  ["tyl_bilan", "BIL", "Bilan de projet", "Retour d'expérience et bilan final.", false],
+  ["tyl_technique", "TEC", "Document technique", "Spécification, dossier d'architecture…", false],
+].map(([id, code, libelle, description, validationAdministrative]) => ({
+  id: id as string,
+  code: code as string,
+  libelle: libelle as string,
+  description: description as string,
+  validationAdministrative: validationAdministrative as boolean,
   actif: true,
   ...h,
 }));
@@ -120,7 +123,7 @@ const modeleStandard: ModeleProjet = {
   ...h,
 };
 
-// --- Utilisateurs (un compte de démonstration par rôle, au minimum) -------------
+// --- Utilisateurs (les 6 rôles représentés) -------------------------------------
 const u = (
   id: string,
   prenom: string,
@@ -130,7 +133,7 @@ const u = (
   idExterne: string,
 ): Utilisateur => ({
   id,
-  idExterne, // identifiant dans l'annuaire d'entreprise (cf. src/server/auth/annuaire-fictif.ts)
+  idExterne,
   email: `${prenom}.${nom}`
     .toLowerCase()
     .normalize("NFD")
@@ -145,14 +148,19 @@ const u = (
 });
 
 const utilisateurs: Utilisateur[] = [
-  u("usr_dir", "Philippe", "Durand", Role.DIRECTEUR_PROGRAMME, null, "E1001"),
-  u("usr_port_dev", "Julien", "Moreau", Role.PORTEUR_PROJET, "cel_dev", "E1004"),
-  u("usr_port_infra", "Sophie", "Lefèvre", Role.PORTEUR_PROJET, "cel_infra", "E1005"),
-  u("usr_port_data", "Karim", "Haddad", Role.PORTEUR_PROJET, "cel_data", "E1006"),
+  u("usr_chef_dep", "Philippe", "Durand", Role.CHEF_DEPARTEMENT, null, "E1001"),
+  u("usr_chef_dev", "Marc", "Laurent", Role.CHEF_CELLULE, "cel_dev", "E1014"),
+  u("usr_chef_infra", "Élodie", "Bernard", Role.CHEF_CELLULE, "cel_infra", "E1015"),
+  u("usr_suiv_dev", "Julien", "Moreau", Role.SUIVEUR_PROJET, "cel_dev", "E1004"),
+  u("usr_suiv_infra", "Sophie", "Lefèvre", Role.SUIVEUR_PROJET, "cel_infra", "E1005"),
+  u("usr_suiv_data", "Karim", "Haddad", Role.SUIVEUR_PROJET, "cel_data", "E1006"),
   u("usr_mbr_dev1", "Léa", "Garnier", Role.MEMBRE_CELLULE, "cel_dev", "E1007"),
   u("usr_mbr_dev2", "Thomas", "Roux", Role.MEMBRE_CELLULE, "cel_dev", "E1008"),
   u("usr_mbr_infra", "Inès", "Fontaine", Role.MEMBRE_CELLULE, "cel_infra", "E1009"),
   u("usr_mbr_data", "Hugo", "Lambert", Role.MEMBRE_CELLULE, "cel_data", "E1010"),
+  u("usr_porteur_op1", "Antoine", "Mercier", Role.PORTEUR_PROJET, null, "E1003"),
+  u("usr_porteur_op2", "Nadia", "Benali", Role.PORTEUR_PROJET, null, "E1013"),
+  u("usr_admin_srv", "Claire", "Martin", Role.SERVICE_ADMINISTRATIF, null, "E1002"),
 ];
 
 // --- Structure -----------------------------------------------------------------
@@ -173,7 +181,10 @@ const programmes = [
     code: "MODSI",
     nom: "Modernisation du SI",
     description: "Refonte des outils internes et de l'infrastructure.",
-    directeurId: "usr_dir",
+    chefDepartementId: "usr_chef_dep",
+    couleur: "#4f6df5",
+    url: null,
+    ordre: 1,
     dateDebut: "2026-01-01",
     dateFin: "2027-12-31",
     ...h,
@@ -184,17 +195,24 @@ const programmes = [
     code: "EXPCLI",
     nom: "Expérience client",
     description: "Amélioration des parcours et de la connaissance client.",
-    directeurId: "usr_dir",
+    chefDepartementId: "usr_chef_dep",
+    couleur: "#8b5cf6",
+    url: null,
+    ordre: 2,
     dateDebut: "2026-03-01",
     dateFin: "2027-09-30",
     ...h,
   },
 ];
 
-const projet = (p: Partial<Projet> & Pick<Projet, "id" | "code" | "nom" | "programmeId" | "porteurId" | "celluleId" | "phase">): Projet => ({
+const projet = (
+  p: Partial<Projet> &
+    Pick<Projet, "id" | "code" | "nom" | "programmeId" | "suiveurId" | "porteurId" | "celluleId" | "phase" | "couleur" | "ordre">,
+): Projet => ({
   modeleId: "mod_standard",
   description: "",
   statut: StatutProjet.ACTIF,
+  url: null,
   objectifs: "",
   perimetre: "",
   horsPerimetre: "",
@@ -220,9 +238,12 @@ const projets: Projet[] = [
     nom: "Portail collaborateurs",
     description: "Nouveau portail intranet unifié.",
     programmeId: "prg_si",
-    porteurId: "usr_port_dev",
+    suiveurId: "usr_suiv_dev",
+    porteurId: "usr_porteur_op1",
     celluleId: "cel_dev",
     phase: Phase.EXECUTION,
+    couleur: "#4f6df5",
+    ordre: 1,
     objectifs: "Centraliser les services RH et IT dans un portail unique.",
     beneficiaires: "Tous les collaborateurs",
     perimetre: "Authentification, annuaire, demandes RH, actualités.",
@@ -241,9 +262,12 @@ const projets: Projet[] = [
     nom: "Migration cloud privé",
     description: "Migration des serveurs applicatifs vers le cloud privé.",
     programmeId: "prg_si",
-    porteurId: "usr_port_infra",
+    suiveurId: "usr_suiv_infra",
+    porteurId: null,
     celluleId: "cel_infra",
     phase: Phase.PLANIFICATION,
+    couleur: "#10b981",
+    ordre: 2,
     objectifs: "Réduire de 30 % les coûts d'hébergement.",
     beneficiaires: "DSI, équipes applicatives",
     perimetre: "40 applications de gestion.",
@@ -262,9 +286,12 @@ const projets: Projet[] = [
     nom: "Outillage DevOps",
     description: "Chaîne d'intégration et de déploiement continus.",
     programmeId: "prg_si",
-    porteurId: "usr_mbr_dev2",
+    suiveurId: "usr_mbr_dev2", // Membre désigné suiveur par le chef de cellule !
+    porteurId: "usr_porteur_op1",
     celluleId: "cel_dev",
     phase: Phase.CADRAGE,
+    couleur: "#f59e0b",
+    ordre: 3,
     objectifs: "Livrer plus souvent et plus sûrement.",
     beneficiaires: "Équipes de développement",
   }),
@@ -274,9 +301,12 @@ const projets: Projet[] = [
     nom: "Référentiel client unique",
     description: "Consolidation des données clients dans un référentiel unique.",
     programmeId: "prg_client",
-    porteurId: "usr_port_data",
+    suiveurId: "usr_suiv_data",
+    porteurId: "usr_porteur_op2",
     celluleId: "cel_data",
     phase: Phase.EXECUTION,
+    couleur: "#8b5cf6",
+    ordre: 4,
     objectifs: "Une vision client à 360°.",
     beneficiaires: "Commerciaux, service client",
     perimetre: "Clients particuliers et professionnels.",
@@ -295,9 +325,12 @@ const projets: Projet[] = [
     nom: "Baromètre satisfaction",
     description: "Mesure continue de la satisfaction client.",
     programmeId: "prg_client",
-    porteurId: "usr_port_data",
+    suiveurId: "usr_suiv_data",
+    porteurId: "usr_porteur_op2",
     celluleId: "cel_data",
     phase: Phase.INITIALISATION,
+    couleur: "#06b6d4",
+    ordre: 5,
   }),
 ];
 
@@ -315,7 +348,7 @@ const affectation = (id: string, projetId: string, utilisateurId: string, foncti
 const affectations: AffectationProjet[] = [
   affectation("aff_1", "prj_portail", "usr_mbr_dev1", "Développeuse", 80),
   affectation("aff_2", "prj_portail", "usr_mbr_dev2", "Développeur", 50),
-  affectation("aff_3", "prj_outillage", "usr_port_dev", "Référent technique", 30),
+  affectation("aff_3", "prj_outillage", "usr_suiv_dev", "Référent technique", 30),
   affectation("aff_4", "prj_cloud", "usr_mbr_infra", "Ingénieure système", 100),
   affectation("aff_5", "prj_crm", "usr_mbr_data", "Analyste données", 100),
 ];

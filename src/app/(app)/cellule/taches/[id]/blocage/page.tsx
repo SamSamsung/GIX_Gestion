@@ -34,8 +34,8 @@ export default async function PageBlocage({ params }: { params: Promise<{ id: st
           <CardTitle className="text-base">Ce qui va se passer</CardTitle>
           <ol className="mt-1 list-decimal pl-5 text-sm text-muted-foreground">
             <li>La tâche passe au statut « Bloquée ».</li>
-            <li>Le porteur du projet est prévenu immédiatement.</li>
-            <li>Il résout le blocage ; la tâche repasse alors « En cours ».</li>
+            <li>Le suiveur du projet et l&apos;équipe cellule sont prévenus immédiatement.</li>
+            <li>Un membre de la cellule ou le suiveur résout le blocage ; la tâche repasse alors « En cours ».</li>
           </ol>
         </CardHeader>
         <CardContent>

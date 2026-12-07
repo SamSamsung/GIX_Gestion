@@ -58,7 +58,7 @@ export interface Utilisateur extends Horodatage {
   prenom: string;
   nom: string;
   role: Role;
-  celluleId: Id | null; // cellule de rattachement (membres et porteurs ; borne la création de projets)
+  celluleId: Id | null; // cellule de rattachement (membres, suiveurs, chefs de cellule)
   actif: boolean;
 }
 
@@ -76,6 +76,8 @@ export interface TypeLivrable extends Horodatage {
   code: string;
   libelle: string;
   description: string;
+  /** Vrai si la validation relève du service administratif plutôt que du suiveur. */
+  validationAdministrative: boolean;
   actif: boolean;
 }
 
@@ -104,7 +106,10 @@ export interface Programme extends Horodatage {
   code: string;
   nom: string;
   description: string;
-  directeurId: Id; // Utilisateur de rôle DIRECTEUR_PROGRAMME
+  chefDepartementId: Id; // Utilisateur de rôle CHEF_DEPARTEMENT
+  couleur: string;
+  url: string | null;
+  ordre: number;
   dateDebut: DateISO;
   dateFin: DateISO;
 }
@@ -120,15 +125,21 @@ export interface ReferenceProjet {
 
 export interface Projet extends Horodatage {
   id: Id;
-  programmeId: Id;
+  programmeId: Id | null; // null = hors programme
   modeleId: Id; // modèle standardisé utilisé à la création (obligatoire)
   code: string;
   nom: string;
   description: string;
-  porteurId: Id; // Utilisateur de rôle PORTEUR_PROJET
-  celluleId: Id; // cellule propriétaire (= cellule du porteur créateur)
+  /** Membre actif de la cellule désigné par le chef de cellule pour suivre et valider les étapes. */
+  suiveurId: Id;
+  /** Opérateur / demandeur métier à l'origine du besoin (consultation uniquement). */
+  porteurId: Id | null;
+  celluleId: Id; // cellule propriétaire
   phase: Phase;
   statut: StatutProjet;
+  couleur: string;
+  url: string | null;
+  ordre: number;
 
   /** Champs remplis au fil des phases (exigés par les gates selon le modèle). */
   objectifs: string;
@@ -165,11 +176,12 @@ export interface Lot extends Horodatage {
   ordre: number;
   dateDebut: DateISO | null;
   dateFin: DateISO | null;
+  url: string | null;
 }
 
 export interface Tache extends Horodatage {
   id: Id;
-  lotId: Id;
+  lotId: Id | null; // null = tâche sans lot
   projetId: Id; // dénormalisé : contrôle de périmètre sans jointure
   titre: string;
   description: string;
@@ -177,8 +189,12 @@ export interface Tache extends Horodatage {
   statut: StatutTache;
   avancement: number; // 0..100
   chargeEstimeeHeures: number | null;
+  budgetAlloue: Centimes | null;
   dateDebut: DateISO | null;
   dateEcheance: DateISO | null;
+  couleur: string | null;
+  url: string | null;
+  estJalon: boolean;
   dependances: Id[]; // ids de tâches prédécesseurs (Gantt)
   ordreKanban: number;
 }

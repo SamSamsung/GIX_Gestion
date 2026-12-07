@@ -41,7 +41,7 @@ export default async function PageMeteo({ params }: { params: Promise<{ id: stri
       {m.etat === "EN_RETARD" && (
         <Alert variant="erreur">
           <p>
-            <strong>Météo en retard.</strong> Elle est obligatoire chaque semaine, avant le vendredi 18 h. Le directeur de programme est alerté.
+            <strong>Météo en retard.</strong> Elle est obligatoire chaque semaine, avant le vendredi 18 h. Le chef de département et le suiveur du projet sont alertés.
           </p>
         </Alert>
       )}

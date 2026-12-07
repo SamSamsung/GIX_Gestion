@@ -33,7 +33,7 @@ export const TAILLE_PAGE_AUDIT = 50;
 
 /**
  * Consultation du journal d'audit, restreinte au périmètre :
- * porteur → ses projets portés ; directeur de programme → tout
+ * suiveur de projet → ses projets suivis ; chef de cellule → projets de sa cellule ; chef de département → tout
  * (y compris les événements hors projet : utilisateurs, référentiels…).
  * L'intégrité est vérifiée sur la chaîne complète.
  */

@@ -30,7 +30,7 @@ export async function obtenirRisques(session: Session, projetId: Id) {
     repos.actions.lister({ projetId }, { trierPar: "echeance" }),
     repos.affectations.lister({ projetId }),
   ]);
-  const ids = [...new Set([projet.porteurId, ...affectations.map((a) => a.utilisateurId), ...risques.map((r) => r.proprietaireId), ...actions.map((a) => a.responsableId)])];
+  const ids = [...new Set([projet.suiveurId, ...affectations.map((a) => a.utilisateurId), ...risques.map((r) => r.proprietaireId), ...actions.map((a) => a.responsableId)])];
   const users = await repos.utilisateurs.lister({ id: ids }, { trierPar: "nom" });
   const nom = new Map(users.map((u) => [u.id, nomComplet(u)]));
   const jour = aujourdhuiISO();

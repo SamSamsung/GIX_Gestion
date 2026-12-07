@@ -61,7 +61,7 @@ export async function signalerBlocage(session: Session, tacheId: Id, description
     apres: { statut: StatutTache.BLOQUEE },
   });
   await notifier({
-    destinataireId: projet.porteurId,
+    destinataireId: projet.suiveurId,
     type: TypeNotification.BLOCAGE_SIGNALE,
     titre: `Blocage signalé sur « ${tache.titre} »`,
     message: `${nomComplet(session.utilisateur)} (${projet.nom}) : ${texte}`,

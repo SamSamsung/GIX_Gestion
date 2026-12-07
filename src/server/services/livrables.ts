@@ -1,10 +1,13 @@
 import "server-only";
 import {
+  Perimetre,
+  Role,
   StatutLivrable,
   TAILLE_MAX_LIVRABLE_OCTETS,
   TypeEntite,
   TypeNotification,
   autoriser,
+  perimetresActifs,
   verifierDepotPossible,
   verifierProjetModifiable,
   type Id,
@@ -13,7 +16,7 @@ import {
   type Tache,
 } from "@/domain";
 import { getRepositories } from "@/server/data";
-import { filtreProjets, ressourceProjet } from "@/server/access/perimetre";
+import { projetsVisiblesPour, ressourceProjet } from "@/server/access/perimetre";
 import { AccesRefuseError, verifierAcces, type Session } from "@/server/access/session";
 import { journaliser } from "./audit";
 import { HORS_PERIMETRE, chargerProjet, chargerProjets, exigerProjetModifiable, nomComplet } from "./commun";
@@ -24,6 +27,7 @@ export interface LivrableVue {
   id: Id;
   titre: string;
   type: string;
+  validationAdministrative: boolean;
   statut: StatutLivrable;
   motifRejet: string | null;
   requisPourPhase: Phase | null;
@@ -49,7 +53,7 @@ async function versVues(session: Session, livrables: Livrable[]): Promise<Livrab
     repos.versionsLivrable.lister({ livrableId: ids }),
   ]);
   const deposants = await repos.utilisateurs.lister({ id: [...new Set(versions.map((v) => v.deposeParId))] });
-  const typeParId = new Map(types.map((t) => [t.id, t.libelle]));
+  const typeParId = new Map(types.map((t) => [t.id, t]));
   const tacheParId = new Map(taches.map((t) => [t.id, t]));
   const userParId = new Map(deposants.map((u) => [u.id, u]));
 
@@ -57,12 +61,14 @@ async function versVues(session: Session, livrables: Livrable[]): Promise<Livrab
     const projet = projets.get(l.projetId);
     if (!projet) return [];
     const tache = l.tacheId ? tacheParId.get(l.tacheId) : undefined;
+    const typeObj = typeParId.get(l.typeLivrableId);
     const derniere = versions.filter((v) => v.livrableId === l.id).sort((a, b) => b.numero - a.numero)[0];
     return [
       {
         id: l.id,
         titre: l.titre,
-        type: typeParId.get(l.typeLivrableId) ?? "—",
+        type: typeObj?.libelle ?? "—",
+        validationAdministrative: !!typeObj?.validationAdministrative,
         statut: l.statut,
         motifRejet: l.motifRejet,
         requisPourPhase: l.requisPourPhase,
@@ -80,12 +86,24 @@ async function versVues(session: Session, livrables: Livrable[]): Promise<Livrab
   });
 }
 
-/** Livrables dont je suis responsable du dépôt ou liés à mes tâches, dans mon périmètre. */
+/**
+ * Livrables déposables dans le périmètre : pour les acteurs cellule (`livrable.deposer` sur CELLULE),
+ * retourne tous les livrables de la cellule (pour pouvoir avancer même sans le suiveur).
+ */
 export async function listerMesLivrables(session: Session): Promise<LivrableVue[]> {
   const repos = getRepositories();
   const moi = session.utilisateur.id;
-  const lisibles = (await repos.projets.lister(filtreProjets(session.contexte, "livrable.lire"))).map((p) => p.id);
+  const projets = await projetsVisiblesPour(repos, session.contexte, "livrable.lire");
+  const lisibles = projets.map((p) => p.id);
   if (lisibles.length === 0) return [];
+
+  const perimsDepot = perimetresActifs(session.contexte, "livrable.deposer");
+  if (perimsDepot.includes(Perimetre.CELLULE) || perimsDepot.includes(Perimetre.GLOBAL)) {
+    const tousCellule = await repos.livrables.lister({ projetId: lisibles });
+    tousCellule.sort((a, b) => Number(b.responsableDepotId === moi) - Number(a.responsableDepotId === moi));
+    return versVues(session, tousCellule);
+  }
+
   const mesTaches = await repos.taches.lister({ assigneIds: moi, projetId: lisibles });
   const [commeResponsable, surMesTaches] = await Promise.all([
     repos.livrables.lister({ responsableDepotId: moi, projetId: lisibles }),
@@ -113,7 +131,7 @@ export async function obtenirLivrablePourDepot(session: Session, livrableId: Id)
 
 /**
  * Dépose une nouvelle version : le livrable passe « En attente de validation »
- * et le porteur du projet est notifié. Aucune version n'est jamais écrasée.
+ * et le suiveur du projet (ou le service administratif si document administratif) est notifié.
  */
 export async function deposerLivrable(
   session: Session,
@@ -155,9 +173,23 @@ export async function deposerLivrable(
     avant: { statut: livrable.statut },
     apres: { statut: StatutLivrable.DEPOSE, version: numero, nomFichier, versionId: version.id },
   });
-  if (projet.porteurId !== session.utilisateur.id) {
+
+  const type = await repos.typesLivrable.trouverParId(livrable.typeLivrableId);
+  if (type?.validationAdministrative) {
+    const admins = await repos.utilisateurs.lister({ role: Role.SERVICE_ADMINISTRATIF, actif: true });
+    for (const admin of admins) {
+      if (admin.id === session.utilisateur.id) continue;
+      await notifier({
+        destinataireId: admin.id,
+        type: TypeNotification.LIVRABLE_A_VALIDER,
+        titre: `Document administratif à valider : « ${livrable.titre} »`,
+        message: `${nomComplet(session.utilisateur)} a déposé la version ${numero} (${nomFichier}) sur ${projet.nom}.`,
+        lien: "/administratif",
+      });
+    }
+  } else if (projet.suiveurId !== session.utilisateur.id) {
     await notifier({
-      destinataireId: projet.porteurId,
+      destinataireId: projet.suiveurId,
       type: TypeNotification.LIVRABLE_A_VALIDER,
       titre: `Livrable à valider : « ${livrable.titre} »`,
       message: `${nomComplet(session.utilisateur)} a déposé la version ${numero} (${nomFichier}) sur ${projet.nom}.`,

@@ -71,23 +71,23 @@ export function donneesGouvernance(maintenant = new Date()) {
     id, projetId, titre, description, probabilite: p, impact: i, criticite: p * i, proprietaireId, statut, ...h,
   });
   const risques: Risque[] = [
-    risque("rsq_por_api", "prj_portail", "Retard du fournisseur de l'API RH", 3, 4, "usr_port_dev", "EN_TRAITEMENT", "La documentation de l'API n'est toujours pas livrée."),
-    risque("rsq_por_adoption", "prj_portail", "Faible adoption par les collaborateurs", 2, 2, "usr_port_dev", "OUVERT"),
-    risque("rsq_clo_legacy", "prj_cloud", "Incompatibilité d'applications anciennes", 3, 3, "usr_port_infra", "OUVERT", "Une dizaine d'applications reposent sur des systèmes non supportés."),
-    risque("rsq_clo_bascule", "prj_cloud", "Indisponibilité pendant les bascules", 2, 4, "usr_port_infra", "EN_TRAITEMENT"),
-    risque("rsq_crm_qualite", "prj_crm", "Qualité insuffisante des données sources", 4, 4, "usr_port_data", "EN_TRAITEMENT", "35 % de doublons et adresses incomplètes."),
-    risque("rsq_crm_rgpd", "prj_crm", "Non-conformité RGPD de la reprise", 2, 4, "usr_port_data", "OUVERT"),
+    risque("rsq_por_api", "prj_portail", "Retard du fournisseur de l'API RH", 3, 4, "usr_suiv_dev", "EN_TRAITEMENT", "La documentation de l'API n'est toujours pas livrée."),
+    risque("rsq_por_adoption", "prj_portail", "Faible adoption par les collaborateurs", 2, 2, "usr_suiv_dev", "OUVERT"),
+    risque("rsq_clo_legacy", "prj_cloud", "Incompatibilité d'applications anciennes", 3, 3, "usr_suiv_infra", "OUVERT", "Une dizaine d'applications reposent sur des systèmes non supportés."),
+    risque("rsq_clo_bascule", "prj_cloud", "Indisponibilité pendant les bascules", 2, 4, "usr_suiv_infra", "EN_TRAITEMENT"),
+    risque("rsq_crm_qualite", "prj_crm", "Qualité insuffisante des données sources", 4, 4, "usr_suiv_data", "EN_TRAITEMENT", "35 % de doublons et adresses incomplètes."),
+    risque("rsq_crm_rgpd", "prj_crm", "Non-conformité RGPD de la reprise", 2, 4, "usr_suiv_data", "OUVERT"),
   ];
   const action = (id: string, projetId: string, risqueId: string | null, titre: string, responsableId: string, echeance: number, statut: StatutAction): ActionProjet => ({
     id, projetId, risqueId, titre, responsableId, echeance: j(echeance), statut, ...h,
   });
   const actions: ActionProjet[] = [
-    action("act_por_1", "prj_portail", "rsq_por_api", "Point hebdomadaire avec le fournisseur", "usr_port_dev", 3, "EN_COURS"),
+    action("act_por_1", "prj_portail", "rsq_por_api", "Point hebdomadaire avec le fournisseur", "usr_suiv_dev", 3, "EN_COURS"),
     action("act_por_2", "prj_portail", "rsq_por_api", "Concevoir un mode dégradé sans API", "usr_mbr_dev2", -2, "A_FAIRE"),
-    action("act_por_3", "prj_portail", null, "Préparer la communication de lancement", "usr_port_dev", 30, "A_FAIRE"),
+    action("act_por_3", "prj_portail", null, "Préparer la communication de lancement", "usr_suiv_dev", 30, "A_FAIRE"),
     action("act_clo_1", "prj_cloud", "rsq_clo_bascule", "Rédiger le plan de retour arrière", "usr_mbr_infra", -15, "FAITE"),
     action("act_crm_1", "prj_crm", "rsq_crm_qualite", "Règles de dédoublonnage validées par le métier", "usr_mbr_data", 7, "EN_COURS"),
-    action("act_crm_2", "prj_crm", "rsq_crm_rgpd", "Analyse d'impact avec le DPO", "usr_port_data", -5, "A_FAIRE"),
+    action("act_crm_2", "prj_crm", "rsq_crm_rgpd", "Analyse d'impact avec le DPO", "usr_suiv_data", -5, "A_FAIRE"),
   ];
 
   // --- Historique des météos ---------------------------------------------------------
@@ -104,20 +104,20 @@ export function donneesGouvernance(maintenant = new Date()) {
     }
   };
   const V = "VERT", O = "ORANGE", R = "ROUGE";
-  serie("prj_portail", "usr_port_dev", [
+  serie("prj_portail", "usr_suiv_dev", [
     [-5, [V, V, V, V, V], "Conception terminée, démarrage des développements.", ""],
     [-4, [V, V, V, V, V], "Annuaire et actualités en recette interne.", ""],
     [-3, [V, V, V, V, O], "Authentification SSO intégrée.", "Documentation API RH toujours attendue."],
     [-2, [O, O, V, V, O], "Recherche annuaire livrée en préproduction.", "API RH : retard du fournisseur, pilote menacé."],
     [-1, [O, O, V, V, O], "Mode dégradé à l'étude.", "Le pilote est décalé tant que l'API RH n'est pas livrée."],
   ]);
-  serie("prj_cloud", "usr_port_infra", [
+  serie("prj_cloud", "usr_suiv_infra", [
     [-3, [V, V, V, V, V], "Socle cloud privé recetté.", ""],
     [-2, [V, V, V, V, O], "Inventaire applicatif à 60 %.", "Applications anciennes à requalifier."],
     [-1, [V, V, V, V, O], "Plan de bascule rédigé.", "Demande de report de la date de fin en cours."],
-    [0, [V, O, V, V, O], "Inventaire à 75 %.", "Report de la fin de migration soumis au directeur."],
+    [0, [V, O, V, V, O], "Inventaire à 75 %.", "Report de la fin de migration soumis au suiveur."],
   ]);
-  serie("prj_crm", "usr_port_data", [
+  serie("prj_crm", "usr_suiv_data", [
     [-5, [V, V, V, V, O], "Reprise des clients particuliers lancée.", "Qualité des données à surveiller."],
     [-4, [O, O, O, V, O], "35 % de doublons détectés.", "Charge de dédoublonnage sous-estimée."],
     [-3, [O, O, R, V, R], "Prestation de dédoublonnage commandée.", "Consommation budgétaire supérieure à l'avancement."],
@@ -134,7 +134,7 @@ export function donneesGouvernance(maintenant = new Date()) {
     {
       id: "liv_sat_opp", projetId: "prj_satisfaction", lotId: null, tacheId: null, typeLivrableId: "tyl_opportunite",
       titre: "Fiche d'opportunité", requisPourPhase: "INITIALISATION", statut: StatutLivrable.VALIDE,
-      responsableDepotId: "usr_port_data", validateurId: "usr_dir", valideLe: ts(-3), motifRejet: null, ...h,
+      responsableDepotId: "usr_mbr_data", validateurId: "usr_suiv_data", valideLe: ts(-3), motifRejet: null, ...h,
     },
   ];
 
@@ -147,15 +147,15 @@ export function donneesGouvernance(maintenant = new Date()) {
       demandesPassagePhase.push({
         id: `dpp_${projetId}_${i + 1}`, projetId, phaseDepart: ph, phaseCible: ORDRE_PHASES[i + 1]!, statut: StatutDemande.APPROUVEE,
         instantaneCriteres: [{ libelle: "Conditions du gate réunies", satisfait: true }], commentaireDemandeur: "",
-        demandeurId, soumiseLe: ts(d), decideurId, decideeLe: ts(d + 2), commentaireDecision: "Validé en comité de programme.",
+        demandeurId, soumiseLe: ts(d), decideurId, decideeLe: ts(d + 2), commentaireDecision: "Validé lors du point d'étape.",
         creeLe: ts(d), modifieLe: ts(d + 2),
       });
     });
   };
-  historiquePhases("prj_portail", "EXECUTION", "usr_port_dev", "usr_dir", -320);
-  historiquePhases("prj_cloud", "PLANIFICATION", "usr_port_infra", "usr_dir", -200);
-  historiquePhases("prj_crm", "EXECUTION", "usr_port_data", "usr_dir", -260);
-  historiquePhases("prj_outillage", "CADRAGE", "usr_mbr_dev2", "usr_dir", -45);
+  historiquePhases("prj_portail", "EXECUTION", "usr_mbr_dev1", "usr_suiv_dev", -320);
+  historiquePhases("prj_cloud", "PLANIFICATION", "usr_mbr_infra", "usr_suiv_infra", -200);
+  historiquePhases("prj_crm", "EXECUTION", "usr_mbr_data", "usr_suiv_data", -260);
+  historiquePhases("prj_outillage", "CADRAGE", "usr_mbr_dev1", "usr_mbr_dev2", -45);
   demandesPassagePhase.push({
     id: "dpp_sat_1", projetId: "prj_satisfaction", phaseDepart: "INITIALISATION", phaseCible: "CADRAGE", statut: StatutDemande.SOUMISE,
     instantaneCriteres: [
@@ -164,8 +164,8 @@ export function donneesGouvernance(maintenant = new Date()) {
       { libelle: "Sponsor identifié", satisfait: true },
       { libelle: "Livrable validé : Fiche d'opportunité", satisfait: true },
     ],
-    commentaireDemandeur: "Sponsor : direction de la relation client. Lancement du cadrage souhaité avant la fin du mois.",
-    demandeurId: "usr_port_data", soumiseLe: ts(-1), decideurId: null, decideeLe: null, commentaireDecision: null, ...h,
+    commentaireDemandeur: "Sponsor : Nadia Benali (direction relation client). Lancement du cadrage souhaité avant la fin du mois.",
+    demandeurId: "usr_mbr_data", soumiseLe: ts(-1), decideurId: null, decideeLe: null, commentaireDecision: null, ...h,
   });
 
   // --- Demandes de changement --------------------------------------------------------
@@ -175,7 +175,7 @@ export function donneesGouvernance(maintenant = new Date()) {
       justification: "Le volume de doublons (35 %) impose une prestation externe non prévue au cadrage.",
       impacts: "Coût : +30 000 €. Délai : inchangé. Risque qualité réduit.",
       valeurAvant: { type: "BUDGET", budgetTotal: 28_000_000 }, valeurApres: { type: "BUDGET", budgetTotal: 31_000_000 },
-      statut: StatutDemande.APPROUVEE, demandeurId: "usr_port_data", soumiseLe: ts(-30), decideurId: "usr_dir", decideeLe: ts(-28),
+      statut: StatutDemande.APPROUVEE, demandeurId: "usr_mbr_data", soumiseLe: ts(-30), decideurId: "usr_suiv_data", decideeLe: ts(-28),
       commentaireDecision: "Accordé ; aucune autre rallonge possible cette année.", creeLe: ts(-30), modifieLe: ts(-28),
     },
     {
@@ -184,7 +184,7 @@ export function donneesGouvernance(maintenant = new Date()) {
       impacts: "Délai : +3 mois. Coût : +40 000 € de main d'œuvre interne, absorbés par la réserve. Risque : réduit sur la bascule.",
       valeurAvant: { type: "DATE_CLE", cible: "DATE_FIN", jalonId: null, date: "2027-06-30" },
       valeurApres: { type: "DATE_CLE", cible: "DATE_FIN", jalonId: null, date: "2027-09-30" },
-      statut: StatutDemande.SOUMISE, demandeurId: "usr_port_infra", soumiseLe: ts(-2), decideurId: null, decideeLe: null, commentaireDecision: null, ...h,
+      statut: StatutDemande.SOUMISE, demandeurId: "usr_mbr_infra", soumiseLe: ts(-2), decideurId: null, decideeLe: null, commentaireDecision: null, ...h,
     },
   ];
 
@@ -195,7 +195,7 @@ export function donneesGouvernance(maintenant = new Date()) {
       sujet: "Priorisation des ressources de la cellule Données",
       options: "1) Mener les deux projets en parallèle. 2) Prioriser le référentiel client et décaler le baromètre.",
       decision: "Option 2 : le référentiel client est prioritaire ; le cadrage du baromètre démarrera avec une ressource à mi-temps.",
-      decideurId: "usr_dir", decideLe: ts(-14), creeLe: ts(-14), modifieLe: ts(-14),
+      decideurId: "usr_chef_dep", decideLe: ts(-14), creeLe: ts(-14), modifieLe: ts(-14),
     },
   ];
 

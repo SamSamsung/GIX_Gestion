@@ -64,7 +64,7 @@ export async function evaluerGateProjet(projet: Projet): Promise<EvaluationGate>
     repos.actions.compter({ projetId, statut: [StatutAction.A_FAIRE, StatutAction.EN_COURS] }),
     repos.taches.lister({ projetId }),
   ]);
-  if (!modele) throw new RegleMetierError("Le modèle du projet est introuvable : contactez le directeur de programme.");
+  if (!modele) throw new RegleMetierError("Le modèle du projet est introuvable : contactez le chef de département.");
   const exigences = modele.gates[projet.phase];
   const criteres = evaluerGate(exigences, {
     projet,
@@ -220,12 +220,34 @@ export async function cocherChecklist(session: Session, projetId: Id, itemId: st
 }
 
 // -----------------------------------------------------------------------------
-// Passage de phase (gate)
+// Passage de phase (gate) — soumission cellule / validation suiveur
 // -----------------------------------------------------------------------------
+
+async function appliquerPassagePhase(
+  session: Session,
+  projet: Projet,
+  phaseCible: Phase | null,
+) {
+  const repos = getRepositories();
+  const maj: Partial<Projet> = {};
+  if (phaseCible) maj.phase = phaseCible;
+  else maj.statut = StatutProjet.ARCHIVE;
+  if (projet.phase === Phase.CADRAGE) {
+    maj.reference = { perimetre: projet.perimetre, budgetTotal: projet.budgetTotal!, dateDebut: projet.dateDebut!, dateFin: projet.dateFin! };
+  }
+  await repos.projets.modifier(projet.id, maj);
+  await journaliser(session, {
+    action: phaseCible ? "projet.phase.changer" : "projet.archiver",
+    entiteType: TypeEntite.PROJET,
+    entiteId: projet.id,
+    projet,
+    avant: { phase: projet.phase, statut: projet.statut, reference: projet.reference },
+    apres: { phase: maj.phase ?? projet.phase, statut: maj.statut ?? projet.statut, reference: maj.reference ?? projet.reference },
+  });
+}
 
 export async function soumettrePassage(session: Session, projetId: Id, commentaire: string): Promise<Id> {
   const projet = await projetModifiable(session, projetId, "gate.soumettre");
-  if (projet.porteurId !== session.utilisateur.id) throw new RegleMetierError("Seul le porteur du projet soumet un passage de phase.");
   const repos = getRepositories();
   if (await repos.demandesPassagePhase.compter({ projetId, statut: StatutDemande.SOUMISE })) {
     throw new RegleMetierError("Une demande de passage est déjà en attente de décision.");
@@ -247,14 +269,59 @@ export async function soumettrePassage(session: Session, projetId: Id, commentai
     commentaireDecision: null,
   });
   await journaliser(session, { action: "gate.soumettre", entiteType: TypeEntite.DEMANDE_PASSAGE_PHASE, entiteId: d.id, projet, apres: { de: projet.phase, vers: d.phaseCible, criteres: d.instantaneCriteres.length } });
-  const programme = await repos.programmes.trouverParId(projet.programmeId);
-  if (programme) {
+  if (projet.suiveurId !== session.utilisateur.id) {
     await notifier({
-      destinataireId: programme.directeurId,
+      destinataireId: projet.suiveurId,
       type: TypeNotification.DEMANDE_A_TRAITER,
       titre: `Passage en ${ev.cible} à valider : ${projet.nom}`,
       message: `${nomComplet(session.utilisateur)} demande le passage de ${LIBELLE_PHASE[projet.phase]} à ${ev.cible}.`,
-      lien: "/macro/decisions",
+      lien: "/projets/decisions",
+    });
+  }
+  return d.id;
+}
+
+/** Validation directe de l'étape par le suiveur du projet (lorsqu'aucune demande n'est en attente). */
+export async function validerPassageDirect(session: Session, projetId: Id, commentaire: string): Promise<Id> {
+  const projet = await projetModifiable(session, projetId, "gate.valider");
+  const repos = getRepositories();
+  if (await repos.demandesPassagePhase.compter({ projetId, statut: StatutDemande.SOUMISE })) {
+    throw new RegleMetierError("Une demande de passage est déjà soumise : approuvez-la ou refusez-la ci-dessous.");
+  }
+  const ev = await evaluerGateProjet(projet);
+  if (!ev.pret) throw new RegleMetierError(ev.message!);
+  const maintenant = new Date().toISOString();
+  const phaseCible = phaseSuivante(projet.phase);
+  const d = await repos.demandesPassagePhase.creer({
+    projetId,
+    phaseDepart: projet.phase,
+    phaseCible,
+    statut: StatutDemande.APPROUVEE,
+    instantaneCriteres: ev.criteres.map((c) => ({ libelle: c.libelle, satisfait: c.satisfait })),
+    commentaireDemandeur: commentaire.trim(),
+    demandeurId: session.utilisateur.id,
+    soumiseLe: maintenant,
+    decideurId: session.utilisateur.id,
+    decideeLe: maintenant,
+    commentaireDecision: commentaire.trim() || "Validation directe par le suiveur du projet.",
+  });
+  await journaliser(session, {
+    action: "gate.valider",
+    entiteType: TypeEntite.DEMANDE_PASSAGE_PHASE,
+    entiteId: d.id,
+    projet,
+    avant: { phase: projet.phase },
+    apres: { statut: StatutDemande.APPROUVEE, de: projet.phase, vers: phaseCible, direct: true },
+  });
+  await appliquerPassagePhase(session, projet, phaseCible);
+  if (projet.porteurId && projet.porteurId !== session.utilisateur.id) {
+    const cible = phaseCible ? LIBELLE_PHASE[phaseCible] : "Archivage";
+    await notifier({
+      destinataireId: projet.porteurId,
+      type: TypeNotification.DEMANDE_TRAITEE,
+      titre: `Passage en ${cible} : ${projet.nom}`,
+      message: `Le projet est passé en phase ${cible}.`,
+      lien: `/projets/${projet.id}`,
     });
   }
   return d.id;
@@ -273,7 +340,7 @@ export async function annulerPassage(session: Session, demandeId: Id) {
 export const LONGUEUR_MIN_MOTIF_REFUS = 10;
 
 /**
- * Décision du directeur. Les critères sont réévalués au moment de la décision.
+ * Décision du suiveur du projet. Les critères sont réévalués au moment de la décision.
  * Sortie de Cadrage : la référence (périmètre, budget, dates) est figée.
  * Sortie de Clôture : le projet est archivé.
  */
@@ -286,7 +353,7 @@ export async function deciderPassage(session: Session, demandeId: Id, approuver:
   if (d.statut !== StatutDemande.SOUMISE) throw new RegleMetierError("Cette demande a déjà été traitée.");
   if (d.demandeurId === session.utilisateur.id) throw new RegleMetierError("Vous ne pouvez pas valider votre propre demande (séparation des pouvoirs).");
   if (projet.phase !== d.phaseDepart) throw new RegleMetierError("Le projet a changé de phase depuis la demande.");
-  if (!approuver && commentaire.trim().length < LONGUEUR_MIN_MOTIF_REFUS) throw new RegleMetierError("Expliquez le refus (au moins 10 caractères) : le porteur saura quoi corriger.");
+  if (!approuver && commentaire.trim().length < LONGUEUR_MIN_MOTIF_REFUS) throw new RegleMetierError("Expliquez le refus (au moins 10 caractères) : l'équipe saura quoi corriger.");
   exigerProjetModifiable(projet);
 
   const maintenant = new Date().toISOString();
@@ -310,21 +377,7 @@ export async function deciderPassage(session: Session, demandeId: Id, approuver:
   });
 
   if (approuver) {
-    const maj: Partial<Projet> = {};
-    if (d.phaseCible) maj.phase = d.phaseCible;
-    else maj.statut = StatutProjet.ARCHIVE;
-    if (d.phaseDepart === Phase.CADRAGE) {
-      maj.reference = { perimetre: projet.perimetre, budgetTotal: projet.budgetTotal!, dateDebut: projet.dateDebut!, dateFin: projet.dateFin! };
-    }
-    await repos.projets.modifier(projet.id, maj);
-    await journaliser(session, {
-      action: d.phaseCible ? "projet.phase.changer" : "projet.archiver",
-      entiteType: TypeEntite.PROJET,
-      entiteId: projet.id,
-      projet,
-      avant: { phase: projet.phase, statut: projet.statut, reference: projet.reference },
-      apres: { phase: maj.phase ?? projet.phase, statut: maj.statut ?? projet.statut, reference: maj.reference ?? projet.reference },
-    });
+    await appliquerPassagePhase(session, projet, d.phaseCible);
   }
   const cible = d.phaseCible ? LIBELLE_PHASE[d.phaseCible] : "Archivage";
   await notifier({
@@ -334,6 +387,15 @@ export async function deciderPassage(session: Session, demandeId: Id, approuver:
     message: commentaire.trim() || (approuver ? "Demande approuvée." : ""),
     lien: `/projets/${projet.id}/gouvernance`,
   });
+  if (approuver && projet.porteurId && projet.porteurId !== session.utilisateur.id && projet.porteurId !== d.demandeurId) {
+    await notifier({
+      destinataireId: projet.porteurId,
+      type: TypeNotification.DEMANDE_TRAITEE,
+      titre: `Avancement en ${cible} : ${projet.nom}`,
+      message: `Le projet est passé en phase ${cible}.`,
+      lien: `/projets/${projet.id}`,
+    });
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -397,14 +459,13 @@ export async function soumettreChangement(
     commentaireDecision: null,
   });
   await journaliser(session, { action: "changement.soumettre", entiteType: TypeEntite.DEMANDE_CHANGEMENT, entiteId: c.id, projet, avant: { valeur: avant }, apres: { valeur: apres, titre: d.titre } });
-  const programme = await repos.programmes.trouverParId(projet.programmeId);
-  if (programme) {
+  if (projet.suiveurId !== session.utilisateur.id) {
     await notifier({
-      destinataireId: programme.directeurId,
+      destinataireId: projet.suiveurId,
       type: TypeNotification.DEMANDE_A_TRAITER,
       titre: `Demande de changement (${LIBELLE_TYPE_CHANGEMENT[d.valeur.type].toLowerCase()}) : ${projet.nom}`,
       message: d.titre,
-      lien: "/macro/decisions",
+      lien: "/projets/decisions",
     });
   }
   return c.id;
@@ -423,7 +484,6 @@ export async function deciderChangement(session: Session, demandeId: Id, approuv
   const ref = projet.reference;
   if (!ref) throw new RegleMetierError("Le projet n'a pas de référence figée.");
 
-  // La valeur de référence a-t-elle bougé depuis la demande ?
   const actuelle = await valeurActuelle(projet, c.valeurApres as DonneesChangement);
   if (approuver && JSON.stringify(actuelle) !== JSON.stringify(c.valeurAvant)) {
     throw new RegleMetierError("La référence a changé depuis la demande : elle doit être refaite sur la base de la référence actuelle.");
@@ -482,7 +542,7 @@ export async function deciderChangement(session: Session, demandeId: Id, approuv
 }
 
 // -----------------------------------------------------------------------------
-// Décisions en attente (Vue Macro)
+// Décisions en attente (Vue Suiveur de projet)
 // -----------------------------------------------------------------------------
 
 export interface DecisionsEnAttente {
@@ -523,4 +583,3 @@ export async function listerDecisionsEnAttente(session: Session): Promise<Decisi
     })),
   };
 }
-

@@ -28,6 +28,7 @@ export async function actionEnregistrerReferentiel(_: EtatAction, f: FormData) {
       code: champ.texte(2, 12, "Code de 2 à 12 caractères."),
       libelle: champ.texte(2, 120, "Le libellé est obligatoire."),
       description: champ.texteOptionnel(500),
+      validationAdministrative: champ.case(),
       actif: champ.case(),
     }),
     (d, s) => enregistrerReferentiel(s, d.type, d),

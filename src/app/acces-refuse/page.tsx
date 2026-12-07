@@ -13,7 +13,7 @@ export default function AccesRefuse() {
         <h1 className="mt-4 text-xl font-semibold">Accès refusé</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Votre rôle ne permet pas d&apos;ouvrir cet écran, ou l&apos;élément demandé est hors de votre
-          périmètre. Si vous pensez que c&apos;est une erreur, contactez le directeur de programme.
+          périmètre. Si vous pensez que c&apos;est une erreur, contactez votre chef de cellule ou le chef de département.
         </p>
         <Button asChild className="mt-6">
           <Link href="/">Revenir à mon accueil</Link>

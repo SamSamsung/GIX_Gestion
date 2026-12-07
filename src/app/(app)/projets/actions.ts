@@ -23,7 +23,7 @@ import {
   soumettrePassage,
   type DonneesChangement,
 } from "@/server/services/projet/gouvernance";
-import { affecterRessource, changerPorteurProjet, modifierAffectation, retirerRessource } from "@/server/services/projet/equipe";
+import { affecterRessource, changerSuiveurProjet, modifierAffectation, retirerRessource } from "@/server/services/projet/equipe";
 import { creerLivrableAttendu, rejeterLivrable, validerLivrable } from "@/server/services/projet/livrables-projet";
 import { publierMeteo } from "@/server/services/projet/meteo";
 import {
@@ -36,6 +36,7 @@ import {
   supprimerTache,
 } from "@/server/services/projet/planning";
 import { changerStatutAction, creerAction, creerRisque, modifierRisque } from "@/server/services/projet/risques";
+import { validerPassageDirect } from "@/server/services/projet/gouvernance";
 
 const rafraichir = (projetId: string) => revalidatePath(`/projets/${projetId}`, "layout");
 
@@ -70,7 +71,7 @@ export async function actionCreerLot(_: EtatAction, f: FormData) {
 
 const schemaTache = z.object({
   projetId: champ.id(),
-  lotId: champ.id(),
+  lotId: champ.idOptionnel(),
   titre: champ.texte(3, 200, "Donnez un titre à la tâche (3 caractères minimum)."),
   description: champ.texteOptionnel(),
   dateDebut: champ.dateOptionnelle(),
@@ -146,13 +147,16 @@ export async function actionRetirer(_: EtatAction, f: FormData) {
   return traiter(f, z.object({ projetId: champ.id(), affectationId: champ.id() }), (d, s) => retirerRessource(s, d.affectationId));
 }
 
-export async function actionChangerPorteur(_: EtatAction, f: FormData) {
+export async function actionChangerSuiveur(_: EtatAction, f: FormData) {
   const r = await traiter(
     f,
-    z.object({ projetId: champ.id(), porteurId: champ.id() }),
-    (d, s) => changerPorteurProjet(s, d.projetId, d.porteurId),
+    z.object({ projetId: champ.id(), suiveurId: champ.id() }),
+    (d, s) => changerSuiveurProjet(s, d.projetId, d.suiveurId),
   );
-  if (r.statut === "succes") revalidatePath("/projets");
+  if (r.statut === "succes") {
+    revalidatePath("/projets");
+    revalidatePath("/cellule/suiveurs");
+  }
   return r;
 }
 
@@ -237,6 +241,7 @@ export async function actionStatutAction(_: EtatAction, f: FormData) {
 export async function actionValiderLivrable(_: EtatAction, f: FormData) {
   const r = await traiter(f, z.object({ projetId: champ.id(), livrableId: champ.id() }), (d, s) => validerLivrable(s, d.livrableId));
   revalidatePath("/projets/validations");
+  revalidatePath("/administratif");
   return r;
 }
 
@@ -246,6 +251,7 @@ export async function actionRejeterLivrable(_: EtatAction, f: FormData) {
     return "Livrable rejeté ; l'auteur a été prévenu.";
   });
   revalidatePath("/projets/validations");
+  revalidatePath("/administratif");
   return r;
 }
 
@@ -296,8 +302,9 @@ export async function actionCreerProjet(_: EtatAction, f: FormData): Promise<Eta
   const lu = analyser(
     z.object({
       modeleId: champ.id(),
-      programmeId: champ.id(),
+      programmeId: champ.idOptionnel(),
       celluleId: champ.idOptionnel(),
+      suiveurId: champ.idOptionnel(),
       porteurId: champ.idOptionnel(),
       nom: champ.texte(3, 120, "Nommez le projet (3 caractères minimum)."),
       description: champ.texteOptionnel(1000),
@@ -313,6 +320,7 @@ export async function actionCreerProjet(_: EtatAction, f: FormData): Promise<Eta
   });
   if (r.statut === "erreur") return r;
   revalidatePath("/projets");
+  revalidatePath("/macro", "layout");
   redirect(`/projets/${id}?cree=1`);
 }
 
@@ -345,17 +353,31 @@ export async function actionCocher(_: EtatAction, f: FormData) {
 }
 
 export async function actionSoumettrePassage(_: EtatAction, f: FormData) {
-  return traiter(f, z.object({ projetId: champ.id(), commentaire: champ.texteOptionnel(2000) }), async (d, s) => {
+  const r = await traiter(f, z.object({ projetId: champ.id(), commentaire: champ.texteOptionnel(2000) }), async (d, s) => {
     await soumettrePassage(s, d.projetId, d.commentaire);
-    return "Demande soumise au directeur de programme. Vous serez notifié de sa décision.";
+    return "Demande soumise au suiveur de projet. Vous serez notifié de sa décision.";
   });
+  revalidatePath("/projets/decisions");
+  return r;
+}
+
+export async function actionValiderPassageDirect(_: EtatAction, f: FormData) {
+  const r = await traiter(f, z.object({ projetId: champ.id(), commentaire: champ.texteOptionnel(2000) }), async (d, s) => {
+    await validerPassageDirect(s, d.projetId, d.commentaire);
+    return "Passage d'étape validé.";
+  });
+  revalidatePath("/projets/decisions");
+  revalidatePath("/macro", "layout");
+  return r;
 }
 
 export async function actionAnnulerPassage(_: EtatAction, f: FormData) {
-  return traiter(f, z.object({ projetId: champ.id(), demandeId: champ.id() }), async (d, s) => {
+  const r = await traiter(f, z.object({ projetId: champ.id(), demandeId: champ.id() }), async (d, s) => {
     await annulerPassage(s, d.demandeId);
     return "Demande annulée.";
   });
+  revalidatePath("/projets/decisions");
+  return r;
 }
 
 export async function actionSoumettreChangement(_: EtatAction, f: FormData) {
@@ -370,7 +392,7 @@ export async function actionSoumettreChangement(_: EtatAction, f: FormData) {
     z.object({ ...base, type: z.literal("BUDGET"), budgetTotal: champ.euros() }),
     z.object({ ...base, type: z.literal("DATE_CLE"), cible: z.enum(["DATE_DEBUT", "DATE_FIN", "JALON"]), jalonId: champ.idOptionnel(), date: champ.date() }),
   ]);
-  return traiter(f, schema, async (d, s) => {
+  const r = await traiter(f, schema, async (d, s) => {
     const valeur: DonneesChangement =
       d.type === "PERIMETRE"
         ? { type: "PERIMETRE", perimetre: d.perimetre }
@@ -378,6 +400,8 @@ export async function actionSoumettreChangement(_: EtatAction, f: FormData) {
           ? { type: "BUDGET", budgetTotal: d.budgetTotal }
           : { type: "DATE_CLE", cible: d.cible, jalonId: d.jalonId, date: d.date };
     await soumettreChangement(s, d.projetId, { titre: d.titre, justification: d.justification, impacts: d.impacts, valeur });
-    return "Demande de changement soumise au directeur de programme.";
+    return "Demande de changement soumise au suiveur de projet.";
   });
+  revalidatePath("/projets/decisions");
+  return r;
 }
