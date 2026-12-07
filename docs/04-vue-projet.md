@@ -25,8 +25,8 @@ Services : `src/server/services/projet/*`. Règles pures : `src/domain/regles-pr
 
 **Création** (`creation.ts`)
 - Uniquement à partir d'un modèle standardisé actif : lots, jalons et livrables attendus par gate sont générés.
-- Porteur : cellule et porteur imposés (lui-même, sa cellule). Directeur : sur ses programmes, avec un porteur de la cellule choisie. Admin : partout.
-- Le projet démarre en Initialisation. Le nom est unique dans le programme. Personne ne supprime un projet, sauf l'admin.
+- Porteur : cellule et porteur imposés (lui-même, sa cellule). Directeur : sur tous les programmes, avec tout membre actif de la cellule choisie comme porteur.
+- Le projet démarre en Initialisation. Le nom est unique dans le programme. Personne ne supprime un projet, sauf le directeur de programme (suppression logique, auditée).
 
 **Planning**
 - Les personnes assignées doivent être affectées au projet (ou le porteur).
@@ -34,7 +34,8 @@ Services : `src/server/services/projet/*`. Règles pures : `src/domain/regles-pr
 - Une fois la référence figée (sortie de Cadrage), la date d'un jalon clé ne change plus que par une demande de changement (étape 6).
 
 **Équipe**
-- Seuls les membres de cellule actifs sont affectés. Pas de doublon.
+- Seuls les membres actifs appartenant à la **cellule du projet** (hors porteur actuel) peuvent être affectés au projet. Pas de doublon.
+- Le directeur de programme peut désigner ou changer le porteur du projet parmi les membres actifs de la cellule du projet (y compris un `MEMBRE_CELLULE`, qui obtient alors les droits de porteur sur ce projet).
 - Au-delà de 100 % d'allocation, tous projets confondus, un avertissement de surallocation s'affiche.
 - Retirer une personne qui a encore des tâches ouvertes est impossible.
 

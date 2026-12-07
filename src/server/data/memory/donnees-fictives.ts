@@ -145,9 +145,7 @@ const u = (
 });
 
 const utilisateurs: Utilisateur[] = [
-  u("usr_admin", "Claire", "Martin", Role.ADMIN, null, "E1001"),
-  u("usr_dir_si", "Philippe", "Durand", Role.DIRECTEUR_PROGRAMME, null, "E1002"),
-  u("usr_dir_client", "Nadia", "Benali", Role.DIRECTEUR_PROGRAMME, null, "E1003"),
+  u("usr_dir", "Philippe", "Durand", Role.DIRECTEUR_PROGRAMME, null, "E1001"),
   u("usr_port_dev", "Julien", "Moreau", Role.PORTEUR_PROJET, "cel_dev", "E1004"),
   u("usr_port_infra", "Sophie", "Lefèvre", Role.PORTEUR_PROJET, "cel_infra", "E1005"),
   u("usr_port_data", "Karim", "Haddad", Role.PORTEUR_PROJET, "cel_data", "E1006"),
@@ -175,7 +173,7 @@ const programmes = [
     code: "MODSI",
     nom: "Modernisation du SI",
     description: "Refonte des outils internes et de l'infrastructure.",
-    directeurId: "usr_dir_si",
+    directeurId: "usr_dir",
     dateDebut: "2026-01-01",
     dateFin: "2027-12-31",
     ...h,
@@ -186,7 +184,7 @@ const programmes = [
     code: "EXPCLI",
     nom: "Expérience client",
     description: "Amélioration des parcours et de la connaissance client.",
-    directeurId: "usr_dir_client",
+    directeurId: "usr_dir",
     dateDebut: "2026-03-01",
     dateFin: "2027-09-30",
     ...h,
@@ -264,7 +262,7 @@ const projets: Projet[] = [
     nom: "Outillage DevOps",
     description: "Chaîne d'intégration et de déploiement continus.",
     programmeId: "prg_si",
-    porteurId: "usr_port_dev",
+    porteurId: "usr_mbr_dev2",
     celluleId: "cel_dev",
     phase: Phase.CADRAGE,
     objectifs: "Livrer plus souvent et plus sûrement.",
@@ -317,7 +315,7 @@ const affectation = (id: string, projetId: string, utilisateurId: string, foncti
 const affectations: AffectationProjet[] = [
   affectation("aff_1", "prj_portail", "usr_mbr_dev1", "Développeuse", 80),
   affectation("aff_2", "prj_portail", "usr_mbr_dev2", "Développeur", 50),
-  affectation("aff_3", "prj_outillage", "usr_mbr_dev2", "Développeur DevOps", 50),
+  affectation("aff_3", "prj_outillage", "usr_port_dev", "Référent technique", 30),
   affectation("aff_4", "prj_cloud", "usr_mbr_infra", "Ingénieure système", 100),
   affectation("aff_5", "prj_crm", "usr_mbr_data", "Analyste données", 100),
 ];

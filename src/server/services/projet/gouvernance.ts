@@ -1,6 +1,5 @@
 import "server-only";
 import {
-  ACTEURS_GATE,
   CHAMPS_REFERENCE,
   LIBELLE_PHASE,
   Phase,
@@ -65,7 +64,7 @@ export async function evaluerGateProjet(projet: Projet): Promise<EvaluationGate>
     repos.actions.compter({ projetId, statut: [StatutAction.A_FAIRE, StatutAction.EN_COURS] }),
     repos.taches.lister({ projetId }),
   ]);
-  if (!modele) throw new RegleMetierError("Le modèle du projet est introuvable : contactez l'administrateur.");
+  if (!modele) throw new RegleMetierError("Le modèle du projet est introuvable : contactez le directeur de programme.");
   const exigences = modele.gates[projet.phase];
   const criteres = evaluerGate(exigences, {
     projet,
@@ -226,7 +225,7 @@ export async function cocherChecklist(session: Session, projetId: Id, itemId: st
 
 export async function soumettrePassage(session: Session, projetId: Id, commentaire: string): Promise<Id> {
   const projet = await projetModifiable(session, projetId, "gate.soumettre");
-  if (session.utilisateur.role !== ACTEURS_GATE[projet.phase].soumetteur) throw new RegleMetierError("Seul le porteur du projet soumet un passage de phase.");
+  if (projet.porteurId !== session.utilisateur.id) throw new RegleMetierError("Seul le porteur du projet soumet un passage de phase.");
   const repos = getRepositories();
   if (await repos.demandesPassagePhase.compter({ projetId, statut: StatutDemande.SOUMISE })) {
     throw new RegleMetierError("Une demande de passage est déjà en attente de décision.");

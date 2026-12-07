@@ -23,6 +23,18 @@ describe("mes tâches", () => {
     expect(taches.every((t) => t.projet.id === "prj_portail")).toBe(true);
   });
 
+  it("un porteur de projet affecté comme membre sur un autre projet voit et met à jour sa tâche et saisit son temps", async () => {
+    const julien = await sessionDe(repos, "usr_port_dev");
+    const { taches } = await listerMesTaches(julien);
+    expect(taches.map((t) => t.id)).toEqual(["tac_out_comparatif"]);
+    await mettreAJourTache(julien, "tac_out_comparatif", { avancement: 65 });
+    expect((await repos.taches.trouverParId("tac_out_comparatif"))!.avancement).toBe(65);
+    const J = aujourdhuiISO();
+    const sem = semaineISO(J);
+    await enregistrerFeuilleDeTemps(julien, sem, [{ tacheId: "tac_out_comparatif", date: J, heures: 3 }]);
+    expect((await obtenirFeuilleDeTemps(julien, sem)).lignes.find((l) => l.tacheId === "tac_out_comparatif")!.heures[J]).toBe(3);
+  });
+
   it("refuse la lecture d'une tâche d'un projet hors périmètre", async () => {
     const lea = await sessionDe(repos, "usr_mbr_dev1");
     await expect(obtenirTache(lea, "tac_crm_doublons")).rejects.toBeInstanceOf(AccesRefuseError);
@@ -60,8 +72,9 @@ describe("blocage", () => {
   });
 
   it("exige une description suffisante et refuse un second blocage", async () => {
+    const julien = await sessionDe(repos, "usr_port_dev");
+    await expect(signalerBlocage(julien, "tac_out_comparatif", "court")).rejects.toBeInstanceOf(RegleMetierError);
     const thomas = await sessionDe(repos, "usr_mbr_dev2");
-    await expect(signalerBlocage(thomas, "tac_out_comparatif", "court")).rejects.toBeInstanceOf(RegleMetierError);
     await expect(
       signalerBlocage(thomas, "tac_por_api_rh", "Toujours bloqué par les accès à l'API RH."),
     ).rejects.toThrow(/déjà ouvert/);

@@ -11,7 +11,6 @@ export const Role = {
   MEMBRE_CELLULE: "MEMBRE_CELLULE",
   PORTEUR_PROJET: "PORTEUR_PROJET",
   DIRECTEUR_PROGRAMME: "DIRECTEUR_PROGRAMME",
-  ADMIN: "ADMIN",
 } as const;
 export type Role = (typeof Role)[keyof typeof Role];
 export const ROLES = valeurs(Role);
@@ -20,7 +19,6 @@ export const LIBELLE_ROLE: Record<Role, string> = {
   MEMBRE_CELLULE: "Membre de cellule",
   PORTEUR_PROJET: "Porteur de projet",
   DIRECTEUR_PROGRAMME: "Directeur de programme",
-  ADMIN: "Administrateur",
 };
 
 // --- Cycle de vie projet -----------------------------------------------------

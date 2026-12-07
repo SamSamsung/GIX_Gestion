@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Plus } from "lucide-react";
 import { LIBELLE_NIVEAU, niveauCriticite, StatutRisque, type Niveau } from "@/domain";
-import { exigerPermission } from "@/server/access/session";
+import { exigerPermission, ouAccesRefuse } from "@/server/access/session";
 import { droitsSurProjet, projetAutorise } from "@/server/services/projet/acces";
 import { obtenirRisques, type RisqueVue } from "@/server/services/projet/risques";
 import { actionCreerAction, actionCreerRisque, actionModifierRisque, actionStatutAction } from "../../actions";
@@ -100,7 +100,7 @@ function FormAction({ risqueId, id, personnes }: { risqueId: string | null; id: 
 export default async function PageRisques({ params }: { params: Promise<{ id: string }> }) {
   const session = await exigerPermission("risque.lire");
   const { id } = await params;
-  const projet = await projetAutorise(session, id, "risque.lire");
+  const projet = await ouAccesRefuse(() => projetAutorise(session, id, "risque.lire"));
   const peut = droitsSurProjet(session, projet)["risque.gerer"];
   const { risques, actionsLibres, personnes } = await obtenirRisques(session, id);
   const ouverts = risques.filter((r) => r.statut !== "CLOS");

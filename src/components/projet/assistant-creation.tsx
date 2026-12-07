@@ -130,7 +130,7 @@ export function AssistantCreation({ options, action }: { options: Options; actio
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="c-port">Porteur de projet</Label>
                     <Select id="c-port" value={v.porteurId} onChange={maj("porteurId")} disabled={!cellule}>
-                      <option value="">{cellule ? (cellule.porteurs.length ? "— Choisir —" : "Aucun porteur dans cette cellule") : "Choisissez d'abord la cellule"}</option>
+                      <option value="">{cellule ? (cellule.porteurs.length ? "— Choisir —" : "Aucun membre dans cette cellule") : "Choisissez d'abord la cellule"}</option>
                       {cellule?.porteurs.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}
                     </Select>
                   </div>

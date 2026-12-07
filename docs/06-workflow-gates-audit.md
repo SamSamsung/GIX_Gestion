@@ -25,7 +25,7 @@ Chaque manque renvoie à l'onglet où agir.
 
 - **Soumission** par le porteur, uniquement si tous les critères sont réunis. Un instantané des critères est stocké avec la demande, comme preuve.
 - Une seule demande en attente par projet. Pendant l'examen, la fiche et la checklist sont verrouillées. La demande peut être annulée par son auteur.
-- **Décision** par le directeur du programme. Séparation des pouvoirs : on ne décide pas de sa propre demande. Les critères sont **réévalués** au moment de la décision. Un refus exige un motif d'au moins 10 caractères.
+- **Décision** par le directeur de programme. Séparation des pouvoirs : on ne décide pas de sa propre demande. Les critères sont **réévalués** au moment de la décision. Un refus exige un motif d'au moins 10 caractères.
 - **Sortie de Cadrage** : la référence (périmètre, budget total, dates) est figée.
 - **Sortie de Clôture** : le projet est archivé et passe en lecture seule.
 
@@ -48,6 +48,6 @@ Une fois la référence figée, le périmètre, le budget total, les dates de d�
 ## Journal d'audit
 
 - Append-only : le repository n'a ni update ni delete. Chaque événement est chaîné par SHA-256 (`src/server/audit/integrite.ts`).
-- `/audit` : consultation filtrée par périmètre (porteur : ses projets ; directeur : ses programmes ; admin : tout, y compris les événements hors projet).
+- `/audit` : consultation filtrée par périmètre (porteur : ses projets portés ; directeur de programme : tout, y compris les événements hors projet).
 - Filtres par projet et par action, pagination. Les valeurs avant et après sont affichées.
 - L'intégrité de **toute** la chaîne est vérifiée à chaque affichage. Une altération est signalée avec le premier événement corrompu.

@@ -42,7 +42,7 @@ export default async function PageMacro() {
 
   return (
     <>
-      <PageHeader titre="Tableau de bord" description="Vue consolidée de vos programmes : météo, délais, coûts, risques." />
+      <PageHeader titre="Tableau de bord" description="Vue consolidée de tous les programmes et projets de l'entreprise : météo, délais, coûts, risques." />
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-6">
         <Kpi libelle="Projets actifs" valeur={kpi.actifs} detail={`sur ${kpi.projets} projet(s)`} />
         <Kpi libelle="Délai tenu" valeur={`${kpi.delaiOk} %`} alerte={kpi.delaiOk < 70} detail={`${kpi.projetsEnRetard} projet(s) en retard`} />

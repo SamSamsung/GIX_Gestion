@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Plus } from "lucide-react";
 import { LIBELLE_PHASE, ORDRE_PHASES } from "@/domain";
-import { exigerPermission } from "@/server/access/session";
+import { exigerPermission, ouAccesRefuse } from "@/server/access/session";
 import { droitsSurProjet, projetAutorise } from "@/server/services/projet/acces";
 import { obtenirLivrablesProjet } from "@/server/services/projet/livrables-projet";
 import { actionCreerLivrable } from "../../actions";
@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Livrables du projet" };
 export default async function PageLivrablesProjet({ params }: { params: Promise<{ id: string }> }) {
   const session = await exigerPermission("livrable.lire");
   const { id } = await params;
-  const projet = await projetAutorise(session, id, "livrable.lire");
+  const projet = await ouAccesRefuse(() => projetAutorise(session, id, "livrable.lire"));
   const droits = droitsSurProjet(session, projet);
   const { livrables, types, taches, personnes } = await obtenirLivrablesProjet(session, id);
 

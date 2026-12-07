@@ -7,7 +7,7 @@ describe("cookie de session signé", () => {
   });
   it("refuse un cookie modifié (usurpation)", () => {
     const [, sig] = encoderSession("usr_1").split(".");
-    const charge = Buffer.from(JSON.stringify({ sub: "usr_admin", exp: 9e9 })).toString("base64url");
+    const charge = Buffer.from(JSON.stringify({ sub: "usr_dir", exp: 9e9 })).toString("base64url");
     expect(decoderSession(`${charge}.${sig}`)).toBeNull();
   });
   it("refuse un cookie expiré ou mal formé", () => {

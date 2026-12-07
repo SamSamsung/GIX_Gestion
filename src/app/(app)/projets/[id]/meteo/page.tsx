@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Cloud, CloudLightning, Sun } from "lucide-react";
 import { LIBELLE_ETAT_METEO, Meteo } from "@/domain";
 import { libelleSemaine } from "@/lib/dates";
-import { exigerPermission } from "@/server/access/session";
+import { exigerPermission, ouAccesRefuse } from "@/server/access/session";
 import { droitsSurProjet, projetAutorise } from "@/server/services/projet/acces";
 import { obtenirMeteo } from "@/server/services/projet/meteo";
 import { actionPublierMeteo } from "../../actions";
@@ -32,7 +32,7 @@ const CHOIX = [
 export default async function PageMeteo({ params }: { params: Promise<{ id: string }> }) {
   const session = await exigerPermission("meteo.lire");
   const { id } = await params;
-  const projet = await projetAutorise(session, id, "meteo.lire");
+  const projet = await ouAccesRefuse(() => projetAutorise(session, id, "meteo.lire"));
   const peut = droitsSurProjet(session, projet)["meteo.publier"];
   const m = await obtenirMeteo(session, id);
 

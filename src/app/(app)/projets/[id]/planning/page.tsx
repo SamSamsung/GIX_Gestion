@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Diamond, Lock, Plus } from "lucide-react";
-import { exigerPermission } from "@/server/access/session";
+import { exigerPermission, ouAccesRefuse } from "@/server/access/session";
 import { droitsSurProjet, projetAutorise } from "@/server/services/projet/acces";
 import { obtenirPlanning } from "@/server/services/projet/planning";
 import { actionCreerJalon, actionCreerLot, actionCreerTache, actionModifierJalon, actionSupprimerJalon } from "../../actions";
@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "Planning" };
 export default async function PagePlanning({ params }: { params: Promise<{ id: string }> }) {
   const session = await exigerPermission("planning.lire");
   const { id } = await params;
-  const projet = await projetAutorise(session, id, "planning.lire");
+  const projet = await ouAccesRefuse(() => projetAutorise(session, id, "planning.lire"));
   const droits = droitsSurProjet(session, projet);
   const p = await obtenirPlanning(session, id);
   const peutModifier = droits["planning.modifier"];

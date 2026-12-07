@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
-import type { Utilisateur } from "@/domain";
+import type { ContexteUtilisateur, Utilisateur } from "@/domain";
 import { navigationPour } from "@/config/navigation";
 import { Logo } from "./logo";
 import { MenuMobile } from "./menu-mobile";
 import { MenuUtilisateur } from "./menu-utilisateur";
 import { NavLiens } from "./nav-liens";
 
-export function AppShell({ utilisateur, nonLues, children }: { utilisateur: Utilisateur; nonLues: number; children: ReactNode }) {
-  const sections = navigationPour(utilisateur.role);
+export function AppShell({ utilisateur, contexte, nonLues, children }: { utilisateur: Utilisateur; contexte: ContexteUtilisateur; nonLues: number; children: ReactNode }) {
+  const sections = navigationPour(contexte);
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
       <a

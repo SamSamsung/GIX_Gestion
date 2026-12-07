@@ -7,8 +7,8 @@ import {
   StatutProjet,
   TypeEntite,
   TypeNotification,
-  aLaPermission,
   autoriser,
+  peutExercer,
   type Id,
 } from "@/domain";
 import { ajouterJours, aujourdhuiISO } from "@/lib/dates";
@@ -29,14 +29,14 @@ export interface OptionsCreation {
 
 export async function optionsCreation(session: Session): Promise<OptionsCreation> {
   const { utilisateur, contexte } = session;
-  if (!aLaPermission(utilisateur.role, "projet.creer")) throw new AccesRefuseError("Votre rôle ne permet pas de créer un projet.");
+  if (!peutExercer(contexte, "projet.creer")) throw new AccesRefuseError("Votre rôle ne permet pas de créer un projet.");
   const repos = getRepositories();
   const [modeles, programmes, portefeuilles, cellules, porteurs, types] = await Promise.all([
     repos.modelesProjet.lister({ actif: true }, { trierPar: "nom" }),
     repos.programmes.lister(undefined, { trierPar: "nom" }),
     repos.portefeuilles.lister(),
     repos.cellules.lister({ actif: true }, { trierPar: "libelle" }),
-    repos.utilisateurs.lister({ role: Role.PORTEUR_PROJET, actif: true }, { trierPar: "nom" }),
+    repos.utilisateurs.lister({ role: [Role.PORTEUR_PROJET, Role.MEMBRE_CELLULE], actif: true }, { trierPar: "nom" }),
     repos.typesLivrable.lister(),
   ]);
   const ptf = new Map(portefeuilles.map((p) => [p.id, p.nom]));
@@ -101,8 +101,8 @@ export async function creerProjet(session: Session, d: DonneesCreation): Promise
   ]);
   if (!modele || !modele.actif) throw new RegleMetierError("Choisissez un modèle de projet actif.");
   if (!programme) throw new RegleMetierError("Programme inconnu.");
-  if (!porteur || !porteur.actif || porteur.role !== Role.PORTEUR_PROJET || porteur.celluleId !== celluleId) {
-    throw new RegleMetierError("Le porteur doit être un porteur de projet actif de la cellule choisie.");
+  if (!porteur || !porteur.actif || porteur.role === Role.DIRECTEUR_PROGRAMME || porteur.celluleId !== celluleId) {
+    throw new RegleMetierError("Le porteur doit être un membre actif de la cellule choisie.");
   }
   const nomPris = await repos.projets.compter({ programmeId: d.programmeId, nom: d.nom, supprimeLe: null });
   if (nomPris) throw new RegleMetierError("Un projet porte déjà ce nom dans ce programme.");

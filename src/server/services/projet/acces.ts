@@ -20,6 +20,7 @@ export async function projetModifiable(session: Session, projetId: Id, permissio
 
 const PERMISSIONS_UI = [
   "projet.modifier",
+  "projet.changerPorteur",
   "planning.lire",
   "planning.modifier",
   "tache.creer",

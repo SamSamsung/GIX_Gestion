@@ -34,8 +34,8 @@ describe("repositories en mémoire", () => {
   it("audit : append-only, chaîné, altération détectée", async () => {
     const r = repos();
     const base = {
-      acteurId: "usr_admin",
-      acteurRole: "ADMIN" as const,
+      acteurId: "usr_dir",
+      acteurRole: "DIRECTEUR_PROGRAMME" as const,
       entiteType: "PROJET" as const,
       entiteId: "prj_crm",
       projetId: "prj_crm",

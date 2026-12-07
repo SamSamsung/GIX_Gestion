@@ -12,7 +12,7 @@ Les 7 étapes de livraison sont terminées. L'authentification et les données s
 ```bash
 npm install
 npm run dev          # http://localhost:3000, puis choisir un compte fictif
-npm test             # 80 tests : droits, périmètres, règles métier, gates, audit…
+npm test             # 91 tests : droits, périmètres, règles métier, gates, audit…
 npm run typecheck && npm run lint
 npm run build        # build de production
 npm start            # ou SESSION_SECRET="…32 caractères minimum…" npm start
@@ -20,19 +20,18 @@ npm start            # ou SESSION_SECRET="…32 caractères minimum…" npm star
 
 `SESSION_SECRET` (32 caractères minimum) signe le cookie de session. Il est **facultatif tant que l'authentification est fictive** (un secret de démonstration est alors utilisé, avec un avertissement dans les logs) et **devient obligatoire avec le SSO**. Les données sont en mémoire : elles sont réinitialisées à chaque redémarrage du serveur. Leurs dates sont calculées par rapport au jour de démarrage, pour que la démonstration reste réaliste.
 
-## Comptes de démonstration (10 utilisateurs + 2 cas de connexion)
+## Comptes de démonstration (8 utilisateurs + 2 cas de connexion)
 
 L'écran de connexion simule l'**annuaire de l'entreprise** : on choisit une personne, comme si elle venait de s'identifier avec son compte d'entreprise. Personne ne crée de compte à la main :
 - **première connexion** : le compte GIX est créé automatiquement ;
 - **connexions suivantes** : le compte est retrouvé, et le nom, le rôle et la cellule sont resynchronisés avec l'annuaire ;
-- le **rôle et la cellule viennent des groupes de l'annuaire** (`GIX-PORTEURS-DEV`, `GIX-MEMBRES-DATA`…, voir `src/config/annuaire.ts`). Sans groupe GIX, l'accès est refusé avec un message explicite.
+- le **rôle et la cellule viennent des groupes de l'annuaire** (`GIX-DIRECTEURS`, `GIX-PORTEURS-DEV`, `GIX-MEMBRES-DATA`…, voir `src/config/annuaire.ts`). Sans groupe GIX, l'accès est refusé avec un message explicite.
 
 | Rôle | Comptes | Écran d'accueil |
 |---|---|---|
-| Membre de cellule | Léa Garnier, Thomas Roux (Dév.), Inès Fontaine (Infra), Hugo Lambert (Data) | Vue Cellule `/cellule` |
-| Porteur de projet | Julien Moreau (Dév.), Sophie Lefèvre (Infra), Karim Haddad (Data) | Vue Projet `/projets` |
-| Directeur de programme | Philippe Durand (Modernisation du SI), Nadia Benali (Expérience client) | Vue Macro `/macro` |
-| Administrateur (une seule personne) | Claire Martin | Vue Macro `/macro`, sur tout le périmètre, + Administration |
+| Membre de cellule | Léa Garnier, Thomas Roux (Dév., aussi porteur d'*Outillage DevOps*), Inès Fontaine (Infra), Hugo Lambert (Data) | Vue Cellule `/cellule` (+ Vue Projet si porteur d'un projet) |
+| Porteur de projet | Julien Moreau (Dév., aussi membre sur *Outillage DevOps*), Sophie Lefèvre (Infra), Karim Haddad (Data) | Vue Projet `/projets` (+ Vue Cellule si affecté ailleurs) |
+| Directeur de programme (une seule personne) | Philippe Durand (vue globale sur toute l'entreprise) | Vue Macro `/macro` + Administration |
 | Nouvelle arrivée (groupe `GIX-MEMBRES-DEV`) | Camille Dubois | Compte créé à sa première connexion → Vue Cellule |
 | Salarié sans groupe GIX | Marc Petit | Accès refusé, aucun compte créé |
 
@@ -42,29 +41,29 @@ L'écran de connexion simule l'**annuaire de l'entreprise** : on choisit une per
 |---|---|---|
 | PRJ-001 Portail collaborateurs | Exécution | Météo orange, jalon clé du pilote en retard, tâche bloquée (API RH), livrable rejeté |
 | PRJ-002 Migration cloud privé | Planification | Budget pas encore entièrement ventilé ; **demande de report de date en attente** |
-| PRJ-003 Outillage DevOps | Cadrage | Fiche à compléter : l'écran indique précisément ce qui manque pour passer en Planification |
+| PRJ-003 Outillage DevOps | Cadrage | Porté par Thomas (membre Dév.) avec Julien en appui ; fiche à compléter pour passer en Planification |
 | PRJ-004 Référentiel client unique | Exécution | Météo rouge en retard, dérapage de coût, risque critique, changement de budget déjà approuvé |
-| PRJ-005 Baromètre satisfaction | Initialisation | **Passage en Cadrage soumis**, en attente de la décision de Nadia Benali |
+| PRJ-005 Baromètre satisfaction | Initialisation | **Passage en Cadrage soumis**, en attente de la décision de Philippe Durand |
 
 Le jeu comprend aussi un arbitrage rendu, 6 risques, 6 actions, des historiques de météo et l'historique des gates.
 
 **Parcours suggéré** :
 1. Léa met à jour une tâche, signale un blocage, saisit ses temps et dépose un livrable.
-2. Julien résout le blocage, valide le livrable et publie sa météo. Sur Outillage, il complète la fiche et la checklist jusqu'à pouvoir soumettre le passage de phase.
-3. Philippe valide ce passage, ce qui fige la référence. Il tranche ensuite le report de date demandé par Sophie.
-4. Claire consulte le journal d'audit et vérifie son intégrité.
+2. Julien résout le blocage et publie sa météo sur *Portail collaborateurs* ; dans la **Vue Cellule**, il agit aussi comme membre sur la tâche qui lui est assignée dans *Outillage DevOps*.
+3. Thomas, membre Dév. désigné porteur d'*Outillage DevOps*, complète la fiche et la checklist jusqu'à pouvoir soumettre le passage de phase.
+4. Philippe valide ce passage (ce qui fige la référence), tranche le report de date demandé par Sophie, peut changer le porteur d'un projet et consulte le journal d'audit complet.
 
 ## Fonctionnalités par rôle
 
-- **Membre de cellule (Vue Cellule)** : ses tâches en liste ou en kanban, l'avancement et le statut, la feuille de temps hebdomadaire, le signalement de blocage, le dépôt de livrables avec versions.
+- **Membre de cellule (Vue Cellule)** : ses tâches en liste ou en kanban, l'avancement et le statut, la feuille de temps hebdomadaire, le signalement de blocage, le dépôt de livrables avec versions. S'il est désigné porteur d'un projet par le directeur, il accède en plus à la **Vue Projet** pour ce projet uniquement.
 - **Porteur (Vue Projet)** :
   - synthèse et planning (Gantt, lots, tâches, jalons) ;
-  - équipe et allocation, budget prévu et consommé, registre des risques et actions ;
+  - équipe et allocation (affectation limitée aux membres actifs de la **cellule du projet**), budget prévu et consommé, registre des risques et actions ;
   - validation des livrables, météo hebdomadaire ;
   - onglet Gouvernance : fiche, checklist, gates, demandes de changement ;
-  - création de projet depuis un modèle, **dans sa cellule uniquement**, sans possibilité de suppression.
-- **Directeur (Vue Macro)** : tableau de bord consolidé (KPI délai, coût, risques, météos), roadmap, décisions (gates, changements), arbitrages (dont suspension et réactivation d'un projet).
-- **Administrateur** : il travaille dans la **Vue Macro**, en lecture sur **tous** les programmes. En complément, l'Administration : consultation des comptes (il **ne crée, ne modifie ni ne désactive** aucun compte : c'est l'annuaire qui fait foi), référentiels, modèles de projet, suppression logique de projet.
+  - création de projet depuis un modèle, **dans sa cellule uniquement**, sans possibilité de suppression ;
+  - s'il est affecté à un autre projet comme équipier, il y intervient via la **Vue Cellule**.
+- **Directeur de programme (Vue Macro + Administration)** : vue globale sur **tous** les programmes et projets de l'entreprise : tableau de bord consolidé (KPI délai, coût, risques, météos), roadmap, décisions (gates, changements), arbitrages (dont suspension et réactivation d'un projet), désignation et changement de porteur (parmi les membres de la cellule du projet). En complément, l'Administration : consultation des comptes (il **ne crée, ne modifie ni ne désactive** aucun compte : c'est l'annuaire qui fait foi), référentiels, modèles de projet, suppression logique de projet et journal d'audit global.
 
 ## Protocole projet (non contournable, appliqué côté serveur)
 

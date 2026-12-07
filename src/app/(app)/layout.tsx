@@ -9,7 +9,7 @@ export default async function LayoutApplication({ children }: { children: React.
   await declencherRelancesSiNecessaire();
   const nonLues = await compterNonLues(session);
   return (
-    <AppShell utilisateur={session.utilisateur} nonLues={nonLues}>
+    <AppShell utilisateur={session.utilisateur} contexte={session.contexte} nonLues={nonLues}>
       {children}
     </AppShell>
   );

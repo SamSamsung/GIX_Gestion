@@ -3,17 +3,16 @@ import type { Repositories } from "@/server/data/repositories";
 
 /**
  * Calcule, à partir des données, tout ce que l'utilisateur « possède » :
- * projets affectés, projets portés, programmes dirigés, cellule.
+ * projets affectés, projets portés, cellule.
  * Calculé une fois par requête (voir `session.ts`).
  */
 export async function construireContexte(
   utilisateur: Utilisateur,
-  repos: Pick<Repositories, "affectations" | "projets" | "programmes">,
+  repos: Pick<Repositories, "affectations" | "projets">,
 ): Promise<ContexteUtilisateur> {
-  const [affectations, portes, diriges] = await Promise.all([
+  const [affectations, portes] = await Promise.all([
     repos.affectations.lister({ utilisateurId: utilisateur.id }),
     repos.projets.lister({ porteurId: utilisateur.id, supprimeLe: null }),
-    repos.programmes.lister({ directeurId: utilisateur.id }),
   ]);
   const aujourdhui = new Date().toISOString().slice(0, 10);
   const actives = affectations.filter(
@@ -25,6 +24,5 @@ export async function construireContexte(
     celluleId: utilisateur.celluleId,
     projetsAffectes: new Set(actives.map((a) => a.projetId)),
     projetsPortes: new Set(portes.map((p) => p.id)),
-    programmesDiriges: new Set(diriges.map((p) => p.id)),
   };
 }

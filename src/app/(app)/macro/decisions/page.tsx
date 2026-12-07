@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { aLaPermission } from "@/domain";
+import { peutExercer } from "@/domain";
 import { exigerPermission } from "@/server/access/session";
 import { listerArbitrages, optionsArbitrage } from "@/server/services/macro";
 import { listerDecisionsEnAttente } from "@/server/services/projet/gouvernance";
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Décisions" };
 
 export default async function PageDecisions() {
   const session = await exigerPermission("arbitrage.lire");
-  const decideur = aLaPermission(session.utilisateur.role, "gate.valider");
+  const decideur = peutExercer(session.contexte, "gate.valider");
   const [arbitrages, options, attente] = await Promise.all([
     listerArbitrages(session),
     optionsArbitrage(session),
@@ -19,7 +19,7 @@ export default async function PageDecisions() {
   ]);
   return (
     <>
-      <PageHeader titre="Décisions" description="Passages de phase, demandes de changement et arbitrages de vos programmes." />
+      <PageHeader titre="Décisions" description="Passages de phase, demandes de changement et arbitrages de l'ensemble des programmes." />
       <div className="flex flex-col gap-8">
         {attente && (
           <section className="flex flex-col gap-4" aria-labelledby="t-attente">

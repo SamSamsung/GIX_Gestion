@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { CheckCircle2, CircleAlert, Plus } from "lucide-react";
-import { exigerPermission } from "@/server/access/session";
+import { exigerPermission, ouAccesRefuse } from "@/server/access/session";
 import { droitsSurProjet, projetAutorise } from "@/server/services/projet/acces";
 import { obtenirBudget } from "@/server/services/projet/budget";
 import { actionAjouterLigne, actionModifierLigne, actionSupprimerLigne } from "../../actions";
@@ -21,7 +21,7 @@ const euros = (c: number) => (c / 100).toFixed(2).replace(".", ",");
 export default async function PageBudget({ params }: { params: Promise<{ id: string }> }) {
   const session = await exigerPermission("budget.lire");
   const { id } = await params;
-  const projet = await projetAutorise(session, id, "budget.lire");
+  const projet = await ouAccesRefuse(() => projetAutorise(session, id, "budget.lire"));
   const peut = droitsSurProjet(session, projet)["budget.modifier"];
   const b = await obtenirBudget(session, id);
   const pct = b.budgetTotal ? Math.round((b.totalConsomme / b.budgetTotal) * 100) : null;

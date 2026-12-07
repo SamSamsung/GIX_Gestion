@@ -1,5 +1,5 @@
 import "server-only";
-import { Perimetre, perimetreDe, type EvenementAudit, type Id, type TypeEntite } from "@/domain";
+import { Perimetre, perimetresActifs, type EvenementAudit, type Id, type TypeEntite } from "@/domain";
 import { filtreProjets } from "@/server/access/perimetre";
 import { AccesRefuseError, type Session } from "@/server/access/session";
 import { verifierChaineAudit, type ResultatIntegrite } from "@/server/audit/integrite";
@@ -33,20 +33,21 @@ export const TAILLE_PAGE_AUDIT = 50;
 
 /**
  * Consultation du journal d'audit, restreinte au périmètre :
- * porteur → ses projets ; directeur → ses programmes ; admin → tout
+ * porteur → ses projets portés ; directeur de programme → tout
  * (y compris les événements hors projet : utilisateurs, référentiels…).
  * L'intégrité est vérifiée sur la chaîne complète.
  */
 export async function consulterJournal(session: Session, f: { projetId?: Id | null; action?: string | null; page?: number }): Promise<JournalVue> {
-  const perimetre = perimetreDe(session.utilisateur.role, "audit.lire");
-  if (!perimetre) throw new AccesRefuseError("Votre rôle ne permet pas de consulter le journal d'audit.");
+  const perimetres = perimetresActifs(session.contexte, "audit.lire");
+  if (perimetres.length === 0) throw new AccesRefuseError("Votre rôle ne permet pas de consulter le journal d'audit.");
+  const estGlobal = perimetres.includes(Perimetre.GLOBAL);
   const repos = getRepositories();
-  const projets = await repos.projets.lister(perimetre === Perimetre.GLOBAL ? undefined : filtreProjets(session.contexte, "audit.lire"), { trierPar: "code" });
+  const projets = await repos.projets.lister(estGlobal ? undefined : filtreProjets(session.contexte, "audit.lire"), { trierPar: "code" });
   const ids = projets.map((p) => p.id);
   if (f.projetId && !ids.includes(f.projetId)) throw new AccesRefuseError("Ce projet est hors de votre périmètre.");
 
   const filtre: Filtre<EvenementAudit> = {
-    ...(f.projetId ? { projetId: f.projetId } : perimetre !== Perimetre.GLOBAL ? { projetId: ids } : {}),
+    ...(f.projetId ? { projetId: f.projetId } : !estGlobal ? { projetId: ids } : {}),
     ...(f.action ? { action: f.action } : {}),
   };
 
@@ -55,7 +56,7 @@ export async function consulterJournal(session: Session, f: { projetId?: Id | nu
   const extraits = tous.slice((page - 1) * TAILLE_PAGE_AUDIT, page * TAILLE_PAGE_AUDIT);
   const acteurs = new Map((await repos.utilisateurs.lister({ id: [...new Set(extraits.map((e) => e.acteurId))] })).map((u) => [u.id, nomComplet(u)]));
   const pj = new Map(projets.map((p) => [p.id, p]));
-  const actionsVisibles = perimetre === Perimetre.GLOBAL ? chaine : chaine.filter((e) => e.projetId && ids.includes(e.projetId));
+  const actionsVisibles = estGlobal ? chaine : chaine.filter((e) => e.projetId && ids.includes(e.projetId));
   return {
     lignes: extraits.map((e) => {
       const p = e.projetId ? pj.get(e.projetId) : undefined;

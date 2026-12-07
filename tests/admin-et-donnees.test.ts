@@ -14,53 +14,54 @@ beforeEach(() => {
   repos = reinitialiserDonnees();
 });
 
-describe("administration", () => {
+describe("administration (directeur de programme)", () => {
   it("n'offre aucune création, modification ni désactivation de compte (l'annuaire fait foi)", () => {
     expect(Object.keys(admin).some((f) => /Utilisateur/.test(f))).toBe(false);
   });
 
-  it("l'administrateur travaille dans la Vue Macro, l'administration en complément", () => {
-    expect(ACCUEIL_PAR_ROLE.ADMIN).toBe("/macro");
-    expect(navigationPour("ADMIN").map((s) => s.titre)).toEqual(["Vue Macro", "Administration"]);
+  it("le directeur travaille dans la Vue Macro, avec l'administration en complément", () => {
+    expect(ACCUEIL_PAR_ROLE.DIRECTEUR_PROGRAMME).toBe("/macro");
+    expect(navigationPour("DIRECTEUR_PROGRAMME").map((s) => s.titre)).toEqual(["Vue Macro", "Administration"]);
   });
 
-  it("seul l'admin gère les référentiels ; une cellule peuplée ne se désactive pas", async () => {
-    const admin = await sessionDe(repos, "usr_admin");
-    await expect(enregistrerReferentiel(admin, "cellules", { id: "cel_dev", code: "DEV", libelle: "Cellule Développement", description: "", actif: false })).rejects.toThrow(/utilisateur/);
-    await enregistrerReferentiel(admin, "categoriesBudget", { id: null, code: "frm", libelle: "Formation", description: "", actif: true });
+  it("seul le directeur gère les référentiels ; une cellule peuplée ne se désactive pas", async () => {
+    const dir = await sessionDe(repos, "usr_dir");
+    await expect(enregistrerReferentiel(dir, "cellules", { id: "cel_dev", code: "DEV", libelle: "Cellule Développement", description: "", actif: false })).rejects.toThrow(/utilisateur/);
+    await enregistrerReferentiel(dir, "categoriesBudget", { id: null, code: "frm", libelle: "Formation", description: "", actif: true });
     expect(await repos.categoriesBudget.compter({ code: "FRM" })).toBe(1);
-    await expect(enregistrerReferentiel(await sessionDe(repos, "usr_dir_si"), "categoriesBudget", { id: null, code: "X1", libelle: "X", description: "", actif: true })).rejects.toBeInstanceOf(AccesRefuseError);
+    await expect(enregistrerReferentiel(await sessionDe(repos, "usr_port_dev"), "categoriesBudget", { id: null, code: "X1", libelle: "X", description: "", actif: true })).rejects.toBeInstanceOf(AccesRefuseError);
+    await expect(enregistrerReferentiel(await sessionDe(repos, "usr_mbr_dev1"), "categoriesBudget", { id: null, code: "X2", libelle: "X", description: "", actif: true })).rejects.toBeInstanceOf(AccesRefuseError);
   });
 
   it("garde au moins un modèle actif", async () => {
-    await expect(changerActivationModele(await sessionDe(repos, "usr_admin"), "mod_standard", false)).rejects.toThrow(/Au moins un modèle/);
+    await expect(changerActivationModele(await sessionDe(repos, "usr_dir"), "mod_standard", false)).rejects.toThrow(/Au moins un modèle/);
   });
 
-  it("suppression logique réservée à l'admin", async () => {
+  it("suppression logique réservée au directeur de programme", async () => {
     await expect(supprimerProjet(await sessionDe(repos, "usr_port_dev"), "prj_outillage", "Projet abandonné en comité")).rejects.toBeInstanceOf(AccesRefuseError);
-    await supprimerProjet(await sessionDe(repos, "usr_admin"), "prj_outillage", "Projet abandonné en comité");
-    const visibles = await listerProjetsVisibles(await sessionDe(repos, "usr_port_dev"));
+    await expect(supprimerProjet(await sessionDe(repos, "usr_mbr_dev2"), "prj_outillage", "Projet abandonné en comité")).rejects.toBeInstanceOf(AccesRefuseError);
+    await supprimerProjet(await sessionDe(repos, "usr_dir"), "prj_outillage", "Projet abandonné en comité");
+    const visibles = await listerProjetsVisibles(await sessionDe(repos, "usr_mbr_dev2"));
     expect(visibles.map((p) => p.id)).not.toContain("prj_outillage");
   });
 });
 
 describe("données de démonstration", () => {
-  it("contiennent des décisions en attente que le bon directeur peut trancher", async () => {
-    const nadia = await sessionDe(repos, "usr_dir_client");
-    const attente = await listerDecisionsEnAttente(nadia);
+  it("contiennent des décisions en attente sur tous les programmes que le directeur tranche", async () => {
+    const dir = await sessionDe(repos, "usr_dir");
+    const attente = await listerDecisionsEnAttente(dir);
     const sat = attente.passages.find((d) => d.projetId === "prj_satisfaction")!;
     expect(sat.pretActuel).toBe(true);
-    await deciderPassage(nadia, sat.id, true, "Go pour le cadrage");
+    await deciderPassage(dir, sat.id, true, "Go pour le cadrage");
     expect((await repos.projets.trouverParId("prj_satisfaction"))!.phase).toBe("CADRAGE");
 
-    const philippe = await sessionDe(repos, "usr_dir_si");
-    const chg = (await listerDecisionsEnAttente(philippe)).changements.find((c) => c.projetId === "prj_cloud")!;
-    await deciderChangement(philippe, chg.id, true, "");
+    const chg = attente.changements.find((c) => c.projetId === "prj_cloud")!;
+    await deciderChangement(dir, chg.id, true, "");
     expect((await repos.projets.trouverParId("prj_cloud"))!.reference!.dateFin).toBe("2027-09-30");
   });
 
   it("offrent un tableau de bord contrasté", async () => {
-    const t = await obtenirTableauDeBord(await sessionDe(repos, "usr_admin"));
+    const t = await obtenirTableauDeBord(await sessionDe(repos, "usr_dir"));
     expect(t.kpi.risquesEleves).toBeGreaterThan(0);
     expect(t.kpi.projetsDerapageCout).toBeGreaterThan(0);
     expect(t.kpi.decisionsEnAttente).toBe(2);

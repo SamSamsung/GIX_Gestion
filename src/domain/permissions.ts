@@ -24,6 +24,7 @@ export const PERMISSIONS = [
   "projet.lire",
   "projet.creer", // uniquement à partir d'un modèle standardisé
   "projet.modifier", // fiche projet hors valeurs de référence
+  "projet.changerPorteur", // réaffecter le porteur d'un projet (directeur de programme)
   "projet.suspendre", // via arbitrage
   "projet.supprimer", // suppression logique
   // Opérationnel (Vue Cellule)
@@ -82,9 +83,7 @@ export const Perimetre = {
   PROJETS_PORTES: "PROJETS_PORTES",
   /** Projets de la cellule de l'utilisateur (Utilisateur.celluleId = Projet.celluleId). */
   CELLULE: "CELLULE",
-  /** Programmes dirigés par l'utilisateur, et tous leurs projets. */
-  PROGRAMMES_DIRIGES: "PROGRAMMES_DIRIGES",
-  /** Tout. Réservé à l'administration. */
+  /** Tout. Réservé au directeur de programme. */
   GLOBAL: "GLOBAL",
 } as const;
 export type Perimetre = (typeof Perimetre)[keyof typeof Perimetre];
@@ -104,7 +103,6 @@ const {
   PROJETS_AFFECTES: AFF,
   PROJETS_PORTES: PORT,
   CELLULE,
-  PROGRAMMES_DIRIGES: PROG,
   GLOBAL,
 } = Perimetre;
 
@@ -164,39 +162,20 @@ export const MATRICE_DROITS: Record<Role, Droits> = {
   },
 
   [Role.DIRECTEUR_PROGRAMME]: {
-    "portefeuille.lire": PROG, // portefeuilles contenant ses programmes
-    "programme.lire": PROG,
-    "projet.lire": PROG,
-    "projet.creer": PROG,
-    "projet.suspendre": PROG,
-    "tache.lire": PROG,
-    "temps.lire": PROG,
-    "blocage.lire": PROG,
-    "livrable.lire": PROG,
-    "planning.lire": PROG,
-    "ressource.lire": PROG,
-    "budget.lire": PROG,
-    "risque.lire": PROG,
-    "meteo.lire": PROG,
-    "gate.valider": PROG,
-    "changement.lire": PROG,
-    "changement.approuver": PROG,
-    "tableauBord.lire": PROG,
-    "roadmap.lire": PROG,
-    "arbitrage.lire": PROG,
-    "arbitrage.decider": PROG,
-    "audit.lire": PROG,
-    "notification.lire": SOI,
-  },
-
-  [Role.ADMIN]: {
-    // L'admin VOIT TOUT (lecture globale) et gère structure, utilisateurs,
-    // référentiels et modèles. Il ne saisit pas le contenu opérationnel des
-    // projets (tâches, météo, gates…) : ce sont les acteurs du projet qui le font.
+    // Le directeur de programme a une vue globale sur tous les programmes et projets
+    // de l'entreprise, rend les décisions de gouvernance et administre l'outil
+    // (référentiels, modèles, suppression logique). Il ne saisit pas le contenu
+    // opérationnel des projets (tâches, planning, budget, risques, météo…).
     ...lectureGlobale(),
     "portefeuille.gerer": GLOBAL,
     "programme.gerer": GLOBAL,
+    "projet.creer": GLOBAL,
+    "projet.changerPorteur": GLOBAL,
+    "projet.suspendre": GLOBAL,
     "projet.supprimer": GLOBAL,
+    "gate.valider": GLOBAL,
+    "changement.approuver": GLOBAL,
+    "arbitrage.decider": GLOBAL,
     "referentiel.gerer": GLOBAL,
     "modele.gerer": GLOBAL,
     "notification.lire": SOI,
@@ -213,7 +192,6 @@ export interface ContexteUtilisateur {
   role: Role;
   projetsAffectes: ReadonlySet<Id>;
   projetsPortes: ReadonlySet<Id>;
-  programmesDiriges: ReadonlySet<Id>;
   celluleId: Id | null;
 }
 
@@ -228,6 +206,40 @@ export interface ContexteRessource {
 
 export function perimetreDe(role: Role, permission: Permission): Perimetre | null {
   return MATRICE_DROITS[role][permission] ?? null;
+}
+
+/**
+ * Périmètres effectivement applicables pour un utilisateur et une permission :
+ *  - Un PORTEUR_PROJET cumule ses droits de porteur (sur ses projets portés) et
+ *    ses droits de membre (sur les projets où il est affecté comme membre).
+ *  - Un MEMBRE_CELLULE désigné porteur d'un ou plusieurs projets par le directeur
+ *    exerce les droits de porteur SUR SES PROJETS PORTÉS uniquement (pas de création).
+ *  - Un DIRECTEUR_PROGRAMME exerce ses droits globaux de gouvernance et d'administration.
+ */
+export function perimetresActifs(
+  user: Pick<ContexteUtilisateur, "role" | "projetsPortes">,
+  permission: Permission,
+): Perimetre[] {
+  const res: Perimetre[] = [];
+  const ajouter = (p: Perimetre | null) => {
+    if (p && !res.includes(p)) res.push(p);
+  };
+  ajouter(perimetreDe(user.role, permission));
+  if (user.role === Role.PORTEUR_PROJET) {
+    ajouter(perimetreDe(Role.MEMBRE_CELLULE, permission));
+  } else if (user.role === Role.MEMBRE_CELLULE && user.projetsPortes.size > 0) {
+    const pPorteur = perimetreDe(Role.PORTEUR_PROJET, permission);
+    if (pPorteur === Perimetre.PROJETS_PORTES) ajouter(pPorteur);
+  }
+  return res;
+}
+
+/** L'utilisateur peut-il exercer la permission sur au moins une ressource ? */
+export function peutExercer(
+  user: Pick<ContexteUtilisateur, "role" | "projetsPortes">,
+  permission: Permission,
+): boolean {
+  return perimetresActifs(user, permission).length > 0;
 }
 
 export function estDansPerimetre(
@@ -246,8 +258,6 @@ export function estDansPerimetre(
       return !!r.projetId && user.projetsPortes.has(r.projetId);
     case Perimetre.CELLULE:
       return !!r.celluleId && r.celluleId === user.celluleId;
-    case Perimetre.PROGRAMMES_DIRIGES:
-      return !!r.programmeId && user.programmesDiriges.has(r.programmeId);
   }
 }
 
@@ -257,18 +267,18 @@ export type Decision = { autorise: true } | { autorise: false; raison: string };
  * Point d'entrée unique du contrôle d'accès. Appelé par les services
  * serveur avant toute lecture ou écriture — jamais côté client seul.
  * Pour une permission « de ressource » sans ressource précise (ex. accès
- * à un menu), utiliser `aLaPermission`.
+ * à un menu), utiliser `peutExercer` (ou `aLaPermission` pour le rôle seul).
  */
 export function autoriser(
   user: ContexteUtilisateur,
   permission: Permission,
   ressource: ContexteRessource,
 ): Decision {
-  const perimetre = perimetreDe(user.role, permission);
-  if (!perimetre) {
+  const perimetres = perimetresActifs(user, permission);
+  if (perimetres.length === 0) {
     return { autorise: false, raison: "Votre rôle ne permet pas cette action." };
   }
-  if (!estDansPerimetre(user, perimetre, ressource)) {
+  if (!perimetres.some((p) => estDansPerimetre(user, p, ressource))) {
     return { autorise: false, raison: "Cet élément est hors de votre périmètre." };
   }
   return { autorise: true };
@@ -291,10 +301,10 @@ export const REGLES_METIER = {
   referenceSousControleChangement: true,
   /** Création de projet : toujours depuis un modèle actif.
    *  - Porteur : `celluleId` forcé à SA cellule, `porteurId` = lui-même.
-   *  - Directeur : dans un de SES programmes ; le porteur désigné doit
-   *    appartenir à la cellule choisie. */
+   *  - Directeur : sur tous les programmes ; il peut désigner tout membre actif
+   *    (porteur ou membre) de la cellule choisie comme porteur. */
   creationProjet: { modeleObligatoire: true, porteurDansCellule: true },
-  /** Suppression = logique (supprimeLe), réservée à l'admin, auditée.
+  /** Suppression = logique (supprimeLe), réservée au directeur de programme, auditée.
    *  Un projet supprimé disparaît des vues mais reste dans l'audit. */
   suppressionLogiqueUniquement: true,
   /** Un projet SUSPENDU ou ARCHIVÉ est en lecture seule. */

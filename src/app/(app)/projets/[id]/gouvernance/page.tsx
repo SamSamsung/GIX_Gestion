@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { CheckCircle2, CircleAlert, Clock, Lock } from "lucide-react";
 import { LIBELLE_PHASE } from "@/domain";
-import { exigerPermission } from "@/server/access/session";
+import { exigerPermission, ouAccesRefuse } from "@/server/access/session";
 import { LIBELLE_STATUT_DEMANDE, LIBELLE_TYPE_CHANGEMENT, obtenirGouvernance } from "@/server/services/projet/gouvernance";
 import { actionSupprimerProjet } from "@/app/(app)/admin/actions";
 import { actionAnnulerPassage, actionCocher, actionModifierFiche, actionSoumettreChangement, actionSoumettrePassage } from "../../actions";
@@ -37,7 +37,7 @@ function ChampsCommunsChangement({ prefixe }: { prefixe: string }) {
 export default async function PageGouvernance({ params }: { params: Promise<{ id: string }> }) {
   const session = await exigerPermission("projet.lire");
   const { id } = await params;
-  const g = await obtenirGouvernance(session, id);
+  const g = await ouAccesRefuse(() => obtenirGouvernance(session, id));
   const { projet, droits, evaluation: ev } = g;
   const ref = projet.reference;
   const fige = ref !== null;
@@ -312,7 +312,7 @@ export default async function PageGouvernance({ params }: { params: Promise<{ id
         </Card>
       )}
       {droits["projet.supprimer"] && (
-        <Repli titre="Supprimer le projet (administrateur)">
+        <Repli titre="Supprimer le projet (directeur de programme)">
           <Formulaire action={actionSupprimerProjet} libelle="Supprimer définitivement des vues" variante="destructive" taille="sm" champsCaches={{ projetId: id }}>
             <p className="text-sm text-muted-foreground">Suppression logique : le projet disparaît de toutes les vues mais reste dans le journal d&apos;audit.</p>
             <Champ id="sup-motif" libelle="Motif">

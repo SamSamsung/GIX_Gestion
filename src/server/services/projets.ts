@@ -15,6 +15,7 @@ export interface ProjetResume {
   programme: { id: Id; nom: string };
   porteur: { id: Id; nom: string };
   cellule: { id: Id; libelle: string };
+  estPorteur: boolean;
 }
 
 /** Projets visibles par l'utilisateur, filtrés à la source selon son périmètre. */
@@ -47,6 +48,7 @@ export async function listerProjetsVisibles(session: Session): Promise<ProjetRes
       programme: { id: p.programmeId, nom: prg.get(p.programmeId)?.nom ?? "—" },
       porteur: { id: p.porteurId, nom: porteur ? `${porteur.prenom} ${porteur.nom}` : "—" },
       cellule: { id: p.celluleId, libelle: cel.get(p.celluleId)?.libelle ?? "—" },
+      estPorteur: p.porteurId === session.utilisateur.id,
     };
   });
 }

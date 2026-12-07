@@ -1,11 +1,12 @@
 import "server-only";
-import { Role, StatutTache, TAUX_ALLOCATION_MAX, TypeEntite, type Id } from "@/domain";
+import { LIBELLE_ROLE, Role, StatutTache, TAUX_ALLOCATION_MAX, TypeEntite, TypeNotification, type Id } from "@/domain";
 import { ajouterJours, aujourdhuiISO } from "@/lib/dates";
 import { getRepositories } from "@/server/data";
 import { AccesRefuseError, type Session } from "@/server/access/session";
 import { journaliser } from "../audit";
 import { HORS_PERIMETRE, nomComplet } from "../commun";
 import { RegleMetierError } from "../erreurs";
+import { notifier } from "../notifications";
 import { projetAutorise, projetModifiable } from "./acces";
 
 export interface MembreEquipe {
@@ -26,19 +27,20 @@ const estActive = (a: { dateDebut: string; dateFin: string | null }, jour: strin
   a.dateDebut <= jour && (a.dateFin === null || a.dateFin >= jour);
 
 export async function obtenirEquipe(session: Session, projetId: Id) {
-  await projetAutorise(session, projetId, "ressource.lire");
+  const projet = await projetAutorise(session, projetId, "ressource.lire");
   const repos = getRepositories();
   const jour = aujourdhuiISO();
   const affectations = (await repos.affectations.lister({ projetId })).filter((a) => estActive(a, jour));
   const userIds = affectations.map((a) => a.utilisateurId);
 
-  const [users, cellules, toutesAffectations, taches, temps, membresActifs] = await Promise.all([
+  const [users, cellules, toutesAffectations, taches, temps, membresCellule, porteur] = await Promise.all([
     repos.utilisateurs.lister({ id: userIds }),
     repos.cellules.lister(),
     repos.affectations.lister({ utilisateurId: userIds }),
     repos.taches.lister({ projetId }),
     repos.saisiesTemps.lister({ projetId, utilisateurId: userIds }),
-    repos.utilisateurs.lister({ role: Role.MEMBRE_CELLULE, actif: true }, { trierPar: "nom" }),
+    repos.utilisateurs.lister({ role: [Role.MEMBRE_CELLULE, Role.PORTEUR_PROJET], celluleId: projet.celluleId, actif: true }, { trierPar: "nom" }),
+    repos.utilisateurs.trouverParId(projet.porteurId),
   ]);
   const cel = new Map(cellules.map((c) => [c.id, c.libelle]));
   const user = new Map(users.map((u) => [u.id, u]));
@@ -64,10 +66,20 @@ export async function obtenirEquipe(session: Session, projetId: Id) {
   membres.sort((a, b) => a.nom.localeCompare(b.nom));
 
   const dejaAffectes = new Set(userIds);
-  const candidats = membresActifs
-    .filter((u) => !dejaAffectes.has(u.id))
-    .map((u) => ({ id: u.id, nom: nomComplet(u), cellule: u.celluleId ? (cel.get(u.celluleId) ?? "") : "" }));
-  return { membres, candidats };
+  const libelleCellule = cel.get(projet.celluleId) ?? "";
+  const candidats = membresCellule
+    .filter((u) => !dejaAffectes.has(u.id) && u.id !== projet.porteurId)
+    .map((u) => ({ id: u.id, nom: nomComplet(u), cellule: libelleCellule, role: LIBELLE_ROLE[u.role] }));
+  const candidatsPorteur = membresCellule
+    .filter((u) => u.id !== projet.porteurId)
+    .map((u) => ({ id: u.id, nom: nomComplet(u), role: LIBELLE_ROLE[u.role] }));
+
+  return {
+    porteur: { id: projet.porteurId, nom: nomComplet(porteur), cellule: libelleCellule || "—" },
+    membres,
+    candidats,
+    candidatsPorteur,
+  };
 }
 
 async function chargeAutresProjets(utilisateurId: Id, saufAffectationId: Id | null) {
@@ -87,7 +99,9 @@ export async function affecterRessource(
   const projet = await projetModifiable(session, projetId, "ressource.affecter");
   const repos = getRepositories();
   const u = await repos.utilisateurs.trouverParId(d.utilisateurId);
-  if (!u || !u.actif || u.role !== Role.MEMBRE_CELLULE) throw new RegleMetierError("Seul un membre de cellule actif peut être affecté.");
+  if (!u || !u.actif || u.role === Role.DIRECTEUR_PROGRAMME) throw new RegleMetierError("Seul un membre actif de la cellule peut être affecté.");
+  if (u.celluleId !== projet.celluleId) throw new RegleMetierError("Vous ne pouvez affecter que des personnes appartenant à la cellule du projet.");
+  if (u.id === projet.porteurId) throw new RegleMetierError("Le porteur du projet fait déjà partie du projet.");
   const jour = aujourdhuiISO();
   const existantes = (await repos.affectations.lister({ projetId, utilisateurId: d.utilisateurId })).filter((a) => estActive(a, jour));
   if (existantes.length) throw new RegleMetierError(`${nomComplet(u)} est déjà affecté(e) à ce projet.`);
@@ -95,6 +109,49 @@ export async function affecterRessource(
   const a = await repos.affectations.creer({ projetId, ...d, dateDebut: jour, dateFin: null });
   await journaliser(session, { action: "ressource.affecter", entiteType: TypeEntite.AFFECTATION, entiteId: a.id, projet, apres: { utilisateur: nomComplet(u), ...d } });
   return `${nomComplet(u)} est affecté(e) au projet.${avertissement(total)}`;
+}
+
+export async function changerPorteurProjet(session: Session, projetId: Id, nouveauPorteurId: Id): Promise<string> {
+  const projet = await projetModifiable(session, projetId, "projet.changerPorteur");
+  const repos = getRepositories();
+  const [nouveau, ancien] = await Promise.all([
+    repos.utilisateurs.trouverParId(nouveauPorteurId),
+    repos.utilisateurs.trouverParId(projet.porteurId),
+  ]);
+  if (!nouveau || !nouveau.actif || nouveau.role === Role.DIRECTEUR_PROGRAMME) {
+    throw new RegleMetierError("Seul un membre actif de la cellule peut être désigné porteur.");
+  }
+  if (nouveau.celluleId !== projet.celluleId) {
+    throw new RegleMetierError("Le porteur doit appartenir à la cellule du projet.");
+  }
+  if (nouveau.id === projet.porteurId) return "Cette personne est déjà porteuse du projet.";
+
+  await repos.projets.modifier(projetId, { porteurId: nouveau.id });
+  await journaliser(session, {
+    action: "projet.changerPorteur",
+    entiteType: TypeEntite.PROJET,
+    entiteId: projetId,
+    projet,
+    avant: { porteurId: projet.porteurId, porteur: nomComplet(ancien) },
+    apres: { porteurId: nouveau.id, porteur: nomComplet(nouveau) },
+  });
+  await notifier({
+    destinataireId: nouveau.id,
+    type: TypeNotification.DEMANDE_A_TRAITER,
+    titre: `Vous êtes porteur du projet : ${projet.nom}`,
+    message: `${nomComplet(session.utilisateur)} vous a désigné porteur du projet ${projet.code}.`,
+    lien: `/projets/${projetId}`,
+  });
+  if (projet.porteurId !== session.utilisateur.id) {
+    await notifier({
+      destinataireId: projet.porteurId,
+      type: TypeNotification.DEMANDE_TRAITEE,
+      titre: `Changement de porteur : ${projet.nom}`,
+      message: `${nomComplet(nouveau)} est désormais porteur du projet ${projet.code}.`,
+      lien: `/projets/${projetId}`,
+    });
+  }
+  return `${nomComplet(nouveau)} est désormais porteur du projet.`;
 }
 
 export async function modifierAffectation(session: Session, affectationId: Id, d: { fonction: string; tauxAllocation: number }): Promise<string> {

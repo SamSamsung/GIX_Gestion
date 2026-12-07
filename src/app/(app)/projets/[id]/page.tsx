@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Diamond, OctagonAlert } from "lucide-react";
-import { exigerPermission } from "@/server/access/session";
+import { exigerPermission, ouAccesRefuse } from "@/server/access/session";
 import { listerBlocagesOuverts } from "@/server/services/blocages";
 import { droitsSurProjet, projetAutorise } from "@/server/services/projet/acces";
 import { obtenirSynthese } from "@/server/services/projet/synthese";
@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "Synthèse du projet" };
 export default async function PageSynthese({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ cree?: string }> }) {
   const session = await exigerPermission("projet.lire");
   const [{ id }, { cree }] = await Promise.all([params, searchParams]);
-  const projet = await projetAutorise(session, id, "projet.lire");
+  const projet = await ouAccesRefuse(() => projetAutorise(session, id, "projet.lire"));
   const droits = droitsSurProjet(session, projet);
   const [s, blocages] = await Promise.all([
     obtenirSynthese(session, id),

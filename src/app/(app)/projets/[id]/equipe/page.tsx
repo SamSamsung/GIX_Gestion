@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { Plus } from "lucide-react";
 import { TAUX_ALLOCATION_MAX } from "@/domain";
-import { exigerPermission } from "@/server/access/session";
+import { exigerPermission, ouAccesRefuse } from "@/server/access/session";
 import { droitsSurProjet, projetAutorise } from "@/server/services/projet/acces";
 import { obtenirEquipe } from "@/server/services/projet/equipe";
-import { actionAffecter, actionModifierAffectation, actionRetirer } from "../../actions";
+import { actionAffecter, actionChangerPorteur, actionModifierAffectation, actionRetirer } from "../../actions";
 import { BoutonAction, Champ, Formulaire } from "@/components/formulaire";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Repli } from "@/components/ui/repli";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -18,24 +18,51 @@ export const metadata: Metadata = { title: "Équipe" };
 export default async function PageEquipe({ params }: { params: Promise<{ id: string }> }) {
   const session = await exigerPermission("ressource.lire");
   const { id } = await params;
-  const projet = await projetAutorise(session, id, "ressource.lire");
+  const projet = await ouAccesRefuse(() => projetAutorise(session, id, "ressource.lire"));
   const droits = droitsSurProjet(session, projet);
-  const { membres, candidats } = await obtenirEquipe(session, id);
+  const { porteur, membres, candidats, candidatsPorteur } = await obtenirEquipe(session, id);
   const peut = droits["ressource.affecter"];
+  const peutChangerPorteur = droits["projet.changerPorteur"];
 
   return (
     <div className="flex flex-col gap-6">
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Porteur du projet</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          <p className="text-sm">
+            <span className="font-medium">{porteur.nom}</span>{" "}
+            <span className="text-muted-foreground">· {porteur.cellule}</span>
+          </p>
+          {peutChangerPorteur &&
+            (candidatsPorteur.length === 0 ? (
+              <p className="text-xs text-muted-foreground">Aucun autre membre actif dans cette cellule.</p>
+            ) : (
+              <Repli titre="Changer le porteur du projet">
+                <Formulaire action={actionChangerPorteur} libelle="Désigner comme porteur" taille="sm" reinitialiser champsCaches={{ projetId: id }}>
+                  <Champ id="chg-porteur" libelle="Nouveau porteur" aide={`Uniquement parmi les membres actifs de la cellule (${porteur.cellule}).`}>
+                    <Select id="chg-porteur" name="porteurId" required defaultValue="">
+                      <option value="" disabled>Choisir…</option>
+                      {candidatsPorteur.map((c) => <option key={c.id} value={c.id}>{c.nom} ({c.role})</option>)}
+                    </Select>
+                  </Champ>
+                </Formulaire>
+              </Repli>
+            ))}
+        </CardContent>
+      </Card>
       {peut && (
         <Repli titre={<span className="flex items-center gap-2"><Plus className="size-4" aria-hidden /> Affecter une personne</span>}>
           {candidats.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Tous les membres de cellule sont déjà affectés.</p>
+            <p className="text-sm text-muted-foreground">Tous les membres de cette cellule sont déjà affectés au projet.</p>
           ) : (
             <Formulaire action={actionAffecter} libelle="Affecter" reinitialiser champsCaches={{ projetId: id }}>
               <div className="grid gap-4 sm:grid-cols-3">
                 <Champ id="aff-user" libelle="Personne">
                   <Select id="aff-user" name="utilisateurId" required defaultValue="">
                     <option value="" disabled>Choisir…</option>
-                    {candidats.map((c) => <option key={c.id} value={c.id}>{c.nom} — {c.cellule}</option>)}
+                    {candidats.map((c) => <option key={c.id} value={c.id}>{c.nom} ({c.role})</option>)}
                   </Select>
                 </Champ>
                 <Champ id="aff-fonction" libelle="Fonction sur le projet">

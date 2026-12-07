@@ -23,7 +23,7 @@ import {
   soumettrePassage,
   type DonneesChangement,
 } from "@/server/services/projet/gouvernance";
-import { affecterRessource, modifierAffectation, retirerRessource } from "@/server/services/projet/equipe";
+import { affecterRessource, changerPorteurProjet, modifierAffectation, retirerRessource } from "@/server/services/projet/equipe";
 import { creerLivrableAttendu, rejeterLivrable, validerLivrable } from "@/server/services/projet/livrables-projet";
 import { publierMeteo } from "@/server/services/projet/meteo";
 import {
@@ -144,6 +144,16 @@ export async function actionModifierAffectation(_: EtatAction, f: FormData) {
 
 export async function actionRetirer(_: EtatAction, f: FormData) {
   return traiter(f, z.object({ projetId: champ.id(), affectationId: champ.id() }), (d, s) => retirerRessource(s, d.affectationId));
+}
+
+export async function actionChangerPorteur(_: EtatAction, f: FormData) {
+  const r = await traiter(
+    f,
+    z.object({ projetId: champ.id(), porteurId: champ.id() }),
+    (d, s) => changerPorteurProjet(s, d.projetId, d.porteurId),
+  );
+  if (r.statut === "succes") revalidatePath("/projets");
+  return r;
 }
 
 // --- Budget -------------------------------------------------------------------------

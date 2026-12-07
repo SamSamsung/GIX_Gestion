@@ -136,7 +136,7 @@ export async function changerActivationModele(session: Session, id: Id, actif: b
   await journaliser(session, { action: "modele.activation", entiteType: TypeEntite.MODELE_PROJET, entiteId: id, avant: { actif: m.actif }, apres: { actif } });
 }
 
-// --- Suppression logique d'un projet (admin uniquement) -----------------------------------
+// --- Suppression logique d'un projet (directeur de programme uniquement) -----------------
 
 export async function supprimerProjet(session: Session, projetId: Id, motif: string) {
   const projet = await chargerProjet(projetId);

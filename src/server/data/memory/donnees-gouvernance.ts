@@ -123,7 +123,7 @@ export function donneesGouvernance(maintenant = new Date()) {
     [-3, [O, O, R, V, R], "Prestation de dédoublonnage commandée.", "Consommation budgétaire supérieure à l'avancement."],
     [-2, [R, R, R, V, R], "Jalon de reprise manqué.", "Budget quasi consommé, arbitrage demandé."],
   ]);
-  serie("prj_outillage", "usr_port_dev", [
+  serie("prj_outillage", "usr_mbr_dev2", [
     [-3, [V, V, V, V, V], "Comparatif des outils lancé.", ""],
     [-2, [V, V, V, V, V], "Ateliers avec les équipes.", ""],
     [-1, [V, V, V, O, V], "Note de cadrage en rédaction.", "Périmètre à confirmer avec l'infrastructure."],
@@ -134,7 +134,7 @@ export function donneesGouvernance(maintenant = new Date()) {
     {
       id: "liv_sat_opp", projetId: "prj_satisfaction", lotId: null, tacheId: null, typeLivrableId: "tyl_opportunite",
       titre: "Fiche d'opportunité", requisPourPhase: "INITIALISATION", statut: StatutLivrable.VALIDE,
-      responsableDepotId: "usr_port_data", validateurId: "usr_dir_client", valideLe: ts(-3), motifRejet: null, ...h,
+      responsableDepotId: "usr_port_data", validateurId: "usr_dir", valideLe: ts(-3), motifRejet: null, ...h,
     },
   ];
 
@@ -152,10 +152,10 @@ export function donneesGouvernance(maintenant = new Date()) {
       });
     });
   };
-  historiquePhases("prj_portail", "EXECUTION", "usr_port_dev", "usr_dir_si", -320);
-  historiquePhases("prj_cloud", "PLANIFICATION", "usr_port_infra", "usr_dir_si", -200);
-  historiquePhases("prj_crm", "EXECUTION", "usr_port_data", "usr_dir_client", -260);
-  historiquePhases("prj_outillage", "CADRAGE", "usr_port_dev", "usr_dir_si", -45);
+  historiquePhases("prj_portail", "EXECUTION", "usr_port_dev", "usr_dir", -320);
+  historiquePhases("prj_cloud", "PLANIFICATION", "usr_port_infra", "usr_dir", -200);
+  historiquePhases("prj_crm", "EXECUTION", "usr_port_data", "usr_dir", -260);
+  historiquePhases("prj_outillage", "CADRAGE", "usr_mbr_dev2", "usr_dir", -45);
   demandesPassagePhase.push({
     id: "dpp_sat_1", projetId: "prj_satisfaction", phaseDepart: "INITIALISATION", phaseCible: "CADRAGE", statut: StatutDemande.SOUMISE,
     instantaneCriteres: [
@@ -175,7 +175,7 @@ export function donneesGouvernance(maintenant = new Date()) {
       justification: "Le volume de doublons (35 %) impose une prestation externe non prévue au cadrage.",
       impacts: "Coût : +30 000 €. Délai : inchangé. Risque qualité réduit.",
       valeurAvant: { type: "BUDGET", budgetTotal: 28_000_000 }, valeurApres: { type: "BUDGET", budgetTotal: 31_000_000 },
-      statut: StatutDemande.APPROUVEE, demandeurId: "usr_port_data", soumiseLe: ts(-30), decideurId: "usr_dir_client", decideeLe: ts(-28),
+      statut: StatutDemande.APPROUVEE, demandeurId: "usr_port_data", soumiseLe: ts(-30), decideurId: "usr_dir", decideeLe: ts(-28),
       commentaireDecision: "Accordé ; aucune autre rallonge possible cette année.", creeLe: ts(-30), modifieLe: ts(-28),
     },
     {
@@ -195,7 +195,7 @@ export function donneesGouvernance(maintenant = new Date()) {
       sujet: "Priorisation des ressources de la cellule Données",
       options: "1) Mener les deux projets en parallèle. 2) Prioriser le référentiel client et décaler le baromètre.",
       decision: "Option 2 : le référentiel client est prioritaire ; le cadrage du baromètre démarrera avec une ressource à mi-temps.",
-      decideurId: "usr_dir_client", decideLe: ts(-14), creeLe: ts(-14), modifieLe: ts(-14),
+      decideurId: "usr_dir", decideLe: ts(-14), creeLe: ts(-14), modifieLe: ts(-14),
     },
   ];
 

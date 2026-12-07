@@ -17,7 +17,6 @@ export interface DroitsAnnuaire {
 }
 
 export const CORRESPONDANCE_GROUPES: Record<string, DroitsAnnuaire> = {
-  "GIX-ADMIN": { role: Role.ADMIN, celluleId: null },
   "GIX-DIRECTEURS": { role: Role.DIRECTEUR_PROGRAMME, celluleId: null },
   "GIX-PORTEURS-DEV": { role: Role.PORTEUR_PROJET, celluleId: "cel_dev" },
   "GIX-PORTEURS-INFRA": { role: Role.PORTEUR_PROJET, celluleId: "cel_infra" },
@@ -28,7 +27,7 @@ export const CORRESPONDANCE_GROUPES: Record<string, DroitsAnnuaire> = {
 };
 
 /** Si une personne est dans plusieurs groupes GIX, le rôle le plus élevé l'emporte. */
-const PRIORITE: Role[] = [Role.ADMIN, Role.DIRECTEUR_PROGRAMME, Role.PORTEUR_PROJET, Role.MEMBRE_CELLULE];
+const PRIORITE: Role[] = [Role.DIRECTEUR_PROGRAMME, Role.PORTEUR_PROJET, Role.MEMBRE_CELLULE];
 
 export function droitsDepuisGroupes(groupes: readonly string[]): DroitsAnnuaire | null {
   const candidats = groupes.map((g) => CORRESPONDANCE_GROUPES[g]).filter((d): d is DroitsAnnuaire => !!d);

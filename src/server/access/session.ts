@@ -2,8 +2,8 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import {
-  aLaPermission,
   autoriser,
+  peutExercer,
   type ContexteRessource,
   type ContexteUtilisateur,
   type Permission,
@@ -40,13 +40,23 @@ export async function exigerSession(): Promise<Session> {
 }
 
 /**
- * Pages : exige que le RÔLE possède la permission (accès à un écran).
+ * Pages : exige que le contexte de l'utilisateur permette la permission (accès à un écran).
  * Le périmètre de chaque donnée est ensuite contrôlé par les services.
  */
 export async function exigerPermission(permission: Permission): Promise<Session> {
   const session = await exigerSession();
-  if (!aLaPermission(session.utilisateur.role, permission)) redirect("/acces-refuse");
+  if (!peutExercer(session.contexte, permission)) redirect("/acces-refuse");
   return session;
+}
+
+/** Pages : redirige vers /acces-refuse si le service lève AccesRefuseError. */
+export async function ouAccesRefuse<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof AccesRefuseError) redirect("/acces-refuse");
+    throw e;
+  }
 }
 
 /** Services : contrôle rôle + périmètre sur une ressource précise. */

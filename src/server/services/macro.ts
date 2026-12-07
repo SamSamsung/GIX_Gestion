@@ -8,8 +8,8 @@ import {
   StatutTache,
   TypeEntite,
   TypeNotification,
-  aLaPermission,
   autoriser,
+  peutExercer,
   type Permission,
   type Centimes,
   type EtatMeteo,
@@ -89,7 +89,7 @@ export interface TableauDeBord {
 
 /** Permission sans ressource précise : le périmètre est appliqué ensuite par filtreProjets. */
 function exigerRole(session: Session, permission: Permission) {
-  if (!aLaPermission(session.utilisateur.role, permission)) throw new AccesRefuseError("Votre rôle ne permet pas d'accéder à cette vue.");
+  if (!peutExercer(session.contexte, permission)) throw new AccesRefuseError("Votre rôle ne permet pas d'accéder à cette vue.");
 }
 
 const pourcentage = (n: number, total: number) => (total === 0 ? 100 : Math.round((n / total) * 100));
@@ -99,11 +99,7 @@ export async function obtenirTableauDeBord(session: Session): Promise<TableauDeB
   const repos = getRepositories();
   const projets = await repos.projets.lister(filtreProjets(session.contexte, "tableauBord.lire"), { trierPar: "code" });
   const ids = projets.map((p) => p.id);
-  const programmeIds = [...new Set(projets.map((p) => p.programmeId))];
-  const programmesVisibles = await repos.programmes.lister(
-    session.contexte.role === "DIRECTEUR_PROGRAMME" ? { id: [...session.contexte.programmesDiriges] } : undefined,
-    { trierPar: "code" },
-  );
+  const programmesVisibles = await repos.programmes.lister(undefined, { trierPar: "code" });
   const [taches, lignes, jalons, risques, dpp, dch, porteurs, directeurs, etats] = await Promise.all([
     repos.taches.lister({ projetId: ids }),
     repos.lignesBudget.lister({ projetId: ids }),
@@ -156,23 +152,21 @@ export async function obtenirTableauDeBord(session: Session): Promise<TableauDeB
     };
   });
 
-  const programmes: SyntheseProgramme[] = programmesVisibles
-    .filter((pg) => programmeIds.includes(pg.id) || session.contexte.programmesDiriges.has(pg.id))
-    .map((pg) => {
-      const ps = lignesProjets.filter((l) => l.programmeId === pg.id);
-      const meteo = { VERT: 0, ORANGE: 0, ROUGE: 0, AUCUNE: 0 };
-      for (const l of ps) meteo[l.meteo ?? "AUCUNE"]++;
-      return {
-        id: pg.id,
-        code: pg.code,
-        nom: pg.nom,
-        directeur: nom.get(pg.directeurId) ?? "—",
-        projets: ps,
-        meteo,
-        budgetReference: ps.reduce((s, l) => s + (l.budgetReference ?? 0), 0),
-        budgetConsomme: ps.reduce((s, l) => s + l.budgetConsomme, 0),
-      };
-    });
+  const programmes: SyntheseProgramme[] = programmesVisibles.map((pg) => {
+    const ps = lignesProjets.filter((l) => l.programmeId === pg.id);
+    const meteo = { VERT: 0, ORANGE: 0, ROUGE: 0, AUCUNE: 0 };
+    for (const l of ps) meteo[l.meteo ?? "AUCUNE"]++;
+    return {
+      id: pg.id,
+      code: pg.code,
+      nom: pg.nom,
+      directeur: nom.get(pg.directeurId) ?? "—",
+      projets: ps,
+      meteo,
+      budgetReference: ps.reduce((s, l) => s + (l.budgetReference ?? 0), 0),
+      budgetConsomme: ps.reduce((s, l) => s + l.budgetConsomme, 0),
+    };
+  });
 
   const actifs = lignesProjets.filter((l) => l.statut === StatutProjet.ACTIF);
   const enRetard = actifs.filter((l) => l.jalonsClesEnRetard > 0 || l.finDepassee || l.tachesEnRetard > 2).length;
@@ -267,8 +261,7 @@ export interface ArbitrageVue {
 export async function listerArbitrages(session: Session): Promise<ArbitrageVue[]> {
   exigerRole(session, "arbitrage.lire");
   const repos = getRepositories();
-  const filtre = session.contexte.role === "DIRECTEUR_PROGRAMME" ? { programmeId: [...session.contexte.programmesDiriges] } : undefined;
-  const arbitrages = await repos.arbitrages.lister(filtre, { trierPar: "decideLe", ordre: "desc" });
+  const arbitrages = await repos.arbitrages.lister(undefined, { trierPar: "decideLe", ordre: "desc" });
   const [programmes, projets, users] = await Promise.all([
     repos.programmes.lister(),
     repos.projets.lister({ id: [...new Set(arbitrages.flatMap((a) => a.projetIds))] }),
@@ -372,7 +365,7 @@ export async function deciderArbitrage(session: Session, d: DonneesArbitrage): P
 export async function optionsArbitrage(session: Session) {
   const repos = getRepositories();
   const projets = await repos.projets.lister(filtreProjets(session.contexte, "arbitrage.decider"), { trierPar: "code" });
-  const programmes = await repos.programmes.lister({ id: [...new Set([...projets.map((p) => p.programmeId), ...session.contexte.programmesDiriges])] }, { trierPar: "code" });
+  const programmes = await repos.programmes.lister(undefined, { trierPar: "code" });
   return programmes
     .filter((pg) => autoriser(session.contexte, "arbitrage.decider", { programmeId: pg.id }).autorise)
     .map((pg) => ({

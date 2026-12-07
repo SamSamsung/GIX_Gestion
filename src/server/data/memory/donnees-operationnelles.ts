@@ -68,7 +68,7 @@ export function donneesOperationnelles(maintenant = new Date()) {
     tache("tac_por_conges", "lot_por_2", "Formulaire de demande de congés", ["usr_mbr_dev1"], EN_REVUE, 100, 1, 12),
     tache("tac_por_api_rh", "lot_por_2", "Connecteur API demandes RH", ["usr_mbr_dev2"], BLOQUEE, 40, 3, 32),
     tache("tac_por_charge", "lot_por_3", "Tests de charge", ["usr_mbr_dev1", "usr_mbr_dev2"], A_FAIRE, 0, 30, 20),
-    tache("tac_out_comparatif", "lot_out_1", "Comparatif des outils d'intégration continue", ["usr_mbr_dev2"], EN_COURS, 50, 7, 16),
+    tache("tac_out_comparatif", "lot_out_1", "Comparatif des outils d'intégration continue", ["usr_port_dev"], EN_COURS, 50, 7, 16),
     tache("tac_clo_inventaire", "lot_clo_1", "Inventaire des 40 applications", ["usr_mbr_infra"], EN_COURS, 75, 4, 30),
     tache("tac_clo_dimension", "lot_clo_1", "Dimensionnement des machines virtuelles", ["usr_mbr_infra"], A_FAIRE, 0, 14, 24),
     tache("tac_crm_doublons", "lot_crm_1", "Dédoublonnage des fichiers clients", ["usr_mbr_data"], EN_COURS, 45, -5, 40),
@@ -81,7 +81,8 @@ export function donneesOperationnelles(maintenant = new Date()) {
   const saisiesTemps: SaisieTemps[] = [];
   const planning: Record<string, [string, number][]> = {
     usr_mbr_dev1: [["tac_por_recherche", 4], ["tac_por_sso", 3]],
-    usr_mbr_dev2: [["tac_por_api_rh", 3.5], ["tac_out_comparatif", 3.5]],
+    usr_mbr_dev2: [["tac_por_api_rh", 7]],
+    usr_port_dev: [["tac_out_comparatif", 2]],
     usr_mbr_infra: [["tac_clo_inventaire", 7]],
     usr_mbr_data: [["tac_crm_doublons", 6.5]],
   };
@@ -127,8 +128,8 @@ export function donneesOperationnelles(maintenant = new Date()) {
       motifRejet: "Il manque le schéma des flux et la gestion de la déconnexion. Merci de compléter la section 3.",
     }),
     livrable("liv_por_recette", "prj_portail", "tyl_recette", "PV de recette", ATTENDU, "usr_port_dev", { requisPourPhase: "EXECUTION" }),
-    livrable("liv_out_comparatif", "prj_outillage", "tyl_technique", "Comparatif des outils CI/CD", ATTENDU, "usr_mbr_dev2", { tacheId: "tac_out_comparatif" }),
-    livrable("liv_out_cadrage", "prj_outillage", "tyl_cadrage", "Note de cadrage", ATTENDU, "usr_port_dev", { requisPourPhase: "CADRAGE" }),
+    livrable("liv_out_comparatif", "prj_outillage", "tyl_technique", "Comparatif des outils CI/CD", ATTENDU, "usr_port_dev", { tacheId: "tac_out_comparatif" }),
+    livrable("liv_out_cadrage", "prj_outillage", "tyl_cadrage", "Note de cadrage", ATTENDU, "usr_mbr_dev2", { requisPourPhase: "CADRAGE" }),
     livrable("liv_clo_inventaire", "prj_cloud", "tyl_technique", "Inventaire applicatif", ATTENDU, "usr_mbr_infra", { tacheId: "tac_clo_inventaire" }),
     livrable("liv_clo_planning", "prj_cloud", "tyl_planning", "Planning de référence", ATTENDU, "usr_port_infra", { requisPourPhase: "PLANIFICATION" }),
     livrable("liv_crm_doublons", "prj_crm", "tyl_technique", "Rapport de dédoublonnage", DEPOSE, "usr_mbr_data", { tacheId: "tac_crm_doublons" }),
