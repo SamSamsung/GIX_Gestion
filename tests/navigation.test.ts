@@ -25,11 +25,11 @@ describe("navigation par rôle", () => {
     expect(avecSuivi.map((s) => s.titre)).toEqual(["Vue Chef de cellule", "Vue Cellule", "Suivi de projet"]);
   });
 
-  it("le suiveur de projet dispose de la Vue Suiveur de projet et de la Vue Cellule sans création de projet ni tests subjectifs", () => {
+  it("le suiveur de projet dispose de la Vue Suiveur de projet et de la Vue Cellule avec création de projet, sans tests subjectifs", () => {
     const suiveur = navigationPour(Role.SUIVEUR_PROJET);
     expect(suiveur.map((s) => s.titre)).toEqual(["Vue Suiveur de projet", "Vue Cellule"]);
     const suivHrefs = suiveur.flatMap((s) => s.entrees).map((e) => e.href);
-    expect(suivHrefs).not.toContain("/projets/nouveau");
+    expect(suivHrefs).toContain("/projets/nouveau");
     expect(suivHrefs).not.toContain("/essais");
   });
 
@@ -37,7 +37,7 @@ describe("navigation par rôle", () => {
     const sansSuivi = navigationPour(Role.MEMBRE_CELLULE);
     expect(sansSuivi.map((s) => s.titre)).toEqual(["Vue Cellule"]);
     const hrefs = sansSuivi.flatMap((s) => s.entrees).map((e) => e.href);
-    expect(hrefs).not.toContain("/projets/nouveau");
+    expect(hrefs).toContain("/projets/nouveau");
     expect(hrefs).not.toContain("/essais");
 
     const avecSuivi = navigationPour({ role: Role.MEMBRE_CELLULE, projetsSuivis: new Set(["p1"]), projetsPortes: new Set() });

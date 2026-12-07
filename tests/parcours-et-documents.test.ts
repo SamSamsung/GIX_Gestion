@@ -81,22 +81,65 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     const opts = await obtenirOptionsSTB(op1);
     expect(opts.cellules.length).toBeGreaterThanOrEqual(3);
     expect((await obtenirOptionsSTB(chefDev)).cellules.map((c) => c.id)).toEqual(["cel_dev"]);
+    expect((await obtenirOptionsSTB(lea)).cellules.map((c) => c.id)).toEqual(["cel_dev"]);
+    expect((await obtenirOptionsSTB(julien)).cellules.map((c) => c.id)).toEqual(["cel_dev"]);
     await expect(obtenirOptionsSTB(sa)).rejects.toThrow(AccesRefuseError);
-    await expect(obtenirOptionsSTB(lea)).rejects.toThrow(AccesRefuseError);
-    await expect(obtenirOptionsSTB(julien)).rejects.toThrow(AccesRefuseError);
     await expect(
       soumettreNouveauBesoinSTB(lea, {
-        nom: "Projet non autorisé membre",
-        celluleId: "cel_dev",
+        nom: "Projet hors cellule membre",
+        celluleId: "cel_data",
         serviceDemandeur: "Cellule",
         contexte: "",
-        besoinFonctionnel: "Besoin qui ne doit pas être créé par un membre.",
+        besoinFonctionnel: "Un membre ne peut pas créer dans une autre cellule.",
         utilisateursCibles: "",
         contraintesTechniques: "",
         urgence: "NORMALE",
         dateSouhaitee: null,
       }),
     ).rejects.toThrow(AccesRefuseError);
+
+    // Un membre de cellule peut créer un projet/STB dans sa cellule : il devient porteur et seul éditeur de la STB
+    const chefDep = await sessionDe(repos, "usr_chef_dep");
+    const { projetId: idMembre } = await soumettreNouveauBesoinSTB(lea, {
+      nom: "Automatisation tests unitaires",
+      celluleId: "cel_dev",
+      programmeId: "prg_si",
+      serviceDemandeur: "Cellule Développement",
+      contexte: "Gain de fiabilité sur les livraisons",
+      besoinFonctionnel: "Exécuter la suite de tests automatisés à chaque fusion.",
+      utilisateursCibles: "Développeurs de la cellule",
+      contraintesTechniques: "Exécution interne",
+      urgence: "NORMALE",
+      dateSouhaitee: null,
+    });
+    const projMembre = await repos.projets.trouverParId(idMembre);
+    expect(projMembre?.porteurId).toBe("usr_mbr_dev1");
+    expect(projMembre?.suiveurId).toBe("usr_suiv_dev");
+    const leaApres = await sessionDe(repos, "usr_mbr_dev1");
+    expect((await obtenirParcoursProjet(leaApres, idMembre)).droitsParcours.peutEditerSTB).toBe(true);
+    await enregistrerSTB(leaApres, idMembre, {
+      serviceDemandeur: "Cellule Développement",
+      contexte: "Précision par Léa (porteur)",
+      besoinFonctionnel: "Exécuter la suite de tests automatisés à chaque fusion.",
+      utilisateursCibles: "Développeurs",
+      contraintesTechniques: "Exécution interne",
+      urgence: "NORMALE",
+      dateSouhaitee: null,
+    });
+    for (const tiers of [julien, chefDev, sa, chefDep]) {
+      expect((await obtenirParcoursProjet(tiers, idMembre)).droitsParcours.peutEditerSTB).toBe(false);
+      await expect(
+        enregistrerSTB(tiers, idMembre, {
+          serviceDemandeur: "Tiers",
+          contexte: "",
+          besoinFonctionnel: "Tentative non autorisée sur STB de Léa.",
+          utilisateursCibles: "",
+          contraintesTechniques: "",
+          urgence: "NORMALE",
+          dateSouhaitee: null,
+        }),
+      ).rejects.toThrow(AccesRefuseError);
+    }
 
     const { projetId } = await soumettreNouveauBesoinSTB(op1, {
       nom: "Borne d'accueil atelier",

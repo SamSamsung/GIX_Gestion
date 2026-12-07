@@ -26,6 +26,8 @@ export interface OptionsCreation {
   programmes: { id: Id; nom: string; portefeuille: string }[];
   /** Acteurs cellule : cellule imposée. Chef de département : cellules et suiveurs au choix. */
   celluleImposee: { id: Id; libelle: string } | null;
+  peutChoisirSuiveur: boolean;
+  suiveurParDefaut: { id: Id; nom: string } | null;
   cellules: { id: Id; libelle: string; suiveurs: { id: Id; nom: string }[] }[];
   porteurs: { id: Id; nom: string }[];
 }
@@ -52,6 +54,18 @@ export async function optionsCreation(session: Session): Promise<OptionsCreation
   const porteurs = utilisateurs.filter((u) => u.role === Role.PORTEUR_PROJET);
   const estActeurCellule = utilisateur.role !== Role.CHEF_DEPARTEMENT;
   const celluleUser = cellules.find((c) => c.id === utilisateur.celluleId);
+  const peutChoisirSuiveur = peutExercer(contexte, "projet.changerSuiveur");
+  let suiveurParDefaut: { id: Id; nom: string } | null = null;
+  if (estActeurCellule && celluleUser) {
+    const membresCelluleUser = membresCellule.filter((u) => u.celluleId === celluleUser.id);
+    const suivDefaut =
+      utilisateur.role === Role.SUIVEUR_PROJET || utilisateur.role === Role.CHEF_CELLULE
+        ? utilisateur
+        : (membresCelluleUser.find((u) => u.role === Role.SUIVEUR_PROJET) ??
+          membresCelluleUser.find((u) => u.role === Role.CHEF_CELLULE) ??
+          utilisateur);
+    suiveurParDefaut = { id: suivDefaut.id, nom: nomComplet(suivDefaut) };
+  }
   return {
     modeles: modeles.map((m) => ({
       id: m.id,
@@ -63,6 +77,8 @@ export async function optionsCreation(session: Session): Promise<OptionsCreation
     })),
     programmes: programmesOk.map((p) => ({ id: p.id, nom: p.nom, portefeuille: ptf.get(p.portefeuilleId) ?? "" })),
     celluleImposee: estActeurCellule && celluleUser ? { id: celluleUser.id, libelle: celluleUser.libelle } : null,
+    peutChoisirSuiveur,
+    suiveurParDefaut,
     cellules: cellules.map((c) => ({
       id: c.id,
       libelle: c.libelle,
@@ -105,9 +121,25 @@ export async function creerProjet(session: Session, d: DonneesCreation): Promise
     throw new AccesRefuseError(estActeurCellule ? "Vous ne pouvez créer un projet que dans votre cellule." : decision.raison);
   }
 
+  const peutChoisirSuiveur = autoriser(contexte, "projet.changerSuiveur", { celluleId }).autorise;
   let suiveurId = d.suiveurId;
-  if (!suiveurId && estActeurCellule) {
+  if (peutChoisirSuiveur) {
+    if (!suiveurId && estActeurCellule) {
+      suiveurId = utilisateur.id;
+    }
+  } else if (utilisateur.role === Role.SUIVEUR_PROJET) {
     suiveurId = utilisateur.id;
+  } else {
+    const membresCellule = await repos.utilisateurs.lister({
+      role: [Role.MEMBRE_CELLULE, Role.SUIVEUR_PROJET, Role.CHEF_CELLULE],
+      celluleId,
+      actif: true,
+    });
+    const suivDefaut =
+      membresCellule.find((u) => u.role === Role.SUIVEUR_PROJET) ??
+      membresCellule.find((u) => u.role === Role.CHEF_CELLULE) ??
+      utilisateur;
+    suiveurId = suivDefaut.id;
   }
   if (!suiveurId) throw new RegleMetierError("Choisissez le suiveur du projet.");
 

@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { LienExterne } from "@/components/macro/filtre-portefeuille";
 import { Kpi } from "@/components/projet/kpi";
 import { MeteoBadge } from "@/components/projet/meteo-badge";
-import { PhaseBadge } from "@/components/projet/phase-badge";
+import { BadgesParcoursCompact } from "@/components/parcours/badges-parcours";
 import { RepartitionMeteo } from "@/components/macro/repartition-meteo";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -225,7 +225,7 @@ function TableProjets({ lignes }: { lignes: LigneProjetMacro[] }) {
       <TableHeader>
         <TableRow className="hover:bg-transparent">
           <TableHead className="pl-6">Projet</TableHead>
-          <TableHead>Phase</TableHead>
+          <TableHead>Parcours</TableHead>
           <TableHead>Météo</TableHead>
           <TableHead className="hidden md:table-cell">Avancement</TableHead>
           <TableHead className="hidden md:table-cell">Budget</TableHead>
@@ -244,7 +244,7 @@ function TableProjets({ lignes }: { lignes: LigneProjetMacro[] }) {
                 {l.porteur && ` · Porteur : ${l.porteur}`}
               </p>
             </TableCell>
-            <TableCell><PhaseBadge phase={l.phase} /></TableCell>
+            <TableCell><BadgesParcoursCompact parcours={l.parcours} /></TableCell>
             <TableCell>
               <MeteoBadge meteo={l.meteo} />
               <p className={cn("mt-1 text-xs", l.etatMeteo === "EN_RETARD" ? "text-red-700" : "text-muted-foreground")}>{LIBELLE_ETAT_METEO[l.etatMeteo]}</p>

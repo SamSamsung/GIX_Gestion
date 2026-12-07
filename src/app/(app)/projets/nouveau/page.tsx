@@ -12,7 +12,10 @@ export default async function Page() {
   const options = await optionsCreation(session);
   return (
     <>
-      <PageHeader titre="Nouveau projet" description="Tout projet est créé à partir d'un modèle standardisé et démarre en Initialisation." />
+      <PageHeader
+        titre="Nouveau projet"
+        description="Créez un projet à partir d'un modèle standardisé : vous en devenez le porteur de projet pour sa STB (sauf si vous désignez un opérateur demandeur)."
+      />
       <AssistantCreation options={options} action={actionCreerProjet} />
     </>
   );

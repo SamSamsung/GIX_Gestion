@@ -15,6 +15,8 @@ interface Options {
   modeles: { id: string; nom: string; description: string; lots: string[]; jalons: string[]; livrables: string[] }[];
   programmes: { id: string; nom: string; portefeuille: string }[];
   celluleImposee: { id: string; libelle: string } | null;
+  peutChoisirSuiveur: boolean;
+  suiveurParDefaut: { id: string; nom: string } | null;
   cellules: { id: string; libelle: string; suiveurs: { id: string; nom: string }[] }[];
   porteurs: { id: string; nom: string }[];
 }
@@ -34,7 +36,7 @@ export function AssistantCreation({ options, action }: { options: Options; actio
     modeleId: options.modeles.length === 1 ? options.modeles[0]!.id : "",
     programmeId: options.programmes.length === 1 ? options.programmes[0]!.id : "",
     celluleId: cellInit,
-    suiveurId: cellObjInit?.suiveurs[0]?.id ?? "",
+    suiveurId: options.suiveurParDefaut?.id ?? cellObjInit?.suiveurs[0]?.id ?? "",
     porteurId: "",
     nom: "",
     description: "",
@@ -52,7 +54,7 @@ export function AssistantCreation({ options, action }: { options: Options; actio
     modele ? [] : ["un modèle de projet"],
     [
       ...(options.celluleImposee ? [] : cellule ? [] : ["la cellule"]),
-      ...(suiveur ? [] : ["le suiveur de projet"]),
+      ...(options.peutChoisirSuiveur && !suiveur ? ["le suiveur de projet"] : []),
     ],
     [
       ...(v.nom.trim().length >= 3 ? [] : ["le nom (3 caractères minimum)"]),
@@ -135,13 +137,20 @@ export function AssistantCreation({ options, action }: { options: Options; actio
                   </Select>
                 </div>
               )}
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="c-suiv">Suiveur de projet</Label>
-                <Select id="c-suiv" value={v.suiveurId} onChange={maj("suiveurId")} disabled={!cellule}>
-                  <option value="">{cellule ? (cellule.suiveurs.length ? "— Choisir —" : "Aucun membre dans cette cellule") : "Choisissez d'abord la cellule"}</option>
-                  {cellule?.suiveurs.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}
-                </Select>
-              </div>
+              {options.peutChoisirSuiveur ? (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="c-suiv">Suiveur de projet</Label>
+                  <Select id="c-suiv" value={v.suiveurId} onChange={maj("suiveurId")} disabled={!cellule}>
+                    <option value="">{cellule ? (cellule.suiveurs.length ? "— Choisir —" : "Aucun membre dans cette cellule") : "Choisissez d'abord la cellule"}</option>
+                    {cellule?.suiveurs.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}
+                  </Select>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground sm:col-span-2">
+                  Suiveur de projet : <strong className="text-foreground">{options.suiveurParDefaut?.nom ?? "désigné par le chef de cellule"}</strong>{" "}
+                  <span className="text-xs">(modifiable par le chef de cellule)</span>.
+                </p>
+              )}
               <div className="flex flex-col gap-1.5 sm:col-span-2">
                 <Label htmlFor="c-port">Porteur de projet (opérateur demandeur) <span className="font-normal text-muted-foreground">(facultatif)</span></Label>
                 <Select id="c-port" value={v.porteurId} onChange={maj("porteurId")}>
@@ -180,7 +189,8 @@ export function AssistantCreation({ options, action }: { options: Options; actio
                 <dt className="text-muted-foreground">Modèle</dt><dd>{modele.nom}</dd>
                 <dt className="text-muted-foreground">Programme</dt><dd>{programme?.nom ?? "Hors programme"}</dd>
                 <dt className="text-muted-foreground">Cellule</dt><dd>{options.celluleImposee?.libelle ?? cellule?.libelle}</dd>
-                <dt className="text-muted-foreground">Suiveur de projet</dt><dd>{suiveur?.nom}</dd>
+                <dt className="text-muted-foreground">Suiveur de projet</dt>
+                <dd>{options.peutChoisirSuiveur ? suiveur?.nom : (options.suiveurParDefaut?.nom ?? "Désigné par le chef de cellule")}</dd>
                 <dt className="text-muted-foreground">Porteur de projet</dt><dd>{porteur?.nom ?? "Moi-même (créateur)"}</dd>
                 <dt className="text-muted-foreground">Nom</dt><dd className="font-medium">{v.nom}</dd>
                 <dt className="text-muted-foreground">Objectifs</dt><dd className="whitespace-pre-line">{v.objectifs}</dd>
@@ -193,7 +203,9 @@ export function AssistantCreation({ options, action }: { options: Options; actio
                   <li>Jalons : {modele.jalons.join(", ")}</li>
                   <li>Livrables attendus : {modele.livrables.join(", ")}</li>
                 </ul>
-                <p className="mt-2 text-muted-foreground">Le projet démarre en phase <strong>Initialisation</strong>.</p>
+                <p className="mt-2 text-muted-foreground">
+                  Une fois créé, le porteur de projet pourra rédiger et soumettre la <strong>STB</strong> dans l&apos;onglet <strong>Parcours &amp; Frise</strong>.
+                </p>
               </div>
               <RetourAction etat={etat} />
               <div className="flex flex-wrap gap-2">

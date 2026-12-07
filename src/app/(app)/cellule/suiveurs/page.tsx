@@ -6,7 +6,7 @@ import { listerProjetsPourAssignationSuiveurs } from "@/server/services/projet/e
 import { actionChangerSuiveur } from "@/app/(app)/projets/actions";
 import { Formulaire } from "@/components/formulaire";
 import { PageHeader } from "@/components/page-header";
-import { Badge } from "@/components/ui/badge";
+import { BadgesParcoursCompact } from "@/components/parcours/badges-parcours";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -31,8 +31,8 @@ export default async function PageAssignerSuiveurs() {
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead>Projet</TableHead>
-                <TableHead className="hidden md:table-cell">Phase</TableHead>
-                <TableHead className="hidden md:table-cell">Porteur (opérateur)</TableHead>
+                <TableHead className="hidden md:table-cell">Parcours</TableHead>
+                <TableHead className="hidden md:table-cell">Porteur de projet</TableHead>
                 <TableHead>Suiveur actuel</TableHead>
                 <TableHead className="text-right">Désigner un suiveur</TableHead>
               </TableRow>
@@ -49,7 +49,7 @@ export default async function PageAssignerSuiveurs() {
                     </p>
                   </TableCell>
                   <TableCell className="hidden md:table-cell">
-                    <Badge variant="outline">{p.phase}</Badge>
+                    <BadgesParcoursCompact parcours={p.parcours} />
                   </TableCell>
                   <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
                     {p.porteurNom ?? "—"}

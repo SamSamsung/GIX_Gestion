@@ -48,10 +48,11 @@ describe("matrice des droits", () => {
     }
   });
 
-  it("le membre de cellule dispose de droits étendus d'exécution sans gestion des rôles d'équipe ni création de projet", () => {
+  it("le membre de cellule dispose des droits étendus et de création projet/STB dans sa cellule, sans gestion des rôles d'équipe", () => {
     const m = ctx({ role: Role.MEMBRE_CELLULE, celluleId: "c1" });
     for (const perm of [
       "projet.lire",
+      "projet.creer",
       "projet.modifier",
       "tache.lire",
       "tache.creer",
@@ -68,6 +69,7 @@ describe("matrice des droits", () => {
       "meteo.publier",
       "gate.soumettre",
       "changement.soumettre",
+      "stb.creer",
       "marche.editerCCTP",
       "essai.gerer",
       "ficheDescriptive.telecharger",
@@ -76,8 +78,6 @@ describe("matrice des droits", () => {
       expect(autoriser(m, perm, { projetId: "p2", celluleId: "c2" }).autorise, `c2:${perm}`).toBe(false);
     }
     for (const perm of [
-      "projet.creer",
-      "stb.creer",
       "ressource.affecter",
       "gate.valider",
       "changement.approuver",
@@ -102,12 +102,14 @@ describe("matrice des droits", () => {
       expect(autoriser(m, perm, { projetId: "p2", celluleId: "c1" }).autorise, `p2:${perm}`).toBe(true);
       expect(autoriser(m, perm, { projetId: "p1", celluleId: "c1" }).autorise, `p1:${perm}`).toBe(false);
     }
-    expect(autoriser(m, "projet.creer", { projetId: "p2", celluleId: "c1" }).autorise).toBe(false);
-    expect(autoriser(m, "stb.creer", { projetId: "p2", celluleId: "c1" }).autorise).toBe(false);
+    expect(autoriser(m, "projet.creer", { projetId: "p2", celluleId: "c1" }).autorise).toBe(true);
+    expect(autoriser(m, "stb.creer", { projetId: "p2", celluleId: "c1" }).autorise).toBe(true);
+    expect(autoriser(m, "projet.creer", { projetId: "p2", celluleId: "c2" }).autorise).toBe(false);
+    expect(autoriser(m, "stb.creer", { projetId: "p2", celluleId: "c2" }).autorise).toBe(false);
     expect(autoriser(m, "livrable.validerAdmin", { projetId: "p2", celluleId: "c1" }).autorise).toBe(false);
   });
 
-  it("le suiveur de projet gère l'équipe, valide gates/changements/livrables techniques sur ses projets suivis, sans créer de projet", () => {
+  it("le suiveur de projet crée dans sa cellule et gère équipe/validations sur ses projets suivis", () => {
     const s = ctx({ role: Role.SUIVEUR_PROJET, celluleId: "c1", projetsSuivis: new Set(["p1"]) });
     expect(autoriser(s, "ressource.affecter", { projetId: "p1", celluleId: "c1" }).autorise).toBe(true);
     expect(autoriser(s, "ressource.affecter", { projetId: "p2", celluleId: "c1" }).autorise).toBe(false);
@@ -117,8 +119,10 @@ describe("matrice des droits", () => {
     expect(autoriser(s, "livrable.valider", { projetId: "p1", celluleId: "c1" }).autorise).toBe(true);
     expect(autoriser(s, "livrable.validerAdmin", { projetId: "p1", celluleId: "c1" }).autorise).toBe(false);
     expect(autoriser(s, "projet.changerSuiveur", { projetId: "p1", celluleId: "c1" }).autorise).toBe(false);
-    expect(autoriser(s, "projet.creer", { projetId: "p1", celluleId: "c1" }).autorise).toBe(false);
-    expect(autoriser(s, "stb.creer", { projetId: "p1", celluleId: "c1" }).autorise).toBe(false);
+    expect(autoriser(s, "projet.creer", { projetId: "p1", celluleId: "c1" }).autorise).toBe(true);
+    expect(autoriser(s, "stb.creer", { projetId: "p1", celluleId: "c1" }).autorise).toBe(true);
+    expect(autoriser(s, "projet.creer", { projetId: "p2", celluleId: "c2" }).autorise).toBe(false);
+    expect(autoriser(s, "stb.creer", { projetId: "p2", celluleId: "c2" }).autorise).toBe(false);
     expect(autoriser(s, "essai.repondreSubjectif", { projetId: "p1", celluleId: "c1" }).autorise).toBe(false);
   });
 

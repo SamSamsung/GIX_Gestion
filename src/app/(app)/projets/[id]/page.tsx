@@ -33,8 +33,8 @@ export default async function PageSynthese({ params, searchParams }: { params: P
       {cree && (
         <Alert variant="succes">
           <p>
-            Projet créé à partir du modèle. Il démarre en <strong>Initialisation</strong> : complétez la fiche, déposez la fiche
-            d&apos;opportunité, puis demandez le passage en Cadrage.
+            Projet créé à partir du modèle. Complétez la fiche et rédigez la <strong>STB</strong> dans l&apos;onglet{" "}
+            <strong>Parcours &amp; Frise</strong> pour lancer les branches administrative et d&apos;essais.
           </p>
         </Alert>
       )}

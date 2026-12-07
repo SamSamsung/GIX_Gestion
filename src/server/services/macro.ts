@@ -2,6 +2,8 @@ import "server-only";
 import {
   Meteo,
   SEUIL_CRITICITE_ELEVEE,
+  StatutBrancheAdmin,
+  StatutBrancheEssais,
   StatutDemande,
   StatutProjet,
   StatutRisque,
@@ -9,6 +11,7 @@ import {
   TypeEntite,
   TypeNotification,
   autoriser,
+  estPointNonRetourFinancement,
   peutExercer,
   type Permission,
   type Centimes,
@@ -25,6 +28,7 @@ import { journaliser } from "./audit";
 import { chargerProjet, nomComplet } from "./commun";
 import { RegleMetierError } from "./erreurs";
 import { notifier } from "./notifications";
+import type { ResumeParcours } from "./projets";
 import { etatsMeteo } from "./projet/meteo";
 import { avancementPondere } from "./projet/synthese";
 
@@ -42,6 +46,7 @@ export interface LigneProjetMacro {
   couleur: string;
   url: string | null;
   phase: Phase;
+  parcours: ResumeParcours;
   statut: StatutProjet;
   meteo: Meteo | null;
   etatMeteo: EtatMeteo;
@@ -124,7 +129,7 @@ export async function obtenirTableauDeBord(session: Session): Promise<TableauDeB
       ...programmesVisibles.map((p) => p.chefDepartementId),
     ]),
   ];
-  const [taches, lignes, jalons, risques, dpp, dch, saisies, users, etats] = await Promise.all([
+  const [taches, lignes, jalons, risques, dpp, dch, saisies, users, etats, parcoursListe] = await Promise.all([
     repos.taches.lister({ projetId: ids }),
     repos.lignesBudget.lister({ projetId: ids }),
     repos.jalons.lister({ projetId: ids, estCle: true }),
@@ -134,7 +139,9 @@ export async function obtenirTableauDeBord(session: Session): Promise<TableauDeB
     repos.saisiesTemps.lister({ projetId: ids }),
     userIds.length ? repos.utilisateurs.lister({ id: userIds }) : Promise.resolve([]),
     etatsMeteo(projets),
+    repos.parcours.lister({ projetId: ids }),
   ]);
+  const parcMap = new Map(parcoursListe.map((d) => [d.projetId, d]));
   const jour = aujourdhuiISO();
   const nom = new Map(users.map((u) => [u.id, nomComplet(u)]));
   const parProjet = <T extends { projetId: Id }>(xs: T[]) => {
@@ -153,6 +160,7 @@ export async function obtenirTableauDeBord(session: Session): Promise<TableauDeB
     const taux = ref ? Math.round((consomme / ref) * 100) : null;
     const dateFin = p.reference?.dateFin ?? p.dateFin;
     const heuresLoguees = (sP.get(p.id) ?? []).reduce((s, x) => s + x.heures, 0);
+    const d = parcMap.get(p.id);
     return {
       id: p.id,
       code: p.code,
@@ -163,6 +171,23 @@ export async function obtenirTableauDeBord(session: Session): Promise<TableauDeB
       couleur: p.couleur,
       url: p.url,
       phase: p.phase,
+      parcours: d
+        ? {
+            stbSoumis: d.stb.soumis,
+            cdcStatut: d.cdc.statut,
+            statutAdmin: d.statutAdmin,
+            statutEssais: d.statutEssais,
+            acteEngagementSigne: estPointNonRetourFinancement(d),
+            campagneSubjectiveOuverte: d.programmeEssai.campagneSubjectiveStatut === "OUVERTE",
+          }
+        : {
+            stbSoumis: false,
+            cdcStatut: "NON_DEMARRE",
+            statutAdmin: StatutBrancheAdmin.NON_DEMARREE,
+            statutEssais: StatutBrancheEssais.NON_DEMARREE,
+            acteEngagementSigne: false,
+            campagneSubjectiveOuverte: false,
+          },
       statut: p.statut,
       meteo: p.derniereMeteo,
       etatMeteo: etats.get(p.id)!,

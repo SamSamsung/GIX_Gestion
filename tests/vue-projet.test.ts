@@ -52,8 +52,36 @@ describe("création de projet", () => {
     expect((await repos.projets.trouverParId(id2))!.suiveurId).toBe("usr_suiv_dev");
   });
 
-  it("refuse la création à un membre de cellule, un suiveur, un porteur (opérateur) ou au service administratif", async () => {
-    for (const uid of ["usr_mbr_dev1", "usr_suiv_dev", "usr_porteur_op1", "usr_admin_srv"] as const) {
+  it("un membre ou un suiveur crée dans sa cellule en devenant porteur, tandis que l'assistant refuse la création au porteur externe et au SA", async () => {
+    const lea = await sessionDe(repos, "usr_mbr_dev1");
+    const optsLea = await optionsCreation(lea);
+    expect(optsLea.peutChoisirSuiveur).toBe(false);
+    expect(optsLea.celluleImposee?.id).toBe("cel_dev");
+    const idLea = await creerProjet(lea, {
+      ...base,
+      programmeId: "prg_si",
+      celluleId: "cel_data",
+      suiveurId: "usr_mbr_dev1",
+      nom: "Projet créé par Léa",
+    });
+    const pLea = (await repos.projets.trouverParId(idLea))!;
+    expect(pLea.celluleId).toBe("cel_dev");
+    expect(pLea.porteurId).toBe("usr_mbr_dev1");
+    expect(pLea.suiveurId).toBe("usr_suiv_dev"); // Non auto-désignée suiveuse
+
+    const julien = await sessionDe(repos, "usr_suiv_dev");
+    const idJulien = await creerProjet(julien, {
+      ...base,
+      programmeId: "prg_si",
+      celluleId: "cel_dev",
+      suiveurId: null,
+      nom: "Projet créé par Julien",
+    });
+    const pJulien = (await repos.projets.trouverParId(idJulien))!;
+    expect(pJulien.porteurId).toBe("usr_suiv_dev");
+    expect(pJulien.suiveurId).toBe("usr_suiv_dev");
+
+    for (const uid of ["usr_porteur_op1", "usr_admin_srv"] as const) {
       const s = await sessionDe(repos, uid);
       await expect(optionsCreation(s), uid).rejects.toBeInstanceOf(AccesRefuseError);
       await expect(

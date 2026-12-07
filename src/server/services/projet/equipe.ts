@@ -1,5 +1,17 @@
 import "server-only";
-import { LIBELLE_ROLE, LIBELLE_PHASE, Role, StatutTache, TAUX_ALLOCATION_MAX, TypeEntite, TypeNotification, peutExercer, type Id } from "@/domain";
+import {
+  LIBELLE_ROLE,
+  Role,
+  StatutBrancheAdmin,
+  StatutBrancheEssais,
+  StatutTache,
+  TAUX_ALLOCATION_MAX,
+  TypeEntite,
+  TypeNotification,
+  estPointNonRetourFinancement,
+  peutExercer,
+  type Id,
+} from "@/domain";
 import { ajouterJours, aujourdhuiISO } from "@/lib/dates";
 import { getRepositories } from "@/server/data";
 import { projetsVisiblesPour } from "@/server/access/perimetre";
@@ -8,6 +20,7 @@ import { journaliser } from "../audit";
 import { HORS_PERIMETRE, nomComplet } from "../commun";
 import { RegleMetierError } from "../erreurs";
 import { notifier } from "../notifications";
+import type { ResumeParcours } from "../projets";
 import { projetAutorise, projetModifiable } from "./acces";
 
 export interface MembreEquipe {
@@ -95,28 +108,52 @@ export async function listerProjetsPourAssignationSuiveurs(session: Session) {
   const repos = getRepositories();
   const projets = await projetsVisiblesPour(repos, session.contexte, "projet.changerSuiveur", { trierPar: "code" });
   const cellIds = [...new Set(projets.map((p) => p.celluleId))];
-  const [cellules, membres, porteurs] = await Promise.all([
+  const projIds = projets.map((p) => p.id);
+  const porteurIds = [...new Set(projets.map((p) => p.porteurId).filter((x): x is Id => !!x))];
+  const [cellules, membres, porteurs, parcoursListe] = await Promise.all([
     repos.cellules.lister({ id: cellIds }),
     repos.utilisateurs.lister({ role: ROLES_CELLULE, celluleId: cellIds, actif: true }, { trierPar: "nom" }),
-    repos.utilisateurs.lister({ role: Role.PORTEUR_PROJET }),
+    porteurIds.length ? repos.utilisateurs.lister({ id: porteurIds }) : Promise.resolve([]),
+    projIds.length ? repos.parcours.lister({ projetId: projIds }) : Promise.resolve([]),
   ]);
   const cel = new Map(cellules.map((c) => [c.id, c.libelle]));
   const usr = new Map([...membres, ...porteurs].map((u) => [u.id, nomComplet(u)]));
+  const parc = new Map(parcoursListe.map((d) => [d.projetId, d]));
 
-  return projets.map((p) => ({
-    id: p.id,
-    code: p.code,
-    nom: p.nom,
-    phase: LIBELLE_PHASE[p.phase],
-    statut: p.statut,
-    cellule: cel.get(p.celluleId) ?? "—",
-    suiveurId: p.suiveurId,
-    suiveurNom: usr.get(p.suiveurId) ?? "—",
-    porteurNom: p.porteurId ? (usr.get(p.porteurId) ?? "—") : null,
-    candidats: membres
-      .filter((m) => m.celluleId === p.celluleId)
-      .map((m) => ({ id: m.id, nom: nomComplet(m), role: LIBELLE_ROLE[m.role] })),
-  }));
+  return projets.map((p) => {
+    const d = parc.get(p.id);
+    const parcours: ResumeParcours = d
+      ? {
+          stbSoumis: d.stb.soumis,
+          cdcStatut: d.cdc.statut,
+          statutAdmin: d.statutAdmin,
+          statutEssais: d.statutEssais,
+          acteEngagementSigne: estPointNonRetourFinancement(d),
+          campagneSubjectiveOuverte: d.programmeEssai.campagneSubjectiveStatut === "OUVERTE",
+        }
+      : {
+          stbSoumis: false,
+          cdcStatut: "NON_DEMARRE",
+          statutAdmin: StatutBrancheAdmin.NON_DEMARREE,
+          statutEssais: StatutBrancheEssais.NON_DEMARREE,
+          acteEngagementSigne: false,
+          campagneSubjectiveOuverte: false,
+        };
+    return {
+      id: p.id,
+      code: p.code,
+      nom: p.nom,
+      parcours,
+      statut: p.statut,
+      cellule: cel.get(p.celluleId) ?? "—",
+      suiveurId: p.suiveurId,
+      suiveurNom: usr.get(p.suiveurId) ?? "—",
+      porteurNom: p.porteurId ? (usr.get(p.porteurId) ?? "—") : null,
+      candidats: membres
+        .filter((m) => m.celluleId === p.celluleId)
+        .map((m) => ({ id: m.id, nom: nomComplet(m), role: LIBELLE_ROLE[m.role] })),
+    };
+  });
 }
 
 async function chargeAutresProjets(utilisateurId: Id, saufAffectationId: Id | null) {

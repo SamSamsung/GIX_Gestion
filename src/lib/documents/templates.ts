@@ -6,7 +6,6 @@
  */
 import {
   LIBELLE_AVIS_RAPPORT,
-  LIBELLE_PHASE,
   LIBELLE_STATUT_ADMIN,
   LIBELLE_STATUT_ESSAIS,
   LIBELLE_STATUT_TEST_OBJECTIF,
@@ -436,7 +435,7 @@ export function construireDocumentFicheDescriptive(
     sousTitre: `${projet.code} — ${projet.nom}`,
     reference: `FDP-${projet.code}`,
     dateGeneration: aujourdhuiISO(),
-    badgeStatut: `Complétion ${completion.pourcentage} % · Phase ${LIBELLE_PHASE[projet.phase]}`,
+    badgeStatut: `Complétion ${completion.pourcentage} % · ${nonRetour ? "Financement engagé" : parcours.stb.soumis ? "Parcours en cours" : "STB en attente"}`,
     avertissement: nonRetour
       ? {
           variante: "succes",

@@ -1,17 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Lock, Plus } from "lucide-react";
-import {
-  LIBELLE_STATUT_ADMIN,
-  LIBELLE_STATUT_ESSAIS,
-  peutExercer,
-  type ContexteUtilisateur,
-} from "@/domain";
+import { FilePlus2, Plus } from "lucide-react";
+import { peutExercer, type ContexteUtilisateur } from "@/domain";
 import { exigerPermission } from "@/server/access/session";
 import { listerProjetsVisibles, type ProjetResume } from "@/server/services/projets";
 import { PageHeader } from "@/components/page-header";
+import { BadgesBranchesParalleles, BadgesTroncCommun } from "@/components/parcours/badges-parcours";
 import { MeteoBadge } from "@/components/projet/meteo-badge";
-import { PhaseBadge } from "@/components/projet/phase-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -45,7 +40,7 @@ function TableauProjets({
           <TableHead>Projet</TableHead>
           <TableHead className="hidden md:table-cell">Programme</TableHead>
           <TableHead className="hidden md:table-cell">Suiveur</TableHead>
-          <TableHead>Phase</TableHead>
+          <TableHead>STB / CDC</TableHead>
           <TableHead className="hidden lg:table-cell">Branches parallèles</TableHead>
           <TableHead>Météo</TableHead>
         </TableRow>
@@ -68,23 +63,10 @@ function TableauProjets({
             <TableCell className="hidden md:table-cell">{p.programme ? p.programme.nom : "Hors programme"}</TableCell>
             <TableCell className="hidden md:table-cell">{p.suiveur.nom}</TableCell>
             <TableCell>
-              <PhaseBadge phase={p.phase} />
+              <BadgesTroncCommun parcours={p.parcours} />
             </TableCell>
             <TableCell className="hidden lg:table-cell">
-              <div className="flex flex-col gap-1 text-xs">
-                <span className="inline-flex items-center gap-1">
-                  {p.parcours.acteEngagementSigne ? (
-                    <Badge className="gap-1 border-emerald-800/30 bg-emerald-800 text-white hover:bg-emerald-800">
-                      <Lock className="size-3" aria-hidden /> Engagé (non-retour)
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline">Admin : {LIBELLE_STATUT_ADMIN[p.parcours.statutAdmin]}</Badge>
-                  )}
-                </span>
-                <span>
-                  <Badge variant="outline">Essais : {LIBELLE_STATUT_ESSAIS[p.parcours.statutEssais]}</Badge>
-                </span>
-              </div>
+              <BadgesBranchesParalleles parcours={p.parcours} />
             </TableCell>
             <TableCell>
               <MeteoBadge meteo={p.meteo} />
@@ -101,6 +83,7 @@ export default async function PageProjets() {
   const { role } = session.utilisateur;
   const projets = await listerProjetsVisibles(session);
   const peutCreer = peutExercer(session.contexte, "projet.creer");
+  const peutDeposerSTB = peutExercer(session.contexte, "stb.creer");
   const estCellule = role === "MEMBRE_CELLULE" || role === "SUIVEUR_PROJET" || role === "CHEF_CELLULE";
 
   const mesProjetsSuivis = projets.filter((p) => p.estSuiveur);
@@ -117,12 +100,23 @@ export default async function PageProjets() {
         }
         description={description(session.contexte)}
         actions={
-          peutCreer && (
-            <Button asChild>
-              <Link href="/projets/nouveau">
-                <Plus /> Nouveau projet
-              </Link>
-            </Button>
+          (peutDeposerSTB || peutCreer) && (
+            <div className="flex flex-wrap gap-2">
+              {peutDeposerSTB && (
+                <Button asChild variant="outline">
+                  <Link href="/porteur/nouveau">
+                    <FilePlus2 /> Déposer une STB
+                  </Link>
+                </Button>
+              )}
+              {peutCreer && (
+                <Button asChild>
+                  <Link href="/projets/nouveau">
+                    <Plus /> Nouveau projet
+                  </Link>
+                </Button>
+              )}
+            </div>
           )
         }
       />

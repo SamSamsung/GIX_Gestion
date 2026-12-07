@@ -250,9 +250,11 @@ export async function soumettreNouveauBesoinSTB(session: Session, d: DonneesCrea
     throw new RegleMetierError("Un projet porte déjà ce nom dans ce programme.");
   }
 
-  const estActeurCellule = ROLES_CELLULE.includes(session.utilisateur.role) && session.utilisateur.celluleId === d.celluleId;
+  const peutEtreSuiveurAuto =
+    (session.utilisateur.role === Role.SUIVEUR_PROJET || session.utilisateur.role === Role.CHEF_CELLULE) &&
+    session.utilisateur.celluleId === d.celluleId;
   const suiveur =
-    (estActeurCellule ? session.utilisateur : null) ??
+    (peutEtreSuiveurAuto ? session.utilisateur : null) ??
     membresCellule.find((u) => u.role === Role.SUIVEUR_PROJET) ??
     membresCellule.find((u) => u.role === Role.CHEF_CELLULE) ??
     membresCellule[0];
