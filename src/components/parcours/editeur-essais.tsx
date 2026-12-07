@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { BellRing, CheckCircle2, ClipboardList, Lock, Plus, Save, Trash2 } from "lucide-react";
+import { BellRing, CheckCircle2, ClipboardList, Clock, Download, Lock, Plus, Save, Trash2 } from "lucide-react";
 import type { EtatAction } from "@/lib/etat-action";
 import {
   AvisRapportEssai,
@@ -195,47 +195,44 @@ export function EditeurEssais({ vue }: { vue: ParcoursProjetVue }) {
       </div>
 
       {/* 1. Programme d'essai + aperçu */}
-      <div className="grid gap-6 xl:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>1. Programme d&apos;essai (Tests objectifs &amp; questionnaire subjectif)</CardTitle>
-            <p className="text-sm text-muted-foreground">
-              La cellule définit le protocole technique (tests objectifs) ainsi que les questions qui seront notées par les opérateurs (test subjectif).
-            </p>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="pe-obj">Objectif général *</Label>
-              <Textarea
-                id="pe-obj"
-                value={objectifGeneral}
-                onChange={(e) => setObjectifGeneral(e.target.value)}
-                disabled={!droitsParcours.peutGererEssais}
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="pe-proto">Protocole de test</Label>
-              <Textarea
-                id="pe-proto"
-                value={protocole}
-                onChange={(e) => setProtocole(e.target.value)}
-                disabled={!droitsParcours.peutGererEssais}
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="pe-cond">Conditions matérielles / environnement</Label>
-              <Input
-                id="pe-cond"
-                value={conditionsEssai}
-                onChange={(e) => setConditionsEssai(e.target.value)}
-                disabled={!droitsParcours.peutGererEssais}
-              />
-            </div>
+      {droitsParcours.peutGererEssais ? (
+        <div className="grid gap-6 xl:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>1. Programme d&apos;essai (Tests objectifs &amp; questionnaire subjectif)</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                La cellule définit le protocole technique (tests objectifs) ainsi que les questions qui seront notées par les opérateurs (test subjectif).
+              </p>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="pe-obj">Objectif général *</Label>
+                <Textarea
+                  id="pe-obj"
+                  value={objectifGeneral}
+                  onChange={(e) => setObjectifGeneral(e.target.value)}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="pe-proto">Protocole de test</Label>
+                <Textarea
+                  id="pe-proto"
+                  value={protocole}
+                  onChange={(e) => setProtocole(e.target.value)}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="pe-cond">Conditions matérielles / environnement</Label>
+                <Input
+                  id="pe-cond"
+                  value={conditionsEssai}
+                  onChange={(e) => setConditionsEssai(e.target.value)}
+                />
+              </div>
 
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <Label>Critères des tests objectifs (cellule)</Label>
-                {droitsParcours.peutGererEssais && (
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <Label>Critères des tests objectifs (cellule)</Label>
                   <Button
                     type="button"
                     size="sm"
@@ -254,46 +251,40 @@ export function EditeurEssais({ vue }: { vue: ParcoursProjetVue }) {
                   >
                     <Plus className="size-3.5" aria-hidden /> Ajouter un test objectif
                   </Button>
-                )}
-              </div>
-              {testsObjectifs.map((t, idx) => (
-                <div key={t.id ?? idx} className="grid gap-2 rounded-lg border bg-muted/20 p-2.5 sm:grid-cols-[5rem_1fr_auto]">
-                  <Input
-                    value={t.code}
-                    onChange={(e) =>
-                      setTestsObjectifs((prev) => prev.map((x, i) => (i === idx ? { ...x, code: e.target.value } : x)))
-                    }
-                    disabled={!droitsParcours.peutGererEssais}
-                    placeholder="Code"
-                  />
-                  <div className="grid gap-2 sm:grid-cols-2">
+                </div>
+                {testsObjectifs.map((t, idx) => (
+                  <div key={t.id ?? idx} className="grid gap-2 rounded-lg border bg-muted/20 p-2.5 sm:grid-cols-[5rem_1fr_auto]">
                     <Input
-                      value={t.intitule}
+                      value={t.code}
                       onChange={(e) =>
-                        setTestsObjectifs((prev) => prev.map((x, i) => (i === idx ? { ...x, intitule: e.target.value } : x)))
+                        setTestsObjectifs((prev) => prev.map((x, i) => (i === idx ? { ...x, code: e.target.value } : x)))
                       }
-                      disabled={!droitsParcours.peutGererEssais}
-                      placeholder="Critère à mesurer"
-                      className="sm:col-span-2"
+                      placeholder="Code"
                     />
-                    <Input
-                      value={t.methode}
-                      onChange={(e) =>
-                        setTestsObjectifs((prev) => prev.map((x, i) => (i === idx ? { ...x, methode: e.target.value } : x)))
-                      }
-                      disabled={!droitsParcours.peutGererEssais}
-                      placeholder="Méthode"
-                    />
-                    <Input
-                      value={t.cibleAttendue}
-                      onChange={(e) =>
-                        setTestsObjectifs((prev) => prev.map((x, i) => (i === idx ? { ...x, cibleAttendue: e.target.value } : x)))
-                      }
-                      disabled={!droitsParcours.peutGererEssais}
-                      placeholder="Cible attendue"
-                    />
-                  </div>
-                  {droitsParcours.peutGererEssais && (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Input
+                        value={t.intitule}
+                        onChange={(e) =>
+                          setTestsObjectifs((prev) => prev.map((x, i) => (i === idx ? { ...x, intitule: e.target.value } : x)))
+                        }
+                        placeholder="Critère à mesurer"
+                        className="sm:col-span-2"
+                      />
+                      <Input
+                        value={t.methode}
+                        onChange={(e) =>
+                          setTestsObjectifs((prev) => prev.map((x, i) => (i === idx ? { ...x, methode: e.target.value } : x)))
+                        }
+                        placeholder="Méthode"
+                      />
+                      <Input
+                        value={t.cibleAttendue}
+                        onChange={(e) =>
+                          setTestsObjectifs((prev) => prev.map((x, i) => (i === idx ? { ...x, cibleAttendue: e.target.value } : x)))
+                        }
+                        placeholder="Cible attendue"
+                      />
+                    </div>
                     <Button
                       type="button"
                       variant="ghost"
@@ -303,15 +294,13 @@ export function EditeurEssais({ vue }: { vue: ParcoursProjetVue }) {
                     >
                       <Trash2 className="size-4 text-red-600" />
                     </Button>
-                  )}
-                </div>
-              ))}
-            </div>
+                  </div>
+                ))}
+              </div>
 
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <Label>Questions du test subjectif (notées 1 à 5 par les opérateurs)</Label>
-                {droitsParcours.peutGererEssais && (
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <Label>Questions du test subjectif (notées 1 à 5 par les opérateurs)</Label>
                   <Button
                     type="button"
                     size="sm"
@@ -331,46 +320,42 @@ export function EditeurEssais({ vue }: { vue: ParcoursProjetVue }) {
                   >
                     <Plus className="size-3.5" aria-hidden /> Ajouter une question
                   </Button>
-                )}
-              </div>
-              {questionsSubjectives.map((q, idx) => (
-                <div key={q.id} className="grid gap-2 rounded-lg border bg-muted/20 p-2 sm:grid-cols-[9rem_1fr_auto]">
-                  <Input
-                    value={q.categorie}
-                    onChange={(e) =>
-                      setQuestionsSubjectives((prev) =>
-                        prev.map((x, i) => (i === idx ? { ...x, categorie: e.target.value } : x)),
-                      )
-                    }
-                    disabled={!droitsParcours.peutGererEssais}
-                    placeholder="Catégorie"
-                  />
-                  <Input
-                    value={q.intitule}
-                    onChange={(e) =>
-                      setQuestionsSubjectives((prev) =>
-                        prev.map((x, i) => (i === idx ? { ...x, intitule: e.target.value } : x)),
-                      )
-                    }
-                    disabled={!droitsParcours.peutGererEssais}
-                    placeholder="Intitulé de la question"
-                  />
-                  {droitsParcours.peutGererEssais && questionsSubjectives.length > 1 && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Retirer question"
-                      onClick={() => setQuestionsSubjectives((prev) => prev.filter((_, i) => i !== idx))}
-                    >
-                      <Trash2 className="size-4 text-red-600" />
-                    </Button>
-                  )}
                 </div>
-              ))}
-            </div>
+                {questionsSubjectives.map((q, idx) => (
+                  <div key={q.id} className="grid gap-2 rounded-lg border bg-muted/20 p-2 sm:grid-cols-[9rem_1fr_auto]">
+                    <Input
+                      value={q.categorie}
+                      onChange={(e) =>
+                        setQuestionsSubjectives((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, categorie: e.target.value } : x)),
+                        )
+                      }
+                      placeholder="Catégorie"
+                    />
+                    <Input
+                      value={q.intitule}
+                      onChange={(e) =>
+                        setQuestionsSubjectives((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, intitule: e.target.value } : x)),
+                        )
+                      }
+                      placeholder="Intitulé de la question"
+                    />
+                    {questionsSubjectives.length > 1 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Retirer question"
+                        onClick={() => setQuestionsSubjectives((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        <Trash2 className="size-4 text-red-600" />
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
 
-            {droitsParcours.peutGererEssais && (
               <Button
                 type="button"
                 disabled={enCours}
@@ -389,12 +374,48 @@ export function EditeurEssais({ vue }: { vue: ParcoursProjetVue }) {
               >
                 <Save className="size-4" aria-hidden /> Enregistrer le programme d&apos;essai
               </Button>
+            </CardContent>
+          </Card>
+
+          <ApercuDocument document={docProg} urlEnregistreBase={`/api/projets/${projet.id}/documents/PROGRAMME_ESSAI`} />
+        </div>
+      ) : (
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle>1. Programme d&apos;essai (Cellule)</CardTitle>
+              {parcours.statutEssais !== "NON_DEMARREE" ? (
+                <Badge variant="success" className="gap-1">
+                  <CheckCircle2 className="size-3" aria-hidden /> Rédigé
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="gap-1">
+                  <Clock className="size-3" aria-hidden /> Non démarré
+                </Badge>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">
+              {prog.testsObjectifs.length} test(s) objectif(s) · {prog.questionsSubjectives.length} critère(s) subjectif(s)
+            </p>
+            {parcours.statutEssais !== "NON_DEMARREE" && (
+              <div className="flex flex-wrap gap-2">
+                <Button asChild variant="outline" size="sm">
+                  <a href={`/api/projets/${projet.id}/documents/PROGRAMME_ESSAI?format=pdf`}>
+                    <Download className="size-3.5" aria-hidden /> Programme (PDF)
+                  </a>
+                </Button>
+                <Button asChild variant="outline" size="sm">
+                  <a href={`/api/projets/${projet.id}/documents/PROGRAMME_ESSAI?format=odt`}>
+                    <Download className="size-3.5" aria-hidden /> LibreOffice (.odt)
+                  </a>
+                </Button>
+              </div>
             )}
           </CardContent>
         </Card>
-
-        <ApercuDocument document={docProg} urlEnregistreBase={`/api/projets/${projet.id}/documents/PROGRAMME_ESSAI`} />
-      </div>
+      )}
 
       {/* 2. Exécution des tests objectifs (cellule) */}
       <Card>
@@ -551,50 +572,48 @@ export function EditeurEssais({ vue }: { vue: ParcoursProjetVue }) {
       </Card>
 
       {/* 4. Rapport d'essai consolidé + aperçu */}
-      <div className="grid gap-6 xl:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle>4. Rapport d&apos;essai consolidé</CardTitle>
-              {parcours.rapportEssai.finalise && (
-                <Badge variant="success" className="gap-1">
-                  <CheckCircle2 className="size-3" aria-hidden /> Finalisé
-                </Badge>
-              )}
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Agrège automatiquement les résultats des tests objectifs et la moyenne de toutes les évaluations subjectives des opérateurs.
-            </p>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="rap-avis">Recommandation finale</Label>
-              <Select
-                id="rap-avis"
-                value={recommandation}
-                disabled={!droitsParcours.peutGererEssais}
-                onChange={(e) => setRecommandation(e.target.value as AvisRapportEssai)}
-              >
-                {Object.values(AvisRapportEssai).map((av) => (
-                  <option key={av} value={av}>
-                    {LIBELLE_AVIS_RAPPORT[av]}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="rap-concl">Conclusion de synthèse</Label>
-              <Textarea
-                id="rap-concl"
-                className="min-h-28"
-                value={conclusion}
-                disabled={!droitsParcours.peutGererEssais}
-                onChange={(e) => setConclusion(e.target.value)}
-                placeholder="Synthétisez les résultats des tests objectifs et des retours opérateurs…"
-              />
-            </div>
+      {droitsParcours.peutGererEssais ? (
+        <div className="grid gap-6 xl:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle>4. Rapport d&apos;essai consolidé</CardTitle>
+                {parcours.rapportEssai.finalise && (
+                  <Badge variant="success" className="gap-1">
+                    <CheckCircle2 className="size-3" aria-hidden /> Finalisé
+                  </Badge>
+                )}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Agrège automatiquement les résultats des tests objectifs et la moyenne de toutes les évaluations subjectives des opérateurs.
+              </p>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="rap-avis">Recommandation finale</Label>
+                <Select
+                  id="rap-avis"
+                  value={recommandation}
+                  onChange={(e) => setRecommandation(e.target.value as AvisRapportEssai)}
+                >
+                  {Object.values(AvisRapportEssai).map((av) => (
+                    <option key={av} value={av}>
+                      {LIBELLE_AVIS_RAPPORT[av]}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="rap-concl">Conclusion de synthèse</Label>
+                <Textarea
+                  id="rap-concl"
+                  className="min-h-28"
+                  value={conclusion}
+                  onChange={(e) => setConclusion(e.target.value)}
+                  placeholder="Synthétisez les résultats des tests objectifs et des retours opérateurs…"
+                />
+              </div>
 
-            {droitsParcours.peutGererEssais && (
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
@@ -616,12 +635,57 @@ export function EditeurEssais({ vue }: { vue: ParcoursProjetVue }) {
                   <CheckCircle2 className="size-4" aria-hidden /> Finaliser le rapport d&apos;essai
                 </Button>
               </div>
+            </CardContent>
+          </Card>
+
+          <ApercuDocument document={docRapport} urlEnregistreBase={`/api/projets/${projet.id}/documents/RAPPORT_ESSAI`} />
+        </div>
+      ) : (
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle>4. Rapport d&apos;essai consolidé (Cellule)</CardTitle>
+              {parcours.rapportEssai.finalise ? (
+                <Badge variant="success" className="gap-1">
+                  <CheckCircle2 className="size-3" aria-hidden /> Finalisé
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="gap-1">
+                  <Clock className="size-3" aria-hidden /> En attente de finalisation
+                </Badge>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {parcours.rapportEssai.finalise || parcours.rapportEssai.conclusion.trim().length > 0 ? (
+              <>
+                <p className="text-sm">
+                  <span className="font-medium">Avis :</span> {LIBELLE_AVIS_RAPPORT[parcours.rapportEssai.recommandation]}
+                </p>
+                {parcours.rapportEssai.conclusion && (
+                  <p className="text-sm text-muted-foreground">{parcours.rapportEssai.conclusion}</p>
+                )}
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Button asChild variant="outline" size="sm">
+                    <a href={`/api/projets/${projet.id}/documents/RAPPORT_ESSAI?format=pdf`}>
+                      <Download className="size-3.5" aria-hidden /> Télécharger le rapport (PDF)
+                    </a>
+                  </Button>
+                  <Button asChild variant="outline" size="sm">
+                    <a href={`/api/projets/${projet.id}/documents/RAPPORT_ESSAI?format=odt`}>
+                      <Download className="size-3.5" aria-hidden /> LibreOffice (.odt)
+                    </a>
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Le rapport d&apos;essai n&apos;a pas encore été rédigé par la cellule.
+              </p>
             )}
           </CardContent>
         </Card>
-
-        <ApercuDocument document={docRapport} urlEnregistreBase={`/api/projets/${projet.id}/documents/RAPPORT_ESSAI`} />
-      </div>
+      )}
     </div>
   );
 }

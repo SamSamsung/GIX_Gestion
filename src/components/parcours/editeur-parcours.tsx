@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { CheckCircle2, Download, Save } from "lucide-react";
+import { CheckCircle2, Clock, Download, Save } from "lucide-react";
 import { calculerCompletionFicheDescriptive } from "@/domain";
 import {
   construireDocumentCDC,
@@ -177,126 +177,160 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
         )}
       </div>
 
-      {ongletDoc === "stb" && (
-        <div className="grid gap-6 xl:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>Spécification Technique de Besoin (STB)</CardTitle>
-              <p className="text-sm text-muted-foreground">
-                Formulaire d&apos;expression de besoin initial, modifiable par le porteur à l&apos;origine ou par la cellule.
-              </p>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={sauverSTB} className="flex flex-col gap-3.5">
-                <div className="grid gap-3 sm:grid-cols-2">
+      {ongletDoc === "stb" &&
+        (vue.droitsParcours.peutEditerSTB ? (
+          <div className="grid gap-6 xl:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Spécification Technique de Besoin (STB)</CardTitle>
+                <p className="text-sm text-muted-foreground">
+                  Formulaire d&apos;expression de besoin initial, modifiable par le porteur à l&apos;origine ou par la cellule.
+                </p>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={sauverSTB} className="flex flex-col gap-3.5">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="e-stb-srv">Service demandeur</Label>
+                      <Input
+                        id="e-stb-srv"
+                        value={serviceDemandeur}
+                        onChange={(e) => setServiceDemandeur(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="e-stb-urg">Priorité</Label>
+                      <Select
+                        id="e-stb-urg"
+                        value={urgence}
+                        onChange={(e) => setUrgence(e.target.value as "NORMALE" | "PRIORITAIRE" | "CRITIQUE")}
+                      >
+                        <option value="NORMALE">Normale</option>
+                        <option value="PRIORITAIRE">Prioritaire</option>
+                        <option value="CRITIQUE">Critique</option>
+                      </Select>
+                    </div>
+                  </div>
                   <div className="flex flex-col gap-1">
-                    <Label htmlFor="e-stb-srv">Service demandeur</Label>
+                    <Label htmlFor="e-stb-date">Échéance souhaitée</Label>
                     <Input
-                      id="e-stb-srv"
-                      value={serviceDemandeur}
-                      onChange={(e) => setServiceDemandeur(e.target.value)}
-                      disabled={!vue.droitsParcours.peutEditerSTB}
+                      id="e-stb-date"
+                      type="date"
+                      value={dateSouhaitee}
+                      onChange={(e) => setDateSouhaitee(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="e-stb-ctx">Contexte</Label>
+                    <Textarea
+                      id="e-stb-ctx"
+                      value={contexte}
+                      onChange={(e) => setContexte(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="e-stb-bes">Besoin fonctionnel</Label>
+                    <Textarea
+                      id="e-stb-bes"
+                      className="min-h-24"
+                      value={besoinFonctionnel}
+                      onChange={(e) => setBesoinFonctionnel(e.target.value)}
                       required
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <Label htmlFor="e-stb-urg">Priorité</Label>
-                    <Select
-                      id="e-stb-urg"
-                      value={urgence}
-                      onChange={(e) => setUrgence(e.target.value as "NORMALE" | "PRIORITAIRE" | "CRITIQUE")}
-                      disabled={!vue.droitsParcours.peutEditerSTB}
-                    >
-                      <option value="NORMALE">Normale</option>
-                      <option value="PRIORITAIRE">Prioritaire</option>
-                      <option value="CRITIQUE">Critique</option>
-                    </Select>
+                    <Label htmlFor="e-stb-cib">Utilisateurs cibles</Label>
+                    <Input
+                      id="e-stb-cib"
+                      value={utilisateursCibles}
+                      onChange={(e) => setUtilisateursCibles(e.target.value)}
+                    />
                   </div>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="e-stb-date">Échéance souhaitée</Label>
-                  <Input
-                    id="e-stb-date"
-                    type="date"
-                    value={dateSouhaitee}
-                    onChange={(e) => setDateSouhaitee(e.target.value)}
-                    disabled={!vue.droitsParcours.peutEditerSTB}
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="e-stb-ctx">Contexte</Label>
-                  <Textarea
-                    id="e-stb-ctx"
-                    value={contexte}
-                    onChange={(e) => setContexte(e.target.value)}
-                    disabled={!vue.droitsParcours.peutEditerSTB}
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="e-stb-bes">Besoin fonctionnel</Label>
-                  <Textarea
-                    id="e-stb-bes"
-                    className="min-h-24"
-                    value={besoinFonctionnel}
-                    onChange={(e) => setBesoinFonctionnel(e.target.value)}
-                    disabled={!vue.droitsParcours.peutEditerSTB}
-                    required
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="e-stb-cib">Utilisateurs cibles</Label>
-                  <Input
-                    id="e-stb-cib"
-                    value={utilisateursCibles}
-                    onChange={(e) => setUtilisateursCibles(e.target.value)}
-                    disabled={!vue.droitsParcours.peutEditerSTB}
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="e-stb-ctr">Contraintes techniques</Label>
-                  <Textarea
-                    id="e-stb-ctr"
-                    value={contraintesTechniques}
-                    onChange={(e) => setContraintesTechniques(e.target.value)}
-                    disabled={!vue.droitsParcours.peutEditerSTB}
-                  />
-                </div>
-                {vue.droitsParcours.peutEditerSTB && (
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="e-stb-ctr">Contraintes techniques</Label>
+                    <Textarea
+                      id="e-stb-ctr"
+                      value={contraintesTechniques}
+                      onChange={(e) => setContraintesTechniques(e.target.value)}
+                    />
+                  </div>
                   <Button type="submit" disabled={enCours} className="w-fit">
                     <Save className="size-4" aria-hidden />
                     {enCours ? "Enregistrement…" : "Enregistrer la STB"}
                   </Button>
-                )}
-              </form>
-            </CardContent>
-          </Card>
+                </form>
+              </CardContent>
+            </Card>
 
-          <ApercuDocument document={docSTB} urlEnregistreBase={`/api/projets/${vue.projet.id}/documents/STB`} />
-        </div>
-      )}
-
-      {ongletDoc === "cdc" && (
-        <div className="grid gap-6 xl:grid-cols-2">
+            <ApercuDocument document={docSTB} urlEnregistreBase={`/api/projets/${vue.projet.id}/documents/STB`} />
+          </div>
+        ) : (
           <Card>
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle>Cahier des Charges (CDC)</CardTitle>
-                <Badge variant={vue.parcours.cdc.statut === "FINALISE" ? "success" : "outline"}>
-                  {vue.parcours.cdc.statut === "NON_REQUIS"
-                    ? "Non requis"
-                    : vue.parcours.cdc.statut === "FINALISE"
-                      ? "Finalisé"
-                      : vue.parcours.cdc.statut === "EN_COURS"
-                        ? "En cours"
-                        : "Non démarré"}
-                </Badge>
+                <CardTitle>Spécification Technique de Besoin (STB)</CardTitle>
+                {vue.parcours.stb.soumis ? (
+                  <Badge variant="success" className="gap-1">
+                    <CheckCircle2 className="size-3" aria-hidden /> Soumise
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="gap-1">
+                    <Clock className="size-3" aria-hidden /> En attente
+                  </Badge>
+                )}
               </div>
-              <p className="text-sm text-muted-foreground">
-                Document facultatif rédigé par la cellule à partir de la STB, téléchargeable en LibreOffice (.odt) ou PDF.
-              </p>
             </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              {vue.droitsParcours.peutEditerCDC && (
+            <CardContent className="flex flex-col gap-3">
+              {(vue.parcours.stb.soumis || vue.parcours.stb.besoinFonctionnel.trim().length > 0) ? (
+                <>
+                  {vue.parcours.stb.serviceDemandeur && (
+                    <p className="text-sm text-muted-foreground">
+                      Service demandeur : <span className="font-medium text-foreground">{vue.parcours.stb.serviceDemandeur}</span>
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <Button asChild variant="outline" size="sm">
+                      <a href={`/api/projets/${vue.projet.id}/documents/STB?format=pdf`}>
+                        <Download className="size-3.5" aria-hidden /> Télécharger la STB (PDF)
+                      </a>
+                    </Button>
+                    <Button asChild variant="outline" size="sm">
+                      <a href={`/api/projets/${vue.projet.id}/documents/STB?format=odt`}>
+                        <Download className="size-3.5" aria-hidden /> LibreOffice (.odt)
+                      </a>
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">La STB n&apos;a pas encore été déposée pour ce projet.</p>
+              )}
+            </CardContent>
+          </Card>
+        ))}
+
+      {ongletDoc === "cdc" &&
+        (vue.droitsParcours.peutEditerCDC ? (
+          <div className="grid gap-6 xl:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle>Cahier des Charges (CDC)</CardTitle>
+                  <Badge variant={vue.parcours.cdc.statut === "FINALISE" ? "success" : "outline"}>
+                    {vue.parcours.cdc.statut === "NON_REQUIS"
+                      ? "Non requis"
+                      : vue.parcours.cdc.statut === "FINALISE"
+                        ? "Finalisé"
+                        : vue.parcours.cdc.statut === "EN_COURS"
+                          ? "En cours"
+                          : "Non démarré"}
+                  </Badge>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  Document facultatif rédigé par la cellule à partir de la STB, téléchargeable en LibreOffice (.odt) ou PDF.
+                </p>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-3">
                   <span className="text-xs font-medium text-muted-foreground">Statut rapide :</span>
                   <Button type="button" size="sm" variant="outline" disabled={enCours} onClick={() => sauverCDC("NON_REQUIS")}>
@@ -309,60 +343,99 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
                     Finaliser le CDC
                   </Button>
                 </div>
-              )}
 
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="cdc-per">Périmètre fonctionnel détaillé</Label>
-                <Textarea
-                  id="cdc-per"
-                  value={perimetreFonctionnel}
-                  onChange={(e) => setPerimetreFonctionnel(e.target.value)}
-                  disabled={!vue.droitsParcours.peutEditerCDC || cdcStatut === "NON_REQUIS"}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="cdc-exi">Exigences techniques</Label>
-                <Textarea
-                  id="cdc-exi"
-                  value={exigencesTechniques}
-                  onChange={(e) => setExigencesTechniques(e.target.value)}
-                  disabled={!vue.droitsParcours.peutEditerCDC || cdcStatut === "NON_REQUIS"}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="cdc-liv">Livrables attendus</Label>
-                <Textarea
-                  id="cdc-liv"
-                  value={livrablesAttendus}
-                  onChange={(e) => setLivrablesAttendus(e.target.value)}
-                  disabled={!vue.droitsParcours.peutEditerCDC || cdcStatut === "NON_REQUIS"}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="cdc-cri">Critères de validation</Label>
-                <Textarea
-                  id="cdc-cri"
-                  value={criteresValidation}
-                  onChange={(e) => setCriteresValidation(e.target.value)}
-                  disabled={!vue.droitsParcours.peutEditerCDC || cdcStatut === "NON_REQUIS"}
-                />
-              </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="cdc-per">Périmètre fonctionnel détaillé</Label>
+                  <Textarea
+                    id="cdc-per"
+                    value={perimetreFonctionnel}
+                    onChange={(e) => setPerimetreFonctionnel(e.target.value)}
+                    disabled={cdcStatut === "NON_REQUIS"}
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="cdc-exi">Exigences techniques</Label>
+                  <Textarea
+                    id="cdc-exi"
+                    value={exigencesTechniques}
+                    onChange={(e) => setExigencesTechniques(e.target.value)}
+                    disabled={cdcStatut === "NON_REQUIS"}
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="cdc-liv">Livrables attendus</Label>
+                  <Textarea
+                    id="cdc-liv"
+                    value={livrablesAttendus}
+                    onChange={(e) => setLivrablesAttendus(e.target.value)}
+                    disabled={cdcStatut === "NON_REQUIS"}
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="cdc-cri">Critères de validation</Label>
+                  <Textarea
+                    id="cdc-cri"
+                    value={criteresValidation}
+                    onChange={(e) => setCriteresValidation(e.target.value)}
+                    disabled={cdcStatut === "NON_REQUIS"}
+                  />
+                </div>
 
-              {vue.droitsParcours.peutEditerCDC && (
                 <Button type="button" disabled={enCours} onClick={() => sauverCDC()} className="w-fit">
                   <Save className="size-4" aria-hidden />
                   {enCours ? "Enregistrement…" : "Enregistrer le CDC"}
                 </Button>
+              </CardContent>
+            </Card>
+
+            <ApercuDocument document={docCDC} urlEnregistreBase={`/api/projets/${vue.projet.id}/documents/CDC`} />
+          </div>
+        ) : (
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle>Cahier des Charges (CDC)</CardTitle>
+                <Badge variant={vue.parcours.cdc.statut === "FINALISE" ? "success" : "outline"}>
+                  {vue.parcours.cdc.statut === "NON_REQUIS"
+                    ? "Non requis"
+                    : vue.parcours.cdc.statut === "FINALISE"
+                      ? "Finalisé par la cellule"
+                      : vue.parcours.cdc.statut === "EN_COURS"
+                        ? "En cours de rédaction"
+                        : "Non démarré"}
+                </Badge>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Document facultatif géré par la cellule technique.
+              </p>
+            </CardHeader>
+            <CardContent>
+              {vue.parcours.cdc.statut === "EN_COURS" || vue.parcours.cdc.statut === "FINALISE" ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild variant="outline" size="sm">
+                    <a href={`/api/projets/${vue.projet.id}/documents/CDC?format=pdf`}>
+                      <Download className="size-3.5" aria-hidden /> Télécharger le CDC (PDF)
+                    </a>
+                  </Button>
+                  <Button asChild variant="outline" size="sm">
+                    <a href={`/api/projets/${vue.projet.id}/documents/CDC?format=odt`}>
+                      <Download className="size-3.5" aria-hidden /> LibreOffice (.odt)
+                    </a>
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {vue.parcours.cdc.statut === "NON_REQUIS"
+                    ? "La cellule a indiqué qu'un cahier des charges n'est pas nécessaire pour ce projet."
+                    : "Aucun cahier des charges disponible en téléchargement pour le moment."}
+                </p>
               )}
             </CardContent>
           </Card>
-
-          <ApercuDocument document={docCDC} urlEnregistreBase={`/api/projets/${vue.projet.id}/documents/CDC`} />
-        </div>
-      )}
+        ))}
 
       {ongletDoc === "fiche" && (
-        <div className="grid gap-6 xl:grid-cols-[0.85fr_1.15fr]">
+        <div className={vue.droitsParcours.peutTelechargerFicheDescriptive ? "grid gap-6 xl:grid-cols-[0.85fr_1.15fr]" : "grid gap-6"}>
           <Card>
             <CardHeader>
               <CardTitle>Avancement automatique de la Fiche descriptive</CardTitle>
@@ -398,14 +471,12 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
             </CardContent>
           </Card>
 
-          <ApercuDocument
-            document={docFiche}
-            urlEnregistreBase={
-              vue.droitsParcours.peutTelechargerFicheDescriptive
-                ? `/api/projets/${vue.projet.id}/documents/FICHE_DESCRIPTIVE`
-                : undefined
-            }
-          />
+          {vue.droitsParcours.peutTelechargerFicheDescriptive && (
+            <ApercuDocument
+              document={docFiche}
+              urlEnregistreBase={`/api/projets/${vue.projet.id}/documents/FICHE_DESCRIPTIVE`}
+            />
+          )}
         </div>
       )}
     </div>
