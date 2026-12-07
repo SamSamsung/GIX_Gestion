@@ -45,6 +45,7 @@ const schemaNouveauSTB = z.object({
   celluleId: z.string().min(1, "Choisissez une cellule."),
   programmeId: z.string().nullable().optional(),
   modeleId: z.string().nullable().optional(),
+  suiveurId: z.string().nullable().optional(),
   serviceDemandeur: z.string().trim().min(2, "Indiquez le service demandeur.").max(200),
   contexte: z.string().trim().max(4000).default(""),
   besoinFonctionnel: z.string().trim().min(10, "Décrivez le besoin fonctionnel (au moins 10 caractères).").max(6000),

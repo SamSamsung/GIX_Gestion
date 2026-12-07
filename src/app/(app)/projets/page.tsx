@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FilePlus2, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { peutExercer, type ContexteUtilisateur } from "@/domain";
 import { exigerPermission } from "@/server/access/session";
 import { listerProjetsVisibles, type ProjetResume } from "@/server/services/projets";
@@ -82,8 +82,7 @@ export default async function PageProjets() {
   const session = await exigerPermission("projet.lire");
   const { role } = session.utilisateur;
   const projets = await listerProjetsVisibles(session);
-  const peutCreer = peutExercer(session.contexte, "projet.creer");
-  const peutDeposerSTB = peutExercer(session.contexte, "stb.creer");
+  const peutCreerProjet = peutExercer(session.contexte, "stb.creer");
   const estCellule = role === "MEMBRE_CELLULE" || role === "SUIVEUR_PROJET" || role === "CHEF_CELLULE";
 
   const mesProjetsSuivis = projets.filter((p) => p.estSuiveur);
@@ -100,23 +99,12 @@ export default async function PageProjets() {
         }
         description={description(session.contexte)}
         actions={
-          (peutDeposerSTB || peutCreer) && (
-            <div className="flex flex-wrap gap-2">
-              {peutDeposerSTB && (
-                <Button asChild variant="outline">
-                  <Link href="/porteur/nouveau">
-                    <FilePlus2 /> Déposer une STB
-                  </Link>
-                </Button>
-              )}
-              {peutCreer && (
-                <Button asChild>
-                  <Link href="/projets/nouveau">
-                    <Plus /> Nouveau projet
-                  </Link>
-                </Button>
-              )}
-            </div>
+          peutCreerProjet && (
+            <Button asChild>
+              <Link href="/projets/nouveau">
+                <Plus /> Nouveau projet (STB)
+              </Link>
+            </Button>
           )
         }
       />

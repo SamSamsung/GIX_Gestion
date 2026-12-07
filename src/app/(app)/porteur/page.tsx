@@ -31,8 +31,8 @@ export default async function PagePorteur() {
         description="Déposez un besoin (STB), suivez l'avancement de vos projets et répondez aux campagnes d'essais subjectifs."
         actions={
           <Button asChild>
-            <Link href="/porteur/nouveau">
-              <FilePlus2 /> Déposer un besoin (STB)
+            <Link href="/projets/nouveau">
+              <FilePlus2 /> Nouveau projet (STB)
             </Link>
           </Button>
         }
@@ -68,7 +68,7 @@ export default async function PagePorteur() {
           <CardContent className="flex flex-col items-center gap-3 py-10 text-center text-sm text-muted-foreground">
             <p>Aucun projet ne vous est actuellement rattaché en tant que porteur de besoin.</p>
             <Button asChild size="sm">
-              <Link href="/porteur/nouveau">Déposer votre première STB</Link>
+              <Link href="/projets/nouveau">Créer votre premier projet (STB)</Link>
             </Button>
           </CardContent>
         </Card>

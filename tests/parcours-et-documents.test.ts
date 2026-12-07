@@ -80,8 +80,12 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
 
     const opts = await obtenirOptionsSTB(op1);
     expect(opts.cellules.length).toBeGreaterThanOrEqual(3);
-    expect((await obtenirOptionsSTB(chefDev)).cellules.map((c) => c.id)).toEqual(["cel_dev"]);
-    expect((await obtenirOptionsSTB(lea)).cellules.map((c) => c.id)).toEqual(["cel_dev"]);
+    const optsChef = await obtenirOptionsSTB(chefDev);
+    expect(optsChef.cellules.map((c) => c.id)).toEqual(["cel_dev"]);
+    expect(optsChef.peutChoisirSuiveur).toBe(true);
+    const optsLea = await obtenirOptionsSTB(lea);
+    expect(optsLea.cellules.map((c) => c.id)).toEqual(["cel_dev"]);
+    expect(optsLea.peutChoisirSuiveur).toBe(false);
     expect((await obtenirOptionsSTB(julien)).cellules.map((c) => c.id)).toEqual(["cel_dev"]);
     await expect(obtenirOptionsSTB(sa)).rejects.toThrow(AccesRefuseError);
     await expect(
@@ -98,12 +102,13 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
       }),
     ).rejects.toThrow(AccesRefuseError);
 
-    // Un membre de cellule peut créer un projet/STB dans sa cellule : il devient porteur et seul éditeur de la STB
+    // Un membre de cellule peut créer un projet/STB dans sa cellule : il devient porteur et seul éditeur de la STB (même s'il tente de s'auto-désigner suiveur)
     const chefDep = await sessionDe(repos, "usr_chef_dep");
     const { projetId: idMembre } = await soumettreNouveauBesoinSTB(lea, {
       nom: "Automatisation tests unitaires",
       celluleId: "cel_dev",
       programmeId: "prg_si",
+      suiveurId: "usr_mbr_dev1",
       serviceDemandeur: "Cellule Développement",
       contexte: "Gain de fiabilité sur les livraisons",
       besoinFonctionnel: "Exécuter la suite de tests automatisés à chaque fusion.",
@@ -141,6 +146,39 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
       ).rejects.toThrow(AccesRefuseError);
     }
 
+    // Le chef de cellule peut désigner un suiveur actif de sa cellule dès la création STB (refus si autre cellule)
+    await expect(
+      soumettreNouveauBesoinSTB(chefDev, {
+        nom: "Projet suiveur invalide",
+        celluleId: "cel_dev",
+        suiveurId: "usr_mbr_data",
+        serviceDemandeur: "Cellule Développement",
+        contexte: "",
+        besoinFonctionnel: "Test de contrôle de cellule sur le suiveur choisi.",
+        utilisateursCibles: "",
+        contraintesTechniques: "",
+        urgence: "NORMALE",
+        dateSouhaitee: null,
+      }),
+    ).rejects.toThrow(RegleMetierError);
+
+    const { projetId: idChef } = await soumettreNouveauBesoinSTB(chefDev, {
+      nom: "Portail qualité interne",
+      celluleId: "cel_dev",
+      programmeId: "prg_si",
+      suiveurId: "usr_mbr_dev2",
+      serviceDemandeur: "Cellule Développement",
+      contexte: "Suivi qualité",
+      besoinFonctionnel: "Centraliser les revues de code et indicateurs de test.",
+      utilisateursCibles: "Développeurs",
+      contraintesTechniques: "Hébergement interne",
+      urgence: "NORMALE",
+      dateSouhaitee: null,
+    });
+    const projChef = await repos.projets.trouverParId(idChef);
+    expect(projChef?.porteurId).toBe("usr_chef_dev");
+    expect(projChef?.suiveurId).toBe("usr_mbr_dev2");
+
     const { projetId } = await soumettreNouveauBesoinSTB(op1, {
       nom: "Borne d'accueil atelier",
       celluleId: "cel_dev",
@@ -176,8 +214,9 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     const visiblesThomas = await listerProjetsVisibles(thomas);
     const suivis = visiblesThomas.filter((p) => p.estSuiveur);
     const autresCellule = visiblesThomas.filter((p) => !p.estSuiveur);
-    expect(suivis.map((p) => p.id)).toEqual(["prj_outillage"]);
+    expect(suivis.map((p) => p.id).sort()).toEqual([idChef, "prj_outillage"].sort());
     expect(autresCellule.map((p) => p.id)).toContain(projetId);
+    expect(autresCellule.map((p) => p.id)).toContain(idMembre);
     expect(autresCellule.map((p) => p.id)).toContain("prj_portail");
   });
 

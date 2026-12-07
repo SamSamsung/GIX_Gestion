@@ -46,7 +46,7 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
       titre: "Vue Porteur",
       entrees: [
         { href: "/porteur", libelle: "Mes projets demandés", icone: "porteur", permission: "projet.lire" },
-        { href: "/porteur/nouveau", libelle: "Déposer un besoin (STB)", icone: "besoin", permission: "stb.creer" },
+        { href: "/projets/nouveau", libelle: "Nouveau projet (STB)", icone: "besoin", permission: "stb.creer" },
         { href: "/essais", libelle: "Tests subjectifs", icone: "essais", permission: "essai.repondreSubjectif" },
       ],
     },
@@ -57,7 +57,7 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
       titre: "Vue Cellule",
       entrees: [
         { href: "/projets", libelle: "Projets de la cellule", icone: "projets", permission: "projet.lire" },
-        { href: "/projets/nouveau", libelle: "Nouveau projet", icone: "nouveau", permission: "projet.creer" },
+        { href: "/projets/nouveau", libelle: "Nouveau projet (STB)", icone: "nouveau", permission: "stb.creer" },
         { href: "/cellule", libelle: "Mes tâches", icone: "taches", permission: "tache.lire" },
         { href: "/cellule/temps", libelle: "Temps passé", icone: "temps", permission: "temps.saisir" },
         { href: "/cellule/livrables", libelle: "Livrables", icone: "livrables", permission: "livrable.deposer" },
@@ -79,7 +79,7 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
       titre: "Vue Suiveur de projet",
       entrees: [
         { href: "/projets", libelle: "Projets de la cellule", icone: "projets", permission: "projet.lire" },
-        { href: "/projets/nouveau", libelle: "Nouveau projet", icone: "nouveau", permission: "projet.creer" },
+        { href: "/projets/nouveau", libelle: "Nouveau projet (STB)", icone: "nouveau", permission: "stb.creer" },
         { href: "/projets/decisions", libelle: "Étapes à valider", icone: "decisions", permission: "gate.valider" },
         { href: "/projets/validations", libelle: "Livrables à valider", icone: "valider", permission: "livrable.valider" },
         { href: "/audit", libelle: "Journal d'audit", icone: "audit", permission: "audit.lire" },
@@ -101,7 +101,7 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
       entrees: [
         { href: "/projets", libelle: "Projets de la cellule", icone: "projets", permission: "projet.lire" },
         { href: "/cellule/suiveurs", libelle: "Assigner les suiveurs", icone: "suiveurs", permission: "projet.changerSuiveur" },
-        { href: "/projets/nouveau", libelle: "Nouveau projet", icone: "nouveau", permission: "projet.creer" },
+        { href: "/projets/nouveau", libelle: "Nouveau projet (STB)", icone: "nouveau", permission: "stb.creer" },
         { href: "/audit", libelle: "Journal d'audit", icone: "audit", permission: "audit.lire" },
       ],
     },

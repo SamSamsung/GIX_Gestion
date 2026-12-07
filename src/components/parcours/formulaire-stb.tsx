@@ -16,11 +16,13 @@ export function FormulaireNouveauBesoinSTB({
   programmes,
   modeles,
   demandeurNom,
+  peutChoisirSuiveur = false,
 }: {
-  cellules: { id: string; libelle: string }[];
+  cellules: { id: string; libelle: string; suiveurs?: { id: string; nom: string }[] }[];
   programmes: { id: string; nom: string }[];
   modeles: { id: string; nom: string }[];
   demandeurNom: string;
+  peutChoisirSuiveur?: boolean;
 }) {
   const router = useRouter();
   const [enCours, startTransition] = useTransition();
@@ -30,6 +32,7 @@ export function FormulaireNouveauBesoinSTB({
   const [celluleId, setCelluleId] = useState(cellules[0]?.id ?? "");
   const [programmeId, setProgrammeId] = useState("");
   const [modeleId, setModeleId] = useState(modeles[0]?.id ?? "");
+  const [suiveurId, setSuiveurId] = useState("");
   const [serviceDemandeur, setServiceDemandeur] = useState("");
   const [contexte, setContexte] = useState("");
   const [besoinFonctionnel, setBesoinFonctionnel] = useState("");
@@ -88,6 +91,7 @@ export function FormulaireNouveauBesoinSTB({
         celluleId,
         programmeId: programmeId || null,
         modeleId: modeleId || null,
+        suiveurId: suiveurId || null,
         serviceDemandeur,
         contexte,
         besoinFonctionnel,
@@ -108,9 +112,9 @@ export function FormulaireNouveauBesoinSTB({
     <div className="grid gap-6 xl:grid-cols-[1.15fr_0.95fr]">
       <Card>
         <CardHeader>
-          <CardTitle>Expression de besoin (STB)</CardTitle>
+          <CardTitle>Nouveau projet · Expression de besoin (STB)</CardTitle>
           <p className="text-sm text-muted-foreground">
-            Décrivez votre besoin : le document STB se met à jour en direct à droite et peut être téléchargé en PDF ou LibreOffice (.odt). Une fois transmis, la cellule prend en charge la suite.
+            Créer un projet commence par sa STB. L&apos;aperçu se met à jour en direct à droite (téléchargeable en PDF ou LibreOffice) et vous devenez automatiquement porteur du projet.
           </p>
         </CardHeader>
         <CardContent>
@@ -136,7 +140,15 @@ export function FormulaireNouveauBesoinSTB({
 
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="stb-cellule">Cellule sollicitée *</Label>
-                <Select id="stb-cellule" value={celluleId} onChange={(e) => setCelluleId(e.target.value)} required>
+                <Select
+                  id="stb-cellule"
+                  value={celluleId}
+                  onChange={(e) => {
+                    setCelluleId(e.target.value);
+                    setSuiveurId("");
+                  }}
+                  required
+                >
                   {cellules.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.libelle}
@@ -169,16 +181,32 @@ export function FormulaireNouveauBesoinSTB({
                 </Select>
               </div>
 
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="stb-modele">Modèle de cycle</Label>
-                <Select id="stb-modele" value={modeleId} onChange={(e) => setModeleId(e.target.value)}>
-                  {modeles.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.nom}
-                    </option>
-                  ))}
-                </Select>
-              </div>
+              {peutChoisirSuiveur && (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="stb-suiveur">Suiveur de projet (optionnel)</Label>
+                  <Select id="stb-suiveur" value={suiveurId} onChange={(e) => setSuiveurId(e.target.value)}>
+                    <option value="">— Automatique (par défaut dans la cellule) —</option>
+                    {(cellules.find((c) => c.id === celluleId)?.suiveurs ?? []).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.nom}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
+
+              {modeles.length > 1 && (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="stb-modele">Modèle de cycle</Label>
+                  <Select id="stb-modele" value={modeleId} onChange={(e) => setModeleId(e.target.value)}>
+                    {modeles.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.nom}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
 
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="stb-urgence">Priorité</Label>
@@ -244,7 +272,7 @@ export function FormulaireNouveauBesoinSTB({
 
             <Button type="submit" disabled={enCours} className="w-fit">
               <Send className="size-4" aria-hidden />
-              {enCours ? "Envoi à la cellule…" : "Soumettre la STB et créer le besoin"}
+              {enCours ? "Création du projet…" : "Créer le projet et soumettre la STB"}
             </Button>
           </form>
         </CardContent>

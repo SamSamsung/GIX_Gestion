@@ -189,10 +189,11 @@ export async function obtenirOptionsSTB(session: Session) {
     throw new AccesRefuseError("Votre rôle ne permet pas de déposer un besoin STB.");
   }
   const repos = getRepositories();
-  const [cellules, programmes, modeles] = await Promise.all([
+  const [cellules, programmes, modeles, membres] = await Promise.all([
     repos.cellules.lister({ actif: true }, { trierPar: "libelle" }),
     repos.programmes.lister(undefined, { trierPar: "ordre" }),
     repos.modelesProjet.lister({ actif: true }, { trierPar: "nom" }),
+    repos.utilisateurs.lister({ role: ROLES_CELLULE, actif: true }, { trierPar: "nom" }),
   ]);
   const estActeurCellule =
     session.utilisateur.role === Role.MEMBRE_CELLULE ||
@@ -203,10 +204,17 @@ export async function obtenirOptionsSTB(session: Session) {
       ? cellules.filter((c) => c.id === session.utilisateur.celluleId)
       : cellules;
   return {
-    cellules: cellulesAutorisees.map((c) => ({ id: c.id, libelle: c.libelle })),
+    cellules: cellulesAutorisees.map((c) => ({
+      id: c.id,
+      libelle: c.libelle,
+      suiveurs: membres
+        .filter((u) => u.celluleId === c.id)
+        .map((u) => ({ id: u.id, nom: nomComplet(u) })),
+    })),
     programmes: programmes.map((p) => ({ id: p.id, nom: p.nom })),
     modeles: modeles.map((m) => ({ id: m.id, nom: m.nom })),
     demandeurNom: nomComplet(session.utilisateur),
+    peutChoisirSuiveur: peutExercer(session.contexte, "projet.changerSuiveur"),
   };
 }
 
@@ -215,6 +223,7 @@ export interface DonneesCreationSTB {
   celluleId: Id;
   programmeId?: Id | null;
   modeleId?: Id | null;
+  suiveurId?: Id | null;
   serviceDemandeur: string;
   contexte: string;
   besoinFonctionnel: string;
@@ -250,10 +259,21 @@ export async function soumettreNouveauBesoinSTB(session: Session, d: DonneesCrea
     throw new RegleMetierError("Un projet porte déjà ce nom dans ce programme.");
   }
 
+  const peutChoisirSuiveur = autoriser(session.contexte, "projet.changerSuiveur", {
+    celluleId: d.celluleId,
+  }).autorise;
+  const suiveurDemande =
+    peutChoisirSuiveur && d.suiveurId
+      ? (membresCellule.find((u) => u.id === d.suiveurId) ?? null)
+      : null;
+  if (peutChoisirSuiveur && d.suiveurId && !suiveurDemande) {
+    throw new RegleMetierError("Le suiveur doit être un membre actif de la cellule choisie.");
+  }
   const peutEtreSuiveurAuto =
     (session.utilisateur.role === Role.SUIVEUR_PROJET || session.utilisateur.role === Role.CHEF_CELLULE) &&
     session.utilisateur.celluleId === d.celluleId;
   const suiveur =
+    suiveurDemande ??
     (peutEtreSuiveurAuto ? session.utilisateur : null) ??
     membresCellule.find((u) => u.role === Role.SUIVEUR_PROJET) ??
     membresCellule.find((u) => u.role === Role.CHEF_CELLULE) ??

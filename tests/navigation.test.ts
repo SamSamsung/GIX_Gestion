@@ -49,7 +49,7 @@ describe("navigation par rôle", () => {
     const vuePorteur = navigationPour(Role.PORTEUR_PROJET);
     expect(vuePorteur.map((s) => s.titre)).toEqual(["Vue Porteur"]);
     const porteurHrefs = vuePorteur.flatMap((s) => s.entrees).map((e) => e.href);
-    expect(porteurHrefs).toContain("/porteur/nouveau");
+    expect(porteurHrefs).toContain("/projets/nouveau");
     expect(porteurHrefs).toContain("/essais");
   });
 });
