@@ -116,10 +116,9 @@ const {
   GLOBAL,
 } = Perimetre;
 
-/** Socle étendu des membres de cellule : droits quasi complets sur tous les projets de leur cellule. */
+/** Socle étendu des membres de cellule : droits d'exécution sur tous les projets de leur cellule (sans gestion des rôles d'équipe ni création de projet). */
 const DROITS_CELLULE: Droits = {
   "projet.lire": CELLULE,
-  "projet.creer": CELLULE,
   "projet.modifier": CELLULE,
   "tache.lire": CELLULE,
   "tache.creer": CELLULE,
@@ -135,7 +134,6 @@ const DROITS_CELLULE: Droits = {
   "planning.lire": CELLULE,
   "planning.modifier": CELLULE,
   "ressource.lire": CELLULE,
-  "ressource.affecter": CELLULE,
   "budget.lire": CELLULE,
   "budget.modifier": CELLULE,
   "risque.lire": CELLULE,
@@ -145,7 +143,6 @@ const DROITS_CELLULE: Droits = {
   "gate.soumettre": CELLULE,
   "changement.lire": CELLULE,
   "changement.soumettre": CELLULE,
-  "stb.creer": CELLULE,
   "marche.editerCCTP": CELLULE,
   "essai.gerer": CELLULE,
   "essai.repondreSubjectif": GLOBAL,
@@ -175,18 +172,22 @@ export const MATRICE_DROITS: Record<Role, Droits> = {
   // Équipiers de la cellule : peuvent faire avancer tous les projets de leur cellule même en l'absence du suiveur.
   [Role.MEMBRE_CELLULE]: DROITS_CELLULE,
 
-  // Suiveur de projet : droits cellule + validation des étapes, changements et livrables techniques sur ses projets suivis.
+  // Suiveur de projet : droits cellule + affectations d'équipe, validation des étapes, changements et livrables techniques sur ses projets suivis.
   [Role.SUIVEUR_PROJET]: {
     ...DROITS_CELLULE,
+    "ressource.affecter": SUIV,
     "gate.valider": SUIV,
     "changement.approuver": SUIV,
     "livrable.valider": SUIV,
     "audit.lire": SUIV,
   },
 
-  // Chef de cellule : droits cellule + assignation des suiveurs dans sa cellule + audit cellule.
+  // Chef de cellule : droits cellule + création de projet/STB, gestion des équipes, assignation des suiveurs et audit dans sa cellule.
   [Role.CHEF_CELLULE]: {
     ...DROITS_CELLULE,
+    "projet.creer": CELLULE,
+    "stb.creer": CELLULE,
+    "ressource.affecter": CELLULE,
     "projet.changerSuiveur": CELLULE,
     "audit.lire": CELLULE,
   },

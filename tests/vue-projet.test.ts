@@ -5,7 +5,13 @@ import type { Repositories } from "@/server/data/repositories";
 import { RegleMetierError } from "@/server/services/erreurs";
 import { ajouterLigneBudget, obtenirBudget } from "@/server/services/projet/budget";
 import { creerProjet, optionsCreation } from "@/server/services/projet/creation";
-import { affecterRessource, changerSuiveurProjet, listerProjetsPourAssignationSuiveurs } from "@/server/services/projet/equipe";
+import {
+  affecterRessource,
+  changerSuiveurProjet,
+  listerProjetsPourAssignationSuiveurs,
+  modifierAffectation,
+  retirerRessource,
+} from "@/server/services/projet/equipe";
 import { rejeterLivrable, validerLivrable } from "@/server/services/projet/livrables-projet";
 import { obtenirMeteo, publierMeteo } from "@/server/services/projet/meteo";
 import { creerRisque, creerAction, modifierRisque } from "@/server/services/projet/risques";
@@ -21,11 +27,11 @@ beforeEach(() => {
 const base = { modeleId: "mod_standard", description: "", objectifs: "Objectifs suffisamment longs", beneficiaires: "Agents" };
 
 describe("création de projet", () => {
-  it("un acteur cellule crée uniquement dans sa cellule, depuis un modèle", async () => {
-    const julien = await sessionDe(repos, "usr_suiv_dev");
-    const opts = await optionsCreation(julien);
+  it("le chef de cellule crée uniquement dans sa cellule, depuis un modèle", async () => {
+    const chefDev = await sessionDe(repos, "usr_chef_dev");
+    const opts = await optionsCreation(chefDev);
     expect(opts.celluleImposee?.id).toBe("cel_dev");
-    const id = await creerProjet(julien, {
+    const id = await creerProjet(chefDev, {
       ...base,
       programmeId: opts.programmes[0]!.id,
       celluleId: "cel_data",
@@ -34,22 +40,26 @@ describe("création de projet", () => {
     });
     const p = (await repos.projets.trouverParId(id))!;
     expect(p.celluleId).toBe("cel_dev");
-    expect(p.suiveurId).toBe("usr_suiv_dev");
+    expect(p.suiveurId).toBe("usr_chef_dev");
     expect(p.phase).toBe("INITIALISATION");
     expect((await repos.lots.lister({ projetId: id })).length).toBeGreaterThan(0);
     expect((await repos.livrables.lister({ projetId: id })).length).toBeGreaterThan(0);
 
-    // Un membre de cellule peut aussi créer un projet dans sa cellule
-    const lea = await sessionDe(repos, "usr_mbr_dev1");
-    const id2 = await creerProjet(lea, { ...base, programmeId: null, celluleId: "cel_dev", suiveurId: "usr_suiv_dev", nom: "Projet créé par Léa" });
+    // Création hors programme avec désignation explicite du suiveur par le chef de cellule
+    const id2 = await creerProjet(chefDev, { ...base, programmeId: null, celluleId: "cel_dev", suiveurId: "usr_suiv_dev", nom: "Projet hors prog" });
     expect((await repos.projets.trouverParId(id2))!.programmeId).toBeNull();
+    expect((await repos.projets.trouverParId(id2))!.suiveurId).toBe("usr_suiv_dev");
   });
 
-  it("refuse la création à un porteur (opérateur) ou au service administratif", async () => {
-    const antoine = await sessionDe(repos, "usr_porteur_op1");
-    await expect(optionsCreation(antoine)).rejects.toBeInstanceOf(AccesRefuseError);
-    const admin = await sessionDe(repos, "usr_admin_srv");
-    await expect(optionsCreation(admin)).rejects.toBeInstanceOf(AccesRefuseError);
+  it("refuse la création à un membre de cellule, un suiveur, un porteur (opérateur) ou au service administratif", async () => {
+    for (const uid of ["usr_mbr_dev1", "usr_suiv_dev", "usr_porteur_op1", "usr_admin_srv"] as const) {
+      const s = await sessionDe(repos, uid);
+      await expect(optionsCreation(s), uid).rejects.toBeInstanceOf(AccesRefuseError);
+      await expect(
+        creerProjet(s, { ...base, programmeId: "prg_si", celluleId: "cel_dev", suiveurId: "usr_suiv_dev", nom: `Refusé ${uid}` }),
+        uid,
+      ).rejects.toBeInstanceOf(AccesRefuseError);
+    }
   });
 
   it("le chef de département peut désigner un membre de la cellule choisie comme suiveur, mais pas d'une autre cellule", async () => {
@@ -103,16 +113,30 @@ describe("budget, ressources, suiveurs, risques", () => {
     await expect(obtenirBudget(antoine, "prj_portail")).rejects.toBeInstanceOf(AccesRefuseError);
   });
 
-  it("n'affecte que des membres actifs de la cellule du projet, sans doublon", async () => {
+  it("refuse la modification des rôles/affectations d'équipe aux simples membres et réserve l'affectation aux suiveurs / chefs", async () => {
     const julien = await sessionDe(repos, "usr_suiv_dev");
     await expect(affecterRessource(julien, "prj_portail", { utilisateurId: "usr_chef_dep", fonction: "x", tauxAllocation: 10 })).rejects.toBeInstanceOf(RegleMetierError);
     await expect(affecterRessource(julien, "prj_portail", { utilisateurId: "usr_mbr_infra", fonction: "x", tauxAllocation: 10 })).rejects.toThrow(/cellule du projet/);
     await expect(affecterRessource(julien, "prj_portail", { utilisateurId: "usr_suiv_dev", fonction: "x", tauxAllocation: 10 })).rejects.toThrow(/suiveur/);
     await expect(affecterRessource(julien, "prj_portail", { utilisateurId: "usr_mbr_dev1", fonction: "x", tauxAllocation: 10 })).rejects.toThrow(/déjà affecté/);
 
+    // Un simple membre de cellule (Léa) ne peut ni affecter, ni modifier une fonction/allocation, ni retirer un membre
     const lea = await sessionDe(repos, "usr_mbr_dev1");
-    await affecterRessource(lea, "prj_outillage", { utilisateurId: "usr_mbr_dev1", fonction: "Relecture", tauxAllocation: 10 });
+    const affPortail = (await repos.affectations.lister({ projetId: "prj_portail" }))[0]!;
+    await expect(affecterRessource(lea, "prj_outillage", { utilisateurId: "usr_mbr_dev1", fonction: "Relecture", tauxAllocation: 10 })).rejects.toBeInstanceOf(AccesRefuseError);
+    await expect(modifierAffectation(lea, affPortail.id, { fonction: "Autre rôle", tauxAllocation: 20 })).rejects.toBeInstanceOf(AccesRefuseError);
+    await expect(retirerRessource(lea, affPortail.id)).rejects.toBeInstanceOf(AccesRefuseError);
+
+    // Thomas (membre Dév. désigné suiveur sur prj_outillage) gère l'équipe de prj_outillage mais pas celle de prj_portail
+    const thomas = await sessionDe(repos, "usr_mbr_dev2");
+    await expect(affecterRessource(thomas, "prj_portail", { utilisateurId: "usr_mbr_dev2", fonction: "Renfort", tauxAllocation: 10 })).rejects.toBeInstanceOf(AccesRefuseError);
+    await affecterRessource(thomas, "prj_outillage", { utilisateurId: "usr_mbr_dev1", fonction: "Relecture", tauxAllocation: 10 });
     expect((await repos.affectations.lister({ projetId: "prj_outillage", utilisateurId: "usr_mbr_dev1" })).length).toBe(1);
+
+    // Le chef de cellule gère aussi les affectations sur les projets de sa cellule
+    const chefDev = await sessionDe(repos, "usr_chef_dev");
+    await modifierAffectation(chefDev, affPortail.id, { fonction: "Référente", tauxAllocation: 50 });
+    expect((await repos.affectations.trouverParId(affPortail.id))?.fonction).toBe("Référente");
   });
 
   it("le chef de cellule assigne les suiveurs dans sa cellule uniquement, et transfère les droits de suivi", async () => {

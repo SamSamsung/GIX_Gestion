@@ -92,6 +92,9 @@ export interface DonneesCreation {
  */
 export async function creerProjet(session: Session, d: DonneesCreation): Promise<Id> {
   const { utilisateur, contexte } = session;
+  if (!peutExercer(contexte, "projet.creer")) {
+    throw new AccesRefuseError("Votre rôle ne permet pas de créer un projet.");
+  }
   const repos = getRepositories();
   const estActeurCellule = utilisateur.role !== Role.CHEF_DEPARTEMENT;
   const celluleId = estActeurCellule ? utilisateur.celluleId : d.celluleId;

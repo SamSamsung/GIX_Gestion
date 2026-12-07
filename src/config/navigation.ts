@@ -57,7 +57,6 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
       titre: "Vue Cellule",
       entrees: [
         { href: "/projets", libelle: "Projets de la cellule", icone: "projets", permission: "projet.lire" },
-        { href: "/projets/nouveau", libelle: "Nouveau projet", icone: "nouveau", permission: "projet.creer" },
         { href: "/cellule", libelle: "Mes tâches", icone: "taches", permission: "tache.lire" },
         { href: "/cellule/temps", libelle: "Temps passé", icone: "temps", permission: "temps.saisir" },
         { href: "/cellule/livrables", libelle: "Livrables", icone: "livrables", permission: "livrable.deposer" },
@@ -82,7 +81,6 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
         { href: "/projets", libelle: "Projets de la cellule", icone: "projets", permission: "projet.lire" },
         { href: "/projets/decisions", libelle: "Étapes à valider", icone: "decisions", permission: "gate.valider" },
         { href: "/projets/validations", libelle: "Livrables à valider", icone: "valider", permission: "livrable.valider" },
-        { href: "/projets/nouveau", libelle: "Nouveau projet", icone: "nouveau", permission: "projet.creer" },
         { href: "/audit", libelle: "Journal d'audit", icone: "audit", permission: "audit.lire" },
       ],
     },

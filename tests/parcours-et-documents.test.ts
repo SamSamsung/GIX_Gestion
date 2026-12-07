@@ -71,11 +71,30 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
   it("dépôt STB par un opérateur, notifications cellule et dashboard Mes projets / Cellule", async () => {
     const op1 = await sessionDe(repos, "usr_porteur_op1"); // Antoine Mercier
     const sa = await sessionDe(repos, "usr_admin_srv"); // Claire Martin
+    const lea = await sessionDe(repos, "usr_mbr_dev1"); // Membre de cellule simple
+    const julien = await sessionDe(repos, "usr_suiv_dev"); // Suiveur de projet
+    const chefDev = await sessionDe(repos, "usr_chef_dev"); // Chef de cellule
     const thomas = await sessionDe(repos, "usr_mbr_dev2"); // Membre Dév. + suiveur de prj_outillage
 
     const opts = await obtenirOptionsSTB(op1);
     expect(opts.cellules.length).toBeGreaterThanOrEqual(3);
+    expect((await obtenirOptionsSTB(chefDev)).cellules.map((c) => c.id)).toEqual(["cel_dev"]);
     await expect(obtenirOptionsSTB(sa)).rejects.toThrow(AccesRefuseError);
+    await expect(obtenirOptionsSTB(lea)).rejects.toThrow(AccesRefuseError);
+    await expect(obtenirOptionsSTB(julien)).rejects.toThrow(AccesRefuseError);
+    await expect(
+      soumettreNouveauBesoinSTB(lea, {
+        nom: "Projet non autorisé membre",
+        celluleId: "cel_dev",
+        serviceDemandeur: "Cellule",
+        contexte: "",
+        besoinFonctionnel: "Besoin qui ne doit pas être créé par un membre.",
+        utilisateursCibles: "",
+        contraintesTechniques: "",
+        urgence: "NORMALE",
+        dateSouhaitee: null,
+      }),
+    ).rejects.toThrow(AccesRefuseError);
 
     const { projetId } = await soumettreNouveauBesoinSTB(op1, {
       nom: "Borne d'accueil atelier",
