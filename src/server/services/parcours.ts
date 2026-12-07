@@ -76,6 +76,22 @@ async function notifierCellule(
   }
 }
 
+/**
+ * Seul le porteur du projet (ou son créateur devenu porteur) peut modifier la STB
+ * et consulter son aperçu en direct. Si un ancien projet n'a pas de `porteurId`,
+ * on reconnaît l'auteur initial de la STB (`parcours.stb.soumisParId`).
+ */
+function estPorteurOuCreateurSTB(
+  session: Session,
+  projet: Projet,
+  parcours: DossierParcours,
+): boolean {
+  if (projet.porteurId) {
+    return projet.porteurId === session.utilisateur.id;
+  }
+  return parcours.stb.soumisParId === session.utilisateur.id;
+}
+
 export interface DroitsParcours {
   peutEditerSTB: boolean;
   peutEditerCDC: boolean;
@@ -121,10 +137,6 @@ export async function obtenirParcoursProjet(session: Session, projetId: Id): Pro
   const syntheseEssais = calculerSyntheseEssais(parcours.programmeEssai, reponses);
   const completionFiche = calculerCompletionFicheDescriptive(projet, parcours);
   const pointNonRetour = estPointNonRetourFinancement(parcours);
-  const estPorteurProprietaire =
-    session.utilisateur.role === Role.PORTEUR_PROJET &&
-    projet.porteurId === session.utilisateur.id &&
-    peutExercer(session.contexte, "stb.creer");
   const modifiable = projet.statut === StatutProjet.ACTIF && !projet.supprimeLe;
 
   return {
@@ -148,9 +160,7 @@ export async function obtenirParcoursProjet(session: Session, projetId: Id): Pro
     avancement: avancementPondere(taches),
     budgetConsommeCentimes: lignes.reduce((s, l) => s + l.consomme, 0),
     droitsParcours: {
-      peutEditerSTB:
-        modifiable &&
-        (estPorteurProprietaire || autoriser(session.contexte, "projet.modifier", res).autorise),
+      peutEditerSTB: modifiable && estPorteurOuCreateurSTB(session, projet, parcours),
       peutEditerCDC: modifiable && autoriser(session.contexte, "projet.modifier", res).autorise,
       peutEditerCCTP:
         modifiable &&
@@ -257,7 +267,7 @@ export async function soumettreNouveauBesoinSTB(session: Session, d: DonneesCrea
     nom,
     description: d.contexte.trim(),
     suiveurId: suiveur.id,
-    porteurId: session.utilisateur.role === Role.PORTEUR_PROJET ? session.utilisateur.id : null,
+    porteurId: session.utilisateur.id,
     celluleId: d.celluleId,
     phase: Phase.INITIALISATION,
     statut: StatutProjet.ACTIF,
@@ -376,18 +386,15 @@ export async function enregistrerSTB(
 ) {
   const projet = await chargerProjet(projetId);
   const res = ressourceProjet(projet);
-  const estPorteurProprio =
-    session.utilisateur.role === Role.PORTEUR_PROJET &&
-    projet.porteurId === session.utilisateur.id &&
-    peutExercer(session.contexte, "stb.creer");
-  if (!estPorteurProprio) {
-    verifierAcces(session, "projet.modifier", res);
+  verifierAcces(session, "projet.lire", res);
+  const parcours = await assurerDossierParcours(projet);
+  if (!estPorteurOuCreateurSTB(session, projet, parcours)) {
+    throw new AccesRefuseError("Seul le porteur de projet (ou le créateur du projet) peut modifier la STB.");
   }
   exigerProjetModifiable(projet);
   if (d.besoinFonctionnel.trim().length < 10) {
     throw new RegleMetierError("Décrivez le besoin fonctionnel en au moins 10 caractères.");
   }
-  const parcours = await assurerDossierParcours(projet);
   const maintenant = new Date().toISOString();
   await getRepositories().parcours.modifier(parcours.id, {
     stb: {

@@ -145,7 +145,7 @@ export async function creerProjet(session: Session, d: DonneesCreation): Promise
     nom: d.nom.trim(),
     description: d.description,
     suiveurId: suiveur.id,
-    porteurId: porteur?.id ?? null,
+    porteurId: porteur?.id ?? utilisateur.id,
     celluleId,
     phase: Phase.INITIALISATION,
     statut: StatutProjet.ACTIF,

@@ -105,7 +105,7 @@ export default async function LayoutProjet({ children, params }: { children: Rea
           </h1>
           <p className="text-sm text-muted-foreground">
             Suiveur : {e.suiveur} · {e.cellule}
-            {e.porteur && ` · Porteur (opérateur) : ${e.porteur}`}
+            {e.porteur && ` · Porteur : ${e.porteur}`}
           </p>
         </div>
 
@@ -161,18 +161,23 @@ export default async function LayoutProjet({ children, params }: { children: Rea
               <span>Le projet est suspendu par arbitrage ; il reprendra sur décision du chef de département.</span>
             </p>
           ) : !e.parcours.stbSoumis ? (
-            <p className="flex items-center gap-2 rounded-md bg-muted px-3 py-2 text-sm">
-              <ArrowRight className="size-4 shrink-0 text-primary" aria-hidden />
-              <span>
-                <strong>Prochaine étape :</strong>{" "}
-                compléter et soumettre la STB du projet.{" "}
-                {!lectureSeulePorteur && (
-                  <Link href={`/projets/${projet.id}/parcours`} className="font-medium text-primary hover:underline">
-                    Ouvrir le parcours
-                  </Link>
-                )}
-              </span>
-            </p>
+            (() => {
+              const estPorteurProjet = projet.porteurId === session.utilisateur.id;
+              return (
+                <p className="flex items-center gap-2 rounded-md bg-muted px-3 py-2 text-sm">
+                  <ArrowRight className="size-4 shrink-0 text-primary" aria-hidden />
+                  <span>
+                    <strong>Prochaine étape :</strong>{" "}
+                    {estPorteurProjet
+                      ? "compléter et soumettre la STB du projet."
+                      : "en attente de la STB par le porteur de projet."}{" "}
+                    <Link href={`/projets/${projet.id}/parcours`} className="font-medium text-primary hover:underline">
+                      {estPorteurProjet ? "Compléter la STB" : "Ouvrir le parcours"}
+                    </Link>
+                  </span>
+                </p>
+              );
+            })()
           ) : (
             (() => {
               const { adminTexte, essaisTexte } = resumerProchaineEtapeParcours(e.parcours);

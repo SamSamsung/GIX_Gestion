@@ -25,6 +25,7 @@ import {
   enregistrerCDC,
   enregistrerProgrammeEssai,
   enregistrerRapportEssai,
+  enregistrerSTB,
   genererDocumentProjet,
   listerCampagnesSubjectivesPourParticipant,
   listerDossiersMarchesSA,
@@ -38,6 +39,7 @@ import {
   soumettreReponseTestSubjectif,
   validerDepotMarcheParSA,
 } from "@/server/services/parcours";
+import { creerProjet } from "@/server/services/projet/creation";
 import { deciderChangement, soumettreChangement } from "@/server/services/projet/gouvernance";
 import { listerProjetsVisibles } from "@/server/services/projets";
 import { reinitialiserDonnees, sessionDe } from "./aide-session";
@@ -134,6 +136,87 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     expect(suivis.map((p) => p.id)).toEqual(["prj_outillage"]);
     expect(autresCellule.map((p) => p.id)).toContain(projetId);
     expect(autresCellule.map((p) => p.id)).toContain("prj_portail");
+  });
+
+  it("édition STB réservée uniquement au porteur de projet ou au créateur, consultation/téléchargement seuls pour la cellule et les autres rôles", async () => {
+    const op1 = await sessionDe(repos, "usr_porteur_op1");
+    const lea = await sessionDe(repos, "usr_mbr_dev1");
+    const julien = await sessionDe(repos, "usr_suiv_dev");
+    const chefDev = await sessionDe(repos, "usr_chef_dev");
+    const sa = await sessionDe(repos, "usr_admin_srv");
+    const chefDep = await sessionDe(repos, "usr_chef_dep");
+    const sophie = await sessionDe(repos, "usr_suiv_infra");
+    const ines = await sessionDe(repos, "usr_mbr_infra");
+
+    const stbPayload = {
+      serviceDemandeur: "Maintenance",
+      contexte: "Contexte mis à jour",
+      besoinFonctionnel: "Besoin fonctionnel suffisamment détaillé pour validation.",
+      utilisateursCibles: "Opérateurs terrain",
+      contraintesTechniques: "Hébergement interne",
+      urgence: "PRIORITAIRE" as const,
+      dateSouhaitee: "2027-09-01",
+    };
+
+    // 1 & 2. Sur un projet déposé par op1, seul op1 peut modifier la STB ; tous les autres rôles sont en lecture seule
+    const { projetId: idOp } = await soumettreNouveauBesoinSTB(op1, {
+      nom: "Outil de traçabilité atelier",
+      celluleId: "cel_dev",
+      programmeId: "prg_si",
+      ...stbPayload,
+    });
+    const op1Apres = await sessionDe(repos, "usr_porteur_op1");
+    expect((await obtenirParcoursProjet(op1Apres, idOp)).droitsParcours.peutEditerSTB).toBe(true);
+    await enregistrerSTB(op1Apres, idOp, { ...stbPayload, contexte: "Précision opérateur" });
+
+    for (const s of [lea, julien, chefDev, sa, chefDep]) {
+      const vue = await obtenirParcoursProjet(s, idOp);
+      expect(vue.droitsParcours.peutEditerSTB).toBe(false);
+      await expect(enregistrerSTB(s, idOp, stbPayload)).rejects.toThrow(AccesRefuseError);
+      const pdf = await genererDocumentProjet(s, idOp, TypeDocumentGenere.STB, "pdf");
+      expect(pdf.bytes.length).toBeGreaterThan(0);
+    }
+
+    // 3. Sur prj_cloud (créé par le suiveur Sophie), Sophie est aussi porteur et peut éditer la STB, pas Inès (membre cellule)
+    expect((await obtenirParcoursProjet(sophie, "prj_cloud")).droitsParcours.peutEditerSTB).toBe(true);
+    await enregistrerSTB(sophie, "prj_cloud", stbPayload);
+    expect((await obtenirParcoursProjet(ines, "prj_cloud")).droitsParcours.peutEditerSTB).toBe(false);
+    await expect(enregistrerSTB(ines, "prj_cloud", stbPayload)).rejects.toThrow(AccesRefuseError);
+
+    // 4. Si le chef de cellule crée un projet (via soumettreNouveauBesoinSTB ou creerProjet sans porteur externe), il devient porteur
+    const { projetId: idChefStb } = await soumettreNouveauBesoinSTB(chefDev, {
+      nom: "Projet STB chef cellule",
+      celluleId: "cel_dev",
+      ...stbPayload,
+    });
+    expect((await repos.projets.trouverParId(idChefStb))?.porteurId).toBe("usr_chef_dev");
+    const chefApres1 = await sessionDe(repos, "usr_chef_dev");
+    expect((await obtenirParcoursProjet(chefApres1, idChefStb)).droitsParcours.peutEditerSTB).toBe(true);
+    await enregistrerSTB(chefApres1, idChefStb, { ...stbPayload, contexte: "Maj chef STB" });
+    for (const autre of [lea, julien]) {
+      expect((await obtenirParcoursProjet(autre, idChefStb)).droitsParcours.peutEditerSTB).toBe(false);
+      await expect(enregistrerSTB(autre, idChefStb, stbPayload)).rejects.toThrow(AccesRefuseError);
+    }
+
+    const idChefAssistant = await creerProjet(chefDev, {
+      modeleId: "mod_standard",
+      programmeId: "prg_si",
+      celluleId: "cel_dev",
+      suiveurId: "usr_suiv_dev",
+      porteurId: null,
+      nom: "Projet assistant sans opérateur externe",
+      description: "Projet créé en interne par le chef de cellule",
+      objectifs: "Objectifs complets pour le projet assistant",
+      beneficiaires: "Cellule Dév",
+    });
+    expect((await repos.projets.trouverParId(idChefAssistant))?.porteurId).toBe("usr_chef_dev");
+    const chefApres2 = await sessionDe(repos, "usr_chef_dev");
+    expect((await obtenirParcoursProjet(chefApres2, idChefAssistant)).droitsParcours.peutEditerSTB).toBe(true);
+    await enregistrerSTB(chefApres2, idChefAssistant, stbPayload);
+    for (const autre of [lea, julien]) {
+      expect((await obtenirParcoursProjet(autre, idChefAssistant)).droitsParcours.peutEditerSTB).toBe(false);
+      await expect(enregistrerSTB(autre, idChefAssistant, stbPayload)).rejects.toThrow(AccesRefuseError);
+    }
   });
 
   it("cahier des charges facultatif (NON_REQUIS puis FINALISE) avec contrôle d'accès", async () => {

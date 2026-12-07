@@ -53,7 +53,7 @@ export function construireDocumentSTB(
     metadonnees: [
       { label: "Projet", valeur: `${ctx.projetCode} · ${ctx.projetNom}` },
       { label: "Cellule destinataire", valeur: ctx.celluleNom },
-      { label: "Porteur (opérateur)", valeur: v(ctx.porteurNom, "Non précisé") },
+      { label: "Porteur de projet", valeur: v(ctx.porteurNom, "Non précisé") },
       { label: "Service demandeur", valeur: v(stb.serviceDemandeur) },
       { label: "Urgence", valeur: stb.urgence },
       { label: "Échéance souhaitée", valeur: stb.dateSouhaitee ? formaterDate(stb.dateSouhaitee) : "Non définie" },
@@ -448,7 +448,7 @@ export function construireDocumentFicheDescriptive(
       { label: "Programme", valeur: v(ctx.programmeNom, "Hors programme") },
       { label: "Cellule", valeur: ctx.celluleNom },
       { label: "Suiveur de projet", valeur: v(ctx.suiveurNom, "—") },
-      { label: "Porteur (opérateur)", valeur: v(ctx.porteurNom, "Non précisé") },
+      { label: "Porteur de projet", valeur: v(ctx.porteurNom, "Non précisé") },
       { label: "Avancement tâches", valeur: extras.avancement !== undefined ? `${extras.avancement} %` : "—" },
       {
         label: "Budget de référence / consommé",

@@ -41,6 +41,7 @@ describe("création de projet", () => {
     const p = (await repos.projets.trouverParId(id))!;
     expect(p.celluleId).toBe("cel_dev");
     expect(p.suiveurId).toBe("usr_chef_dev");
+    expect(p.porteurId).toBe("usr_chef_dev");
     expect(p.phase).toBe("INITIALISATION");
     expect((await repos.lots.lister({ projetId: id })).length).toBeGreaterThan(0);
     expect((await repos.livrables.lister({ projetId: id })).length).toBeGreaterThan(0);

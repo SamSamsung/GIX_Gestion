@@ -264,7 +264,7 @@ const projets: Projet[] = [
     description: "Migration des serveurs applicatifs vers le cloud privé.",
     programmeId: "prg_si",
     suiveurId: "usr_suiv_infra",
-    porteurId: null,
+    porteurId: "usr_suiv_infra", // Créé par le suiveur Infra : il est aussi porteur de ce projet
     celluleId: "cel_infra",
     phase: Phase.PLANIFICATION,
     couleur: "#10b981",

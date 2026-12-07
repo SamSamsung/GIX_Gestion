@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import { formaterDate } from "@/lib/utils";
 
 export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
   const router = useRouter();
@@ -184,7 +185,7 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
               <CardHeader>
                 <CardTitle>Spécification Technique de Besoin (STB)</CardTitle>
                 <p className="text-sm text-muted-foreground">
-                  Formulaire d&apos;expression de besoin initial, modifiable par le porteur à l&apos;origine ou par la cellule.
+                  Formulaire d&apos;expression de besoin initial, modifiable uniquement par le porteur de projet (ou le créateur du projet).
                 </p>
               </CardHeader>
               <CardContent>
@@ -280,15 +281,95 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
                   </Badge>
                 )}
               </div>
+              <p className="text-sm text-muted-foreground">
+                Document rédigé par le porteur de projet (ou le créateur du projet) — consultation et téléchargement seuls.
+              </p>
             </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              {(vue.parcours.stb.soumis || vue.parcours.stb.besoinFonctionnel.trim().length > 0) ? (
+            <CardContent className="flex flex-col gap-4">
+              {vue.parcours.stb.soumis || vue.parcours.stb.besoinFonctionnel.trim().length > 0 ? (
                 <>
-                  {vue.parcours.stb.serviceDemandeur && (
-                    <p className="text-sm text-muted-foreground">
-                      Service demandeur : <span className="font-medium text-foreground">{vue.parcours.stb.serviceDemandeur}</span>
-                    </p>
+                  <div className="flex flex-wrap gap-x-6 gap-y-1.5 text-sm text-muted-foreground">
+                    {vue.contexteDoc.porteurNom && (
+                      <span>
+                        Porteur : <span className="font-medium text-foreground">{vue.contexteDoc.porteurNom}</span>
+                      </span>
+                    )}
+                    {vue.parcours.stb.serviceDemandeur && (
+                      <span>
+                        Service demandeur :{" "}
+                        <span className="font-medium text-foreground">{vue.parcours.stb.serviceDemandeur}</span>
+                      </span>
+                    )}
+                    <span>
+                      Priorité :{" "}
+                      <span className="font-medium text-foreground">
+                        {vue.parcours.stb.urgence === "CRITIQUE"
+                          ? "Critique"
+                          : vue.parcours.stb.urgence === "PRIORITAIRE"
+                            ? "Prioritaire"
+                            : "Normale"}
+                      </span>
+                    </span>
+                    {vue.parcours.stb.dateSouhaitee && (
+                      <span>
+                        Échéance souhaitée :{" "}
+                        <span className="font-medium text-foreground">{formaterDate(vue.parcours.stb.dateSouhaitee)}</span>
+                      </span>
+                    )}
+                    {vue.parcours.stb.soumisLe && (
+                      <span>
+                        Soumise le :{" "}
+                        <span className="font-medium text-foreground">{formaterDate(vue.parcours.stb.soumisLe)}</span>
+                      </span>
+                    )}
+                  </div>
+
+                  {(vue.parcours.stb.contexte.trim() ||
+                    vue.parcours.stb.besoinFonctionnel.trim() ||
+                    vue.parcours.stb.utilisateursCibles.trim() ||
+                    vue.parcours.stb.contraintesTechniques.trim()) && (
+                    <dl className="grid gap-3 rounded-lg border bg-muted/20 p-4 text-sm">
+                      {vue.parcours.stb.contexte.trim() && (
+                        <div>
+                          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            Contexte
+                          </dt>
+                          <dd className="mt-0.5 whitespace-pre-line text-foreground">{vue.parcours.stb.contexte}</dd>
+                        </div>
+                      )}
+                      {vue.parcours.stb.besoinFonctionnel.trim() && (
+                        <div>
+                          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            Besoin fonctionnel
+                          </dt>
+                          <dd className="mt-0.5 whitespace-pre-line text-foreground">
+                            {vue.parcours.stb.besoinFonctionnel}
+                          </dd>
+                        </div>
+                      )}
+                      {vue.parcours.stb.utilisateursCibles.trim() && (
+                        <div>
+                          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            Utilisateurs cibles
+                          </dt>
+                          <dd className="mt-0.5 whitespace-pre-line text-foreground">
+                            {vue.parcours.stb.utilisateursCibles}
+                          </dd>
+                        </div>
+                      )}
+                      {vue.parcours.stb.contraintesTechniques.trim() && (
+                        <div>
+                          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            Contraintes techniques
+                          </dt>
+                          <dd className="mt-0.5 whitespace-pre-line text-foreground">
+                            {vue.parcours.stb.contraintesTechniques}
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
                   )}
+
                   <div className="flex flex-wrap gap-2">
                     <Button asChild variant="outline" size="sm">
                       <a href={`/api/projets/${vue.projet.id}/documents/STB?format=pdf`}>
@@ -303,7 +384,9 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
                   </div>
                 </>
               ) : (
-                <p className="text-sm text-muted-foreground">La STB n&apos;a pas encore été déposée pour ce projet.</p>
+                <p className="text-sm text-muted-foreground">
+                  La STB n&apos;a pas encore été déposée par le porteur de projet.
+                </p>
               )}
             </CardContent>
           </Card>

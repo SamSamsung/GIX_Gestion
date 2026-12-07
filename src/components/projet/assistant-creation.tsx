@@ -145,7 +145,7 @@ export function AssistantCreation({ options, action }: { options: Options; actio
               <div className="flex flex-col gap-1.5 sm:col-span-2">
                 <Label htmlFor="c-port">Porteur de projet (opérateur demandeur) <span className="font-normal text-muted-foreground">(facultatif)</span></Label>
                 <Select id="c-port" value={v.porteurId} onChange={maj("porteurId")}>
-                  <option value="">— Aucun (projet interne à la cellule) —</option>
+                  <option value="">— Moi-même (créateur du projet, devient porteur) —</option>
                   {options.porteurs.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}
                 </Select>
               </div>
@@ -181,7 +181,7 @@ export function AssistantCreation({ options, action }: { options: Options; actio
                 <dt className="text-muted-foreground">Programme</dt><dd>{programme?.nom ?? "Hors programme"}</dd>
                 <dt className="text-muted-foreground">Cellule</dt><dd>{options.celluleImposee?.libelle ?? cellule?.libelle}</dd>
                 <dt className="text-muted-foreground">Suiveur de projet</dt><dd>{suiveur?.nom}</dd>
-                <dt className="text-muted-foreground">Porteur (opérateur)</dt><dd>{porteur?.nom ?? "—"}</dd>
+                <dt className="text-muted-foreground">Porteur de projet</dt><dd>{porteur?.nom ?? "Moi-même (créateur)"}</dd>
                 <dt className="text-muted-foreground">Nom</dt><dd className="font-medium">{v.nom}</dd>
                 <dt className="text-muted-foreground">Objectifs</dt><dd className="whitespace-pre-line">{v.objectifs}</dd>
                 <dt className="text-muted-foreground">Bénéficiaires</dt><dd>{v.beneficiaires}</dd>
