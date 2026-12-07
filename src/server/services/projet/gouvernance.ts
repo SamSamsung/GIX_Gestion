@@ -496,6 +496,17 @@ export async function deciderChangement(session: Session, demandeId: Id, approuv
       majProjet.reference = { ...ref, perimetre: v.perimetre };
       majProjet.perimetre = v.perimetre;
     } else if (v.type === "BUDGET") {
+      const [parcours] = await repos.parcours.lister({ projetId: projet.id });
+      if (
+        parcours &&
+        (parcours.statutAdmin === "ACTE_ENGAGEMENT_SIGNE" || parcours.marche.acteEngagementSigne) &&
+        parcours.marche.montantEngageCentimes !== null &&
+        v.budgetTotal < parcours.marche.montantEngageCentimes
+      ) {
+        throw new RegleMetierError(
+          `Impossible de réduire le budget en dessous du montant engagé par l'acte d'engagement (${formaterMontant(parcours.marche.montantEngageCentimes)}) : point de non-retour sur le financement.`,
+        );
+      }
       const prevu = (await repos.lignesBudget.lister({ projetId: projet.id })).reduce((s, l) => s + l.prevu, 0);
       if (v.budgetTotal < prevu) throw new RegleMetierError(`Le nouveau budget (${formaterMontant(v.budgetTotal)}) est inférieur au budget déjà ventilé (${formaterMontant(prevu)}).`);
       majProjet.reference = { ...ref, budgetTotal: v.budgetTotal };

@@ -19,6 +19,7 @@ import type {
   Cellule,
   DemandeChangement,
   DemandePassagePhase,
+  DossierParcours,
   EvenementAudit,
   Id,
   Jalon,
@@ -31,6 +32,7 @@ import type {
   Portefeuille,
   Programme,
   Projet,
+  ReponseTestSubjectif,
   Risque,
   SaisieTemps,
   Tache,
@@ -155,6 +157,8 @@ export type MeteoProjetRepository = RepositoryLecture<MeteoProjet> & {
 
 export type DemandePassagePhaseRepository = Crud<DemandePassagePhase>;
 export type DemandeChangementRepository = Crud<DemandeChangement>;
+export type ParcoursRepository = Crud<DossierParcours>;
+export type ReponseTestSubjectifRepository = Crud<ReponseTestSubjectif> & RepositorySuppression;
 /** Une décision d'arbitrage n'est jamais modifiée. */
 export type ArbitrageRepository = RepositoryLecture<Arbitrage> & RepositoryCreation<Arbitrage>;
 
@@ -212,6 +216,8 @@ export interface Repositories {
   meteos: MeteoProjetRepository;
   demandesPassagePhase: DemandePassagePhaseRepository;
   demandesChangement: DemandeChangementRepository;
+  parcours: ParcoursRepository;
+  reponsesTestSubjectif: ReponseTestSubjectifRepository;
   arbitrages: ArbitrageRepository;
   audit: AuditRepository;
   notifications: NotificationRepository;

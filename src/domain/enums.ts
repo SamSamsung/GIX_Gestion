@@ -114,12 +114,92 @@ export const TypeChangement = {
 } as const;
 export type TypeChangement = (typeof TypeChangement)[keyof typeof TypeChangement];
 
+// --- Parcours parallèle (frise chronologique étape 2) -----------------------
+export const StatutBrancheAdmin = {
+  NON_DEMARREE: "NON_DEMARREE",
+  CCTP_BROUILLON: "CCTP_BROUILLON",
+  CCTP_SOUMIS_SA: "CCTP_SOUMIS_SA",
+  CCTP_MODIFICATIONS_DEMANDEES: "CCTP_MODIFICATIONS_DEMANDEES",
+  CCTP_VALIDE: "CCTP_VALIDE",
+  CCAP_REDIGE: "CCAP_REDIGE",
+  MARCHE_DEPOSE: "MARCHE_DEPOSE",
+  ACTE_ENGAGEMENT_SIGNE: "ACTE_ENGAGEMENT_SIGNE",
+} as const;
+export type StatutBrancheAdmin = (typeof StatutBrancheAdmin)[keyof typeof StatutBrancheAdmin];
+
+export const LIBELLE_STATUT_ADMIN: Record<StatutBrancheAdmin, string> = {
+  NON_DEMARREE: "Non démarrée",
+  CCTP_BROUILLON: "CCTP en rédaction",
+  CCTP_SOUMIS_SA: "CCTP en relecture SA",
+  CCTP_MODIFICATIONS_DEMANDEES: "Modifications demandées par la SA",
+  CCTP_VALIDE: "CCTP validé par la SA",
+  CCAP_REDIGE: "CCAP rédigé",
+  MARCHE_DEPOSE: "Marché déposé",
+  ACTE_ENGAGEMENT_SIGNE: "Acte d'engagement signé (point de non-retour)",
+};
+
+export const StatutBrancheEssais = {
+  NON_DEMARREE: "NON_DEMARREE",
+  PROGRAMME_REDIGE: "PROGRAMME_REDIGE",
+  ESSAIS_EN_COURS: "ESSAIS_EN_COURS",
+  RAPPORT_FINALISE: "RAPPORT_FINALISE",
+} as const;
+export type StatutBrancheEssais = (typeof StatutBrancheEssais)[keyof typeof StatutBrancheEssais];
+
+export const LIBELLE_STATUT_ESSAIS: Record<StatutBrancheEssais, string> = {
+  NON_DEMARREE: "Non démarrée",
+  PROGRAMME_REDIGE: "Programme d'essai rédigé",
+  ESSAIS_EN_COURS: "Essais en cours",
+  RAPPORT_FINALISE: "Rapport d'essai finalisé",
+};
+
+export const StatutTestObjectif = {
+  NON_TESTE: "NON_TESTE",
+  CONFORME: "CONFORME",
+  NON_CONFORME: "NON_CONFORME",
+  NON_APPLICABLE: "NON_APPLICABLE",
+} as const;
+export type StatutTestObjectif = (typeof StatutTestObjectif)[keyof typeof StatutTestObjectif];
+
+export const LIBELLE_STATUT_TEST_OBJECTIF: Record<StatutTestObjectif, string> = {
+  NON_TESTE: "Non testé",
+  CONFORME: "Conforme",
+  NON_CONFORME: "Non conforme",
+  NON_APPLICABLE: "Non applicable",
+};
+
+export const AvisRapportEssai = {
+  FAVORABLE: "FAVORABLE",
+  FAVORABLE_AVEC_RESERVES: "FAVORABLE_AVEC_RESERVES",
+  DEFAVORABLE: "DEFAVORABLE",
+} as const;
+export type AvisRapportEssai = (typeof AvisRapportEssai)[keyof typeof AvisRapportEssai];
+
+export const LIBELLE_AVIS_RAPPORT: Record<AvisRapportEssai, string> = {
+  FAVORABLE: "Favorable",
+  FAVORABLE_AVEC_RESERVES: "Favorable avec réserves",
+  DEFAVORABLE: "Défavorable",
+};
+
+export const TypeDocumentGenere = {
+  STB: "STB",
+  CDC: "CDC",
+  CCTP: "CCTP",
+  CCAP: "CCAP",
+  PROGRAMME_ESSAI: "PROGRAMME_ESSAI",
+  RAPPORT_ESSAI: "RAPPORT_ESSAI",
+  FICHE_DESCRIPTIVE: "FICHE_DESCRIPTIVE",
+} as const;
+export type TypeDocumentGenere = (typeof TypeDocumentGenere)[keyof typeof TypeDocumentGenere];
+
 // --- Audit -------------------------------------------------------------------
 export const TypeEntite = {
   UTILISATEUR: "UTILISATEUR",
   PORTEFEUILLE: "PORTEFEUILLE",
   PROGRAMME: "PROGRAMME",
   PROJET: "PROJET",
+  PARCOURS: "PARCOURS",
+  REPONSE_ESSAI: "REPONSE_ESSAI",
   LOT: "LOT",
   TACHE: "TACHE",
   AFFECTATION: "AFFECTATION",
@@ -148,5 +228,12 @@ export const TypeNotification = {
   DEMANDE_A_TRAITER: "DEMANDE_A_TRAITER",
   DEMANDE_TRAITEE: "DEMANDE_TRAITEE",
   TACHE_AFFECTEE: "TACHE_AFFECTEE",
+  BESOIN_STB_DEPOSE: "BESOIN_STB_DEPOSE",
+  CCTP_A_RELIRE: "CCTP_A_RELIRE",
+  CCTP_MODIFICATIONS: "CCTP_MODIFICATIONS",
+  CCTP_VALIDE: "CCTP_VALIDE",
+  ACTE_ENGAGEMENT_SIGNE: "ACTE_ENGAGEMENT_SIGNE",
+  TEST_SUBJECTIF_A_REPONDRE: "TEST_SUBJECTIF_A_REPONDRE",
+  RAPPORT_ESSAI_PRET: "RAPPORT_ESSAI_PRET",
 } as const;
 export type TypeNotification = (typeof TypeNotification)[keyof typeof TypeNotification];

@@ -3,10 +3,15 @@ import {
   SEUIL_CRITICITE_ELEVEE,
   StatutAction,
   StatutBlocage,
+  StatutBrancheAdmin,
+  StatutBrancheEssais,
   StatutDemande,
   StatutLivrable,
   StatutRisque,
   StatutTache,
+  autoriser,
+  creerDossierParcoursInitial,
+  estPointNonRetourFinancement,
   type Centimes,
   type EtatMeteo,
   type Id,
@@ -14,9 +19,11 @@ import {
   type Tache,
 } from "@/domain";
 import { aujourdhuiISO } from "@/lib/dates";
+import { ressourceProjet } from "@/server/access/perimetre";
 import { getRepositories } from "@/server/data";
 import type { Session } from "@/server/access/session";
 import { nomComplet } from "../commun";
+import type { ResumeParcours } from "../projets";
 import { droitsSurProjet, projetAutorise, type DroitsProjet } from "./acces";
 import { etatsMeteo } from "./meteo";
 import { evaluerGateProjet } from "./gouvernance";
@@ -43,12 +50,14 @@ export interface EnTeteProjet {
   etatMeteo: EtatMeteo;
   droits: DroitsProjet;
   gate: { cible: string; message: string | null; pret: boolean; demandeEnAttente: boolean };
+  parcours: ResumeParcours;
+  peutTelechargerFiche: boolean;
 }
 
 export async function obtenirEnTeteProjet(session: Session, projetId: Id): Promise<EnTeteProjet> {
   const projet = await projetAutorise(session, projetId, "projet.lire");
   const repos = getRepositories();
-  const [programme, suiveur, porteur, cellule, etats, ev, enAttente] = await Promise.all([
+  const [programme, suiveur, porteur, cellule, etats, ev, enAttente, parcoursListe] = await Promise.all([
     projet.programmeId ? repos.programmes.trouverParId(projet.programmeId) : Promise.resolve(null),
     repos.utilisateurs.trouverParId(projet.suiveurId),
     projet.porteurId ? repos.utilisateurs.trouverParId(projet.porteurId) : Promise.resolve(null),
@@ -56,7 +65,9 @@ export async function obtenirEnTeteProjet(session: Session, projetId: Id): Promi
     etatsMeteo([projet]),
     evaluerGateProjet(projet),
     repos.demandesPassagePhase.compter({ projetId, statut: StatutDemande.SOUMISE }),
+    repos.parcours.lister({ projetId }),
   ]);
+  const d = parcoursListe[0] ?? creerDossierParcoursInitial(projet);
   return {
     projet,
     programme: programme ? { id: programme.id, nom: programme.nom } : null,
@@ -66,6 +77,15 @@ export async function obtenirEnTeteProjet(session: Session, projetId: Id): Promi
     etatMeteo: etats.get(projet.id)!,
     droits: droitsSurProjet(session, projet),
     gate: { cible: ev.cible, message: ev.message, pret: ev.pret, demandeEnAttente: enAttente > 0 },
+    parcours: {
+      stbSoumis: d.stb.soumis,
+      cdcStatut: d.cdc.statut,
+      statutAdmin: d.statutAdmin ?? StatutBrancheAdmin.NON_DEMARREE,
+      statutEssais: d.statutEssais ?? StatutBrancheEssais.NON_DEMARREE,
+      acteEngagementSigne: estPointNonRetourFinancement(d),
+      campagneSubjectiveOuverte: d.programmeEssai.campagneSubjectiveStatut === "OUVERTE",
+    },
+    peutTelechargerFiche: autoriser(session.contexte, "ficheDescriptive.telecharger", ressourceProjet(projet)).autorise,
   };
 }
 

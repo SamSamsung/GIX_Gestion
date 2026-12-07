@@ -27,6 +27,8 @@ describe("matrice des droits", () => {
     for (const perm of ["projet.lire", "tache.lire", "planning.lire", "livrable.lire", "meteo.lire", "risque.lire", "blocage.lire"] as const) {
       expect(autoriser(op, perm, { projetId: "p1", proprietaireIds: ["u1"] }).autorise, perm).toBe(true);
     }
+    expect(autoriser(op, "stb.creer", {}).autorise).toBe(true);
+    expect(autoriser(op, "essai.repondreSubjectif", { projetId: "p2" }).autorise).toBe(true);
     expect(autoriser(op, "projet.lire", { projetId: "p2" }).autorise).toBe(false);
     for (const perm of [
       "budget.lire",
@@ -37,6 +39,10 @@ describe("matrice des droits", () => {
       "gate.soumettre",
       "gate.valider",
       "arbitrage.decider",
+      "marche.editerCCTP",
+      "marche.gererSA",
+      "essai.gerer",
+      "ficheDescriptive.telecharger",
     ] as const) {
       expect(autoriser(op, perm, { projetId: "p1", proprietaireIds: ["u1"] }).autorise, perm).toBe(false);
     }
@@ -63,11 +69,23 @@ describe("matrice des droits", () => {
       "meteo.publier",
       "gate.soumettre",
       "changement.soumettre",
+      "stb.creer",
+      "marche.editerCCTP",
+      "essai.gerer",
+      "ficheDescriptive.telecharger",
     ] as const) {
       expect(autoriser(m, perm, { projetId: "p1", celluleId: "c1", proprietaireIds: ["u2"] }).autorise, perm).toBe(true);
       expect(autoriser(m, perm, { projetId: "p2", celluleId: "c2" }).autorise, `c2:${perm}`).toBe(false);
     }
-    for (const perm of ["gate.valider", "changement.approuver", "livrable.valider", "livrable.validerAdmin", "projet.changerSuiveur", "projet.supprimer"] as const) {
+    for (const perm of [
+      "gate.valider",
+      "changement.approuver",
+      "livrable.valider",
+      "livrable.validerAdmin",
+      "marche.gererSA",
+      "projet.changerSuiveur",
+      "projet.supprimer",
+    ] as const) {
       expect(autoriser(m, perm, { projetId: "p1", celluleId: "c1" }).autorise, `refus:${perm}`).toBe(false);
     }
   });
@@ -103,12 +121,24 @@ describe("matrice des droits", () => {
     expect(autoriser(c, "gate.valider", { projetId: "p1", celluleId: "c1" }).autorise).toBe(false);
   });
 
-  it("le service administratif valide uniquement les documents administratifs en périmètre global", () => {
+  it("le service administratif valide uniquement les documents administratifs et le marché en périmètre global", () => {
     const sa = ctx({ role: Role.SERVICE_ADMINISTRATIF });
     expect(autoriser(sa, "livrable.validerAdmin", { projetId: "x" }).autorise).toBe(true);
+    expect(autoriser(sa, "marche.gererSA", { projetId: "x" }).autorise).toBe(true);
+    expect(autoriser(sa, "ficheDescriptive.telecharger", { projetId: "x" }).autorise).toBe(true);
     expect(autoriser(sa, "projet.lire", { projetId: "x" }).autorise).toBe(true);
     expect(autoriser(sa, "budget.lire", { projetId: "x" }).autorise).toBe(true);
-    for (const perm of ["livrable.valider", "gate.valider", "projet.modifier", "tache.mettreAJour", "arbitrage.decider"] as const) {
+    for (const perm of [
+      "livrable.valider",
+      "gate.valider",
+      "projet.modifier",
+      "tache.mettreAJour",
+      "arbitrage.decider",
+      "marche.editerCCTP",
+      "essai.gerer",
+      "stb.creer",
+      "essai.repondreSubjectif",
+    ] as const) {
       expect(autoriser(sa, perm, { projetId: "x" }).autorise, perm).toBe(false);
     }
   });
@@ -132,10 +162,15 @@ describe("matrice des droits", () => {
       "arbitrage.decider",
       "referentiel.gerer",
       "modele.gerer",
+      "stb.creer",
+      "marche.editerCCTP",
+      "essai.gerer",
+      "essai.repondreSubjectif",
+      "ficheDescriptive.telecharger",
     ] as const) {
       expect(autoriser(d, p, { projetId: "x", programmeId: "y" }).autorise, p).toBe(true);
     }
-    for (const p of ["gate.valider", "changement.approuver", "livrable.valider", "livrable.validerAdmin"] as const) {
+    for (const p of ["gate.valider", "changement.approuver", "livrable.valider", "livrable.validerAdmin", "marche.gererSA"] as const) {
       expect(autoriser(d, p, { projetId: "x" }).autorise, p).toBe(false);
     }
     for (const r of [Role.PORTEUR_PROJET, Role.MEMBRE_CELLULE, Role.SUIVEUR_PROJET, Role.CHEF_CELLULE, Role.SERVICE_ADMINISTRATIF]) {

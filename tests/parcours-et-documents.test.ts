@@ -1,0 +1,481 @@
+import { inflateRawSync } from "node:zlib";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  AvisRapportEssai,
+  QUESTIONS_SUBJECTIVES_DEFAUT,
+  StatutBrancheAdmin,
+  StatutBrancheEssais,
+  StatutTestObjectif,
+  TypeDocumentGenere,
+  TypeNotification,
+  calculerCompletionFicheDescriptive,
+  calculerSyntheseEssais,
+} from "@/domain";
+import { AccesRefuseError } from "@/server/access/session";
+import { verifierChaineAudit } from "@/server/audit/integrite";
+import type { Repositories } from "@/server/data/repositories";
+import { supprimerProjet } from "@/server/services/admin";
+import { supprimerProjetRapide } from "@/server/services/departement";
+import { RegleMetierError } from "@/server/services/erreurs";
+import {
+  cloturerCampagneTestsSubjectifs,
+  deposerCCAPSigneParSA,
+  enregistrerCCAPParSA,
+  enregistrerCCTP,
+  enregistrerCDC,
+  enregistrerProgrammeEssai,
+  enregistrerRapportEssai,
+  genererDocumentProjet,
+  listerCampagnesSubjectivesPourParticipant,
+  listerDossiersMarchesSA,
+  mettreAJourTestObjectif,
+  obtenirCampagneSubjective,
+  obtenirOptionsSTB,
+  obtenirParcoursProjet,
+  ouvrirCampagneTestsSubjectifs,
+  relireCCTPParSA,
+  soumettreNouveauBesoinSTB,
+  soumettreReponseTestSubjectif,
+  validerDepotMarcheParSA,
+} from "@/server/services/parcours";
+import { deciderChangement, soumettreChangement } from "@/server/services/projet/gouvernance";
+import { listerProjetsVisibles } from "@/server/services/projets";
+import { reinitialiserDonnees, sessionDe } from "./aide-session";
+
+let repos: Repositories;
+beforeEach(() => {
+  repos = reinitialiserDonnees();
+});
+
+/** Lit et décompresse les entrées d'une archive ZIP (.odt) pour vérifier sa conformité ODF. */
+function lireEntreesZip(bytes: Uint8Array): { name: string; method: number; content: string }[] {
+  const buf = Buffer.from(bytes);
+  const entrees: { name: string; method: number; content: string }[] = [];
+  let offset = 0;
+  while (offset + 4 <= buf.length && buf.readUInt32LE(offset) === 0x04034b50) {
+    const method = buf.readUInt16LE(offset + 8);
+    const compSize = buf.readUInt32LE(offset + 18);
+    const nameLen = buf.readUInt16LE(offset + 26);
+    const extraLen = buf.readUInt16LE(offset + 28);
+    const name = buf.subarray(offset + 30, offset + 30 + nameLen).toString("utf-8");
+    const dataStart = offset + 30 + nameLen + extraLen;
+    const rawSlice = buf.subarray(dataStart, dataStart + compSize);
+    const raw = method === 0 ? rawSlice : inflateRawSync(rawSlice);
+    entrees.push({ name, method, content: raw.toString("utf-8") });
+    offset = dataStart + compSize;
+  }
+  return entrees;
+}
+
+describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents", () => {
+  it("dépôt STB par un opérateur, notifications cellule et dashboard Mes projets / Cellule", async () => {
+    const op1 = await sessionDe(repos, "usr_porteur_op1"); // Antoine Mercier
+    const sa = await sessionDe(repos, "usr_admin_srv"); // Claire Martin
+    const thomas = await sessionDe(repos, "usr_mbr_dev2"); // Membre Dév. + suiveur de prj_outillage
+
+    const opts = await obtenirOptionsSTB(op1);
+    expect(opts.cellules.length).toBeGreaterThanOrEqual(3);
+    await expect(obtenirOptionsSTB(sa)).rejects.toThrow(AccesRefuseError);
+
+    const { projetId } = await soumettreNouveauBesoinSTB(op1, {
+      nom: "Borne d'accueil atelier",
+      celluleId: "cel_dev",
+      programmeId: "prg_si",
+      modeleId: "mod_standard",
+      serviceDemandeur: "Atelier Maintenance",
+      contexte: "Les opérateurs perdent 15 minutes par prise de poste à saisir leurs fiches papier.",
+      besoinFonctionnel: "Déployer une borne tactile de pointage et de remontée d'incidents reliée à l'intranet.",
+      utilisateursCibles: "45 opérateurs d'atelier répartis sur 3 équipes",
+      contraintesTechniques: "Écran utilisable avec gants, hébergement 100% interne.",
+      urgence: "PRIORITAIRE",
+      dateSouhaitee: "2027-06-30",
+    });
+
+    const projet = await repos.projets.trouverParId(projetId);
+    expect(projet?.porteurId).toBe("usr_porteur_op1");
+    expect(projet?.celluleId).toBe("cel_dev");
+
+    // Requête suivante : le contexte utilisateur inclut désormais le projet déposé dans projetsPortes
+    const op1Apres = await sessionDe(repos, "usr_porteur_op1");
+    const vue = await obtenirParcoursProjet(op1Apres, projetId);
+    expect(vue.parcours.stb.soumis).toBe(true);
+    expect(vue.parcours.stb.serviceDemandeur).toBe("Atelier Maintenance");
+    expect(vue.droitsParcours.peutEditerSTB).toBe(true);
+    expect(vue.droitsParcours.peutEditerCDC).toBe(false);
+    expect(vue.droitsParcours.peutTelechargerFicheDescriptive).toBe(false);
+
+    // La cellule Développement (Léa, Thomas, Julien, Marc) a reçu la notification BESOIN_STB_DEPOSE
+    const notifsLea = await repos.notifications.lister({ destinataireId: "usr_mbr_dev1" });
+    expect(notifsLea.some((n) => n.type === TypeNotification.BESOIN_STB_DEPOSE && n.lien === `/projets/${projetId}/parcours`)).toBe(true);
+
+    // Vérifie le découpage "Mes projets (suiveur)" vs "Les projets de la cellule" pour Thomas
+    const visiblesThomas = await listerProjetsVisibles(thomas);
+    const suivis = visiblesThomas.filter((p) => p.estSuiveur);
+    const autresCellule = visiblesThomas.filter((p) => !p.estSuiveur);
+    expect(suivis.map((p) => p.id)).toEqual(["prj_outillage"]);
+    expect(autresCellule.map((p) => p.id)).toContain(projetId);
+    expect(autresCellule.map((p) => p.id)).toContain("prj_portail");
+  });
+
+  it("cahier des charges facultatif (NON_REQUIS puis FINALISE) avec contrôle d'accès", async () => {
+    const op1 = await sessionDe(repos, "usr_porteur_op1");
+    const lea = await sessionDe(repos, "usr_mbr_dev1");
+    const sa = await sessionDe(repos, "usr_admin_srv");
+
+    await expect(
+      enregistrerCDC(op1, "prj_outillage", {
+        statut: "FINALISE",
+        perimetreFonctionnel: "Test",
+        exigencesTechniques: "",
+        livrablesAttendus: "",
+        criteresValidation: "",
+      }),
+    ).rejects.toThrow(AccesRefuseError);
+    await expect(
+      enregistrerCDC(sa, "prj_outillage", {
+        statut: "NON_REQUIS",
+        perimetreFonctionnel: "",
+        exigencesTechniques: "",
+        livrablesAttendus: "",
+        criteresValidation: "",
+      }),
+    ).rejects.toThrow(AccesRefuseError);
+
+    await enregistrerCDC(lea, "prj_outillage", {
+      statut: "NON_REQUIS",
+      perimetreFonctionnel: "",
+      exigencesTechniques: "",
+      livrablesAttendus: "",
+      criteresValidation: "",
+    });
+    let vue = await obtenirParcoursProjet(lea, "prj_outillage");
+    expect(vue.parcours.cdc.statut).toBe("NON_REQUIS");
+
+    await enregistrerCDC(lea, "prj_outillage", {
+      statut: "FINALISE",
+      perimetreFonctionnel: "Pipeline CI/CD unifié et registre d'artefacts interne.",
+      exigencesTechniques: "Zéro accès internet en production.",
+      livrablesAttendus: "Chaîne GitLab CI, dépôts durcis et guide opérateur.",
+      criteresValidation: "Build < 5 min sur 100 % des dépôts pilotes.",
+    });
+    vue = await obtenirParcoursProjet(lea, "prj_outillage");
+    expect(vue.parcours.cdc.statut).toBe("FINALISE");
+  });
+
+  it("branche administrative : boucle CCTP ⇄ SA → CCAP → dépôt marché → acte d'engagement et point de non-retour", async () => {
+    const op1 = await sessionDe(repos, "usr_porteur_op1");
+    const lea = await sessionDe(repos, "usr_mbr_dev1");
+    const julien = await sessionDe(repos, "usr_suiv_dev");
+    const sa = await sessionDe(repos, "usr_admin_srv");
+    const chefDep = await sessionDe(repos, "usr_chef_dep");
+
+    const { projetId } = await soumettreNouveauBesoinSTB(op1, {
+      nom: "Système d'étiquetage logistique",
+      celluleId: "cel_dev",
+      programmeId: "prg_si",
+      serviceDemandeur: "Logistique",
+      contexte: "Remplacement des imprimantes thermiques obsolètes.",
+      besoinFonctionnel: "Imprimer les étiquettes de colis avec code-barres 2D depuis l'ERP interne.",
+      utilisateursCibles: "20 préparateurs de commandes",
+      contraintesTechniques: "Résistance humidité entrepôt.",
+      urgence: "NORMALE",
+      dateSouhaitee: "2027-05-01",
+    });
+
+    // La SA ne peut pas rédiger le CCTP ; la cellule ne peut pas valider côté SA
+    await expect(
+      enregistrerCCTP(
+        sa,
+        projetId,
+        {
+          objetMarche: "Fourniture imprimantes",
+          descriptionTechnique: "20 imprimantes industrielles réseau",
+          clausesTechniques: "",
+          delaisExecution: "",
+          criteresAttribution: "",
+        },
+        false,
+      ),
+    ).rejects.toThrow(AccesRefuseError);
+    await expect(relireCCTPParSA(lea, projetId, "VALIDE", "Ok")).rejects.toThrow(AccesRefuseError);
+
+    // 1. La cellule soumet le CCTP v1 à la SA
+    await enregistrerCCTP(
+      lea,
+      projetId,
+      {
+        objetMarche: "Acquisition et intégration de 20 imprimantes industrielles",
+        descriptionTechnique: "Fourniture, paramétrage réseau interne et pilotes ERP Linux/Windows.",
+        clausesTechniques: "Protocole IPP sécurisé et jeu de pièces de rechange sur 3 ans.",
+        delaisExecution: "8 semaines",
+        criteresAttribution: "Technique 60 %, Prix 40 %",
+      },
+      true,
+    );
+    let vue = await obtenirParcoursProjet(lea, projetId);
+    expect(vue.parcours.statutAdmin).toBe(StatutBrancheAdmin.CCTP_SOUMIS_SA);
+    expect(vue.parcours.cctp.version).toBe(1);
+    const notifsSA = await repos.notifications.lister({ destinataireId: "usr_admin_srv" });
+    expect(notifsSA.some((n) => n.type === TypeNotification.CCTP_A_RELIRE)).toBe(true);
+
+    // 2. La SA demande des modifications → retour cellule
+    await relireCCTPParSA(
+      sa,
+      projetId,
+      "MODIFICATIONS_DEMANDEES",
+      "Ajouter le délai maximal d'intervention SAV (J+1 ouvré).",
+    );
+    vue = await obtenirParcoursProjet(lea, projetId);
+    expect(vue.parcours.statutAdmin).toBe(StatutBrancheAdmin.CCTP_MODIFICATIONS_DEMANDEES);
+    const notifsLea = await repos.notifications.lister({ destinataireId: "usr_mbr_dev1" });
+    expect(notifsLea.some((n) => n.type === TypeNotification.CCTP_MODIFICATIONS)).toBe(true);
+
+    // 3. La cellule modifie et resoumet v2
+    await enregistrerCCTP(
+      lea,
+      projetId,
+      {
+        objetMarche: "Acquisition et intégration de 20 imprimantes industrielles",
+        descriptionTechnique: "Fourniture, paramétrage réseau interne et pilotes ERP Linux/Windows.",
+        clausesTechniques: "Protocole IPP sécurisé ; garantie SAV sur site sous J+1 ouvré pendant 3 ans.",
+        delaisExecution: "8 semaines",
+        criteresAttribution: "Technique 60 %, Prix 40 %",
+        commentaireSoumission: "Délai SAV J+1 ajouté en clauses techniques.",
+      },
+      true,
+    );
+    vue = await obtenirParcoursProjet(lea, projetId);
+    expect(vue.parcours.cctp.version).toBe(2);
+    expect(vue.parcours.statutAdmin).toBe(StatutBrancheAdmin.CCTP_SOUMIS_SA);
+
+    // 4. La SA valide le CCTP → verrouillage édition côté cellule
+    await relireCCTPParSA(sa, projetId, "VALIDE", "CCTP complet et conforme pour rédaction du CCAP.");
+    vue = await obtenirParcoursProjet(sa, projetId);
+    expect(vue.parcours.statutAdmin).toBe(StatutBrancheAdmin.CCTP_VALIDE);
+    expect(
+      (await repos.notifications.lister({ destinataireId: "usr_mbr_dev1" })).some(
+        (n) => n.type === TypeNotification.CCTP_VALIDE,
+      ),
+    ).toBe(true);
+    await expect(
+      enregistrerCCTP(
+        lea,
+        projetId,
+        {
+          objetMarche: "Tentative modification après validation",
+          descriptionTechnique: "Description suffisante pour test",
+          clausesTechniques: "",
+          delaisExecution: "",
+          criteresAttribution: "",
+        },
+        false,
+      ),
+    ).rejects.toThrow(RegleMetierError);
+
+    // 5. La SA rédige le CCAP, valide le dépôt externe du marché, puis dépose le CCAP signé
+    await enregistrerCCAPParSA(sa, projetId, {
+      clausesAdministratives: "Marché public à prix global et forfaitaire.",
+      penalitesRetard: "1/1000e par jour calendaire de retard.",
+      modalitesPaiement: "Paiement à 30 jours après service fait.",
+      garantiesAssurances: "Garantie constructeur 36 mois et RC professionnelle.",
+    });
+    await validerDepotMarcheParSA(sa, projetId, { referenceMarche: "M-2026-099-LOG", dateDepot: "2026-12-01" });
+    await deposerCCAPSigneParSA(sa, projetId, {
+      ccapSigneNomFichier: "CCAP-M-2026-099-signe.pdf",
+      dateSignatureActe: "2026-12-05",
+      montantEngageCentimes: 15_000_000,
+      commentaireActe: "Notification envoyée au titulaire retenu.",
+    });
+
+    vue = await obtenirParcoursProjet(lea, projetId);
+    expect(vue.parcours.statutAdmin).toBe(StatutBrancheAdmin.ACTE_ENGAGEMENT_SIGNE);
+    expect(vue.pointNonRetour).toBe(true);
+    expect(
+      (await repos.notifications.lister({ destinataireId: "usr_mbr_dev1" })).some(
+        (n) => n.type === TypeNotification.ACTE_ENGAGEMENT_SIGNE,
+      ),
+    ).toBe(true);
+
+    const dossiersSA = await listerDossiersMarchesSA(sa);
+    const dossier = dossiersSA.dossiers.find((d) => d.projetId === projetId);
+    expect(dossier?.acteEngagementSigne).toBe(true);
+    expect(dossier?.referenceMarche).toBe("M-2026-099-LOG");
+
+    // 6. Garde-fous Point de non-retour sur le financement : suppression interdite + baisse budget sous l'engagé interdite
+    await expect(
+      supprimerProjet(chefDep, projetId, "Tentative de suppression après acte d'engagement."),
+    ).rejects.toThrow(RegleMetierError);
+    await expect(supprimerProjetRapide(chefDep, "prj_portail")).rejects.toThrow(RegleMetierError);
+
+    // prj_portail a 380 000 € engagés (38_000_000) pour un budget initial de 420 000 € : baisser à 300 000 € doit échouer
+    const chgBaisseId = await soumettreChangement(lea, "prj_portail", {
+      titre: "Réduction enveloppe sous le montant signé",
+      justification: "Test garde-fou point de non-retour",
+      impacts: "Incompatibilité avec le marché signé",
+      valeur: { type: "BUDGET", budgetTotal: 30_000_000 },
+    });
+    await expect(deciderChangement(julien, chgBaisseId, true, "Tentative")).rejects.toThrow(RegleMetierError);
+
+    // En revanche, augmenter le budget au-dessus du montant engagé reste possible
+    const chgHausseId = await soumettreChangement(lea, "prj_portail", {
+      titre: "Avenant d'extension",
+      justification: "Ajout de connecteurs SSO",
+      impacts: "Enveloppe ajustée au-dessus du marché signé",
+      valeur: { type: "BUDGET", budgetTotal: 45_000_000 },
+    });
+    await deciderChangement(julien, chgHausseId, true, "Validé");
+    expect((await repos.projets.trouverParId("prj_portail"))?.budgetTotal).toBe(45_000_000);
+  });
+
+  it("branche essais : tests objectifs, campagne subjective multi-opérateurs, calcul de moyennes et rapport finalisé", async () => {
+    const hugo = await sessionDe(repos, "usr_mbr_data"); // cellule DATA (prj_satisfaction, statutEssais NON_DEMARREE)
+    const op1 = await sessionDe(repos, "usr_porteur_op1"); // Antoine (non porteur de prj_satisfaction, mais notifié !)
+    const op2 = await sessionDe(repos, "usr_porteur_op2"); // Nadia (porteur de prj_satisfaction)
+
+    await enregistrerProgrammeEssai(hugo, "prj_satisfaction", {
+      objectifGeneral: "Valider le questionnaire de satisfaction post-clôture et l'export baromètre.",
+      protocole: "Tests techniques de collecte par la cellule suivis d'une évaluation par les opérateurs.",
+      conditionsEssai: "Environnement de qualification avec échantillon représentatif.",
+      testsObjectifs: [
+        { code: "OBJ-01", intitule: "Temps de réponse collecte", methode: "Mesure sur 20 requêtes", cibleAttendue: "< 200 ms" },
+        { code: "OBJ-02", intitule: "Anonymisation des répondants", methode: "Audit schéma base", cibleAttendue: "100 % conforme" },
+      ],
+      questionsSubjectives: QUESTIONS_SUBJECTIVES_DEFAUT,
+    });
+
+    let vue = await obtenirParcoursProjet(hugo, "prj_satisfaction");
+    expect(vue.parcours.statutEssais).toBe(StatutBrancheEssais.PROGRAMME_REDIGE);
+    expect(vue.parcours.programmeEssai.testsObjectifs).toHaveLength(2);
+
+    const [t1, t2] = vue.parcours.programmeEssai.testsObjectifs;
+    await mettreAJourTestObjectif(hugo, "prj_satisfaction", t1!.id, {
+      statut: StatutTestObjectif.CONFORME,
+      resultatMesure: "145 ms",
+      commentaire: "Cible respectée.",
+    });
+    await mettreAJourTestObjectif(hugo, "prj_satisfaction", t2!.id, {
+      statut: StatutTestObjectif.NON_CONFORME,
+      resultatMesure: "Champ IP encore journalisé",
+      commentaire: "Correctif de masquage prévu.",
+    });
+
+    // Ouverture de la campagne subjective : TOUS les opérateurs actifs doivent être notifiés
+    await ouvrirCampagneTestsSubjectifs(hugo, "prj_satisfaction");
+    const notifsOp1 = await repos.notifications.lister({ destinataireId: "usr_porteur_op1" });
+    const notifsOp2 = await repos.notifications.lister({ destinataireId: "usr_porteur_op2" });
+    expect(notifsOp1.some((n) => n.type === TypeNotification.TEST_SUBJECTIF_A_REPONDRE && n.lien === "/essais/prj_satisfaction")).toBe(true);
+    expect(notifsOp2.some((n) => n.type === TypeNotification.TEST_SUBJECTIF_A_REPONDRE && n.lien === "/essais/prj_satisfaction")).toBe(true);
+
+    // Les deux opérateurs voient la campagne dans /essais et peuvent charger le questionnaire
+    const campagnesOp1 = await listerCampagnesSubjectivesPourParticipant(op1);
+    expect(campagnesOp1.some((c) => c.projetId === "prj_satisfaction")).toBe(true);
+    const detailOp1 = await obtenirCampagneSubjective(op1, "prj_satisfaction");
+    expect(detailOp1.questions).toHaveLength(QUESTIONS_SUBJECTIVES_DEFAUT.length);
+
+    // Note hors borne [1..5] refusée
+    await expect(
+      soumettreReponseTestSubjectif(op1, "prj_satisfaction", {
+        notes: { q_ergonomie: 6, q_adequation: 4, q_fiabilite: 4, q_gain: 5, q_deploiement: 4 },
+        avisGeneral: "Invalide",
+        pointsPositifs: "",
+        pointsNegatifs: "",
+        recommande: true,
+      }),
+    ).rejects.toThrow(RegleMetierError);
+
+    // Réponses de 2 opérateurs (Antoine et Nadia)
+    await soumettreReponseTestSubjectif(op1, "prj_satisfaction", {
+      notes: { q_ergonomie: 5, q_adequation: 4, q_fiabilite: 4, q_gain: 5, q_deploiement: 4 }, // moy 4.4
+      avisGeneral: "Très bon ressenti global.",
+      pointsPositifs: "Gain de temps évident",
+      pointsNegatifs: "Documentation à enrichir",
+      recommande: true,
+    });
+    await soumettreReponseTestSubjectif(op2, "prj_satisfaction", {
+      notes: { q_ergonomie: 3, q_adequation: 4, q_fiabilite: 2, q_gain: 3, q_deploiement: 2 }, // moy 2.8
+      avisGeneral: "Corriger le masquage avant généralisation.",
+      pointsPositifs: "Interface claire",
+      pointsNegatifs: "Conformité anonymat à finaliser",
+      recommande: false,
+    });
+
+    vue = await obtenirParcoursProjet(hugo, "prj_satisfaction");
+    expect(vue.syntheseEssais.objectifs.conformes).toBe(1);
+    expect(vue.syntheseEssais.objectifs.nonConformes).toBe(1);
+    expect(vue.syntheseEssais.objectifs.tauxConformite).toBe(50);
+    expect(vue.syntheseEssais.subjectifs.nbRepondants).toBe(2);
+    expect(vue.syntheseEssais.subjectifs.tauxRecommandation).toBe(50);
+    // Moyenne par question : [4, 4, 3, 4, 3] => moyenne globale = 3.6
+    expect(vue.syntheseEssais.subjectifs.moyenneGlobale).toBe(3.6);
+    expect(calculerSyntheseEssais(vue.parcours.programmeEssai, vue.reponsesSubjectives).subjectifs.moyenneGlobale).toBe(3.6);
+
+    // Finalisation du rapport d'essai : clôture la campagne subjective et notifie le porteur du projet (Nadia)
+    await enregistrerRapportEssai(hugo, "prj_satisfaction", {
+      conclusion: "Déploiement envisageable après correction de la règle OBJ-02.",
+      recommandation: AvisRapportEssai.FAVORABLE_AVEC_RESERVES,
+      finaliser: true,
+    });
+    vue = await obtenirParcoursProjet(hugo, "prj_satisfaction");
+    expect(vue.parcours.statutEssais).toBe(StatutBrancheEssais.RAPPORT_FINALISE);
+    expect(vue.parcours.programmeEssai.campagneSubjectiveStatut).toBe("CLOTUREE");
+    expect(vue.parcours.rapportEssai.finalise).toBe(true);
+    expect(
+      (await repos.notifications.lister({ destinataireId: "usr_porteur_op2" })).some(
+        (n) => n.type === TypeNotification.RAPPORT_ESSAI_PRET,
+      ),
+    ).toBe(true);
+
+    // Clôture manuelle idempotente et vérifications audit
+    await cloturerCampagneTestsSubjectifs(hugo, "prj_satisfaction");
+    expect(verifierChaineAudit(await repos.audit.listerChronologique())).toMatchObject({ integre: true });
+  });
+
+  it("génération documentaire PDF & LibreOffice (.odt) pour les 7 types et RBAC Fiche descriptive", async () => {
+    const lea = await sessionDe(repos, "usr_mbr_dev1");
+    const op1 = await sessionDe(repos, "usr_porteur_op1"); // porteur de prj_portail
+    const sa = await sessionDe(repos, "usr_admin_srv");
+
+    // Porteur : peut télécharger la STB de son projet, mais PAS la fiche descriptive cellule
+    const stbOp = await genererDocumentProjet(op1, "prj_portail", TypeDocumentGenere.STB, "pdf");
+    expect(Buffer.from(stbOp.bytes).subarray(0, 8).toString("ascii")).toBe("%PDF-1.4");
+    await expect(
+      genererDocumentProjet(op1, "prj_portail", TypeDocumentGenere.FICHE_DESCRIPTIVE, "pdf"),
+    ).rejects.toThrow(AccesRefuseError);
+
+    // SA et Cellule peuvent télécharger la Fiche descriptive
+    const ficheSA = await genererDocumentProjet(sa, "prj_portail", TypeDocumentGenere.FICHE_DESCRIPTIVE, "odt");
+    expect(ficheSA.mime).toBe("application/vnd.oasis.opendocument.text");
+
+    // Tous les 7 documents se génèrent proprement en PDF et en ODT valides
+    for (const type of Object.values(TypeDocumentGenere)) {
+      const pdf = await genererDocumentProjet(lea, "prj_portail", type, "pdf");
+      const textePdf = Buffer.from(pdf.bytes).toString("latin1");
+      expect(textePdf.startsWith("%PDF-1.4"), `${type} PDF header`).toBe(true);
+      expect(textePdf.trimEnd().endsWith("%%EOF"), `${type} PDF EOF`).toBe(true);
+      expect(pdf.nomFichier).toMatch(/\.pdf$/);
+
+      const odt = await genererDocumentProjet(lea, "prj_portail", type, "odt");
+      const entrees = lireEntreesZip(odt.bytes);
+      expect(entrees[0]?.name, `${type} ODT mimetype first`).toBe("mimetype");
+      expect(entrees[0]?.method, `${type} ODT mimetype uncompressed`).toBe(0);
+      expect(entrees[0]?.content).toBe("application/vnd.oasis.opendocument.text");
+      const noms = entrees.map((e) => e.name);
+      expect(noms).toContain("content.xml");
+      expect(noms).toContain("styles.xml");
+      expect(noms).toContain("meta.xml");
+      expect(noms).toContain("META-INF/manifest.xml");
+      const contentXml = entrees.find((e) => e.name === "content.xml")!.content;
+      expect(contentXml).toContain("PRJ-001");
+      expect(odt.nomFichier).toMatch(/\.odt$/);
+    }
+
+    // Progression automatique de la Fiche descriptive
+    const vuePortail = await obtenirParcoursProjet(lea, "prj_portail");
+    const vueSatisfaction = await obtenirParcoursProjet(await sessionDe(repos, "usr_suiv_data"), "prj_satisfaction");
+    expect(
+      calculerCompletionFicheDescriptive(vuePortail.projet, vuePortail.parcours).pourcentage,
+    ).toBeGreaterThan(
+      calculerCompletionFicheDescriptive(vueSatisfaction.projet, vueSatisfaction.parcours).pourcentage,
+    );
+  });
+});

@@ -518,8 +518,15 @@ export async function reordonnerProjet(session: Session, projetId: Id, direction
 export async function supprimerProjetRapide(session: Session, projetId: Id) {
   const projet = await chargerProjet(projetId);
   verifierAcces(session, "projet.supprimer", ressourceProjet(projet));
+  const repos = getRepositories();
+  const [parcours] = await repos.parcours.lister({ projetId });
+  if (parcours && (parcours.statutAdmin === "ACTE_ENGAGEMENT_SIGNE" || parcours.marche.acteEngagementSigne)) {
+    throw new RegleMetierError(
+      "Impossible de supprimer ce projet : l'acte d'engagement (CCAP signé) marque le point de non-retour sur le financement.",
+    );
+  }
   const maintenant = new Date().toISOString();
-  await getRepositories().projets.modifier(projetId, { supprimeLe: maintenant, supprimeParId: session.utilisateur.id });
+  await repos.projets.modifier(projetId, { supprimeLe: maintenant, supprimeParId: session.utilisateur.id });
   await journaliser(session, {
     action: "projet.supprimer",
     entiteType: TypeEntite.PROJET,

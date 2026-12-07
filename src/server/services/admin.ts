@@ -2,6 +2,7 @@ import "server-only";
 import {
   ORDRE_PHASES,
   TypeEntite,
+  estPointNonRetourFinancement,
   type ExigencesGate,
   type Id,
   type Phase,
@@ -147,7 +148,14 @@ export async function supprimerProjet(session: Session, projetId: Id, motif: str
   const projet = await chargerProjet(projetId);
   verifierAcces(session, "projet.supprimer", { projetId, programmeId: projet.programmeId, celluleId: projet.celluleId });
   if (motif.trim().length < 10) throw new RegleMetierError("Indiquez le motif de la suppression (au moins 10 caractères).");
+  const repos = getRepositories();
+  const [parcours] = await repos.parcours.lister({ projetId });
+  if (parcours && estPointNonRetourFinancement(parcours)) {
+    throw new RegleMetierError(
+      "Impossible de supprimer ce projet : l'acte d'engagement (CCAP signé) marque le point de non-retour sur le financement.",
+    );
+  }
   const maintenant = new Date().toISOString();
-  await getRepositories().projets.modifier(projetId, { supprimeLe: maintenant, supprimeParId: session.utilisateur.id });
+  await repos.projets.modifier(projetId, { supprimeLe: maintenant, supprimeParId: session.utilisateur.id });
   await journaliser(session, { action: "projet.supprimer", entiteType: TypeEntite.PROJET, entiteId: projetId, projet, avant: { supprimeLe: null }, apres: { supprimeLe: maintenant, motif } });
 }

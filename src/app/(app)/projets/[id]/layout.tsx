@@ -1,14 +1,16 @@
 import { redirect } from "next/navigation";
-import { ArrowRight, Archive, Eye, Pause } from "lucide-react";
+import { ArrowRight, Archive, Download, Eye, Lock, Pause } from "lucide-react";
 import Link from "next/link";
 import { LIBELLE_ETAT_METEO, Role } from "@/domain";
 import { AccesRefuseError, exigerPermission } from "@/server/access/session";
 import { obtenirEnTeteProjet, type EnTeteProjet } from "@/server/services/projet/synthese";
+import { FriseParallele } from "@/components/parcours/frise-parallele";
 import { MeteoBadge } from "@/components/projet/meteo-badge";
 import { OngletsProjet } from "@/components/projet/onglets-projet";
 import { PhaseStepper } from "@/components/projet/phase-stepper";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +30,9 @@ export default async function LayoutProjet({ children, params }: { children: Rea
   const lectureSeulePorteur = session.utilisateur.role === Role.PORTEUR_PROJET;
   const onglets = [
     { href: "", libelle: "Synthèse", ok: true },
+    { href: "/parcours", libelle: "Parcours & Frise", ok: true },
+    { href: "/marche", libelle: "Marché (Admin)", ok: !lectureSeulePorteur, alerte: e.parcours.statutAdmin === "CCTP_MODIFICATIONS_DEMANDEES" || (session.utilisateur.role === Role.SERVICE_ADMINISTRATIF && e.parcours.statutAdmin === "CCTP_SOUMIS_SA") },
+    { href: "/essais", libelle: "Essais", ok: !lectureSeulePorteur },
     { href: "/planning", libelle: "Planning", ok: droits["planning.lire"] },
     { href: "/equipe", libelle: "Équipe", ok: droits["ressource.lire"] },
     { href: "/budget", libelle: "Budget", ok: droits["budget.lire"] },
@@ -39,23 +44,45 @@ export default async function LayoutProjet({ children, params }: { children: Rea
 
   return (
     <>
-      <div className="mb-4 flex flex-col gap-1">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          {projet.code} · {e.programme ? e.programme.nom : "Hors programme"}
-        </p>
-        <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">
-          {projet.nom}
-          {projet.statut === "SUSPENDU" && (
-            <Badge variant="warning"><Pause aria-hidden /> Suspendu</Badge>
-          )}
-          {projet.statut === "ARCHIVE" && (
-            <Badge variant="outline"><Archive aria-hidden /> Archivé</Badge>
-          )}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Suiveur : {e.suiveur} · {e.cellule}
-          {e.porteur && ` · Porteur (opérateur) : ${e.porteur}`}
-        </p>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            {projet.code} · {e.programme ? e.programme.nom : "Hors programme"}
+          </p>
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">
+            {projet.nom}
+            {e.parcours.acteEngagementSigne && (
+              <Badge variant="danger" className="gap-1">
+                <Lock className="size-3" aria-hidden /> Financement engagé
+              </Badge>
+            )}
+            {projet.statut === "SUSPENDU" && (
+              <Badge variant="warning"><Pause aria-hidden /> Suspendu</Badge>
+            )}
+            {projet.statut === "ARCHIVE" && (
+              <Badge variant="outline"><Archive aria-hidden /> Archivé</Badge>
+            )}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Suiveur : {e.suiveur} · {e.cellule}
+            {e.porteur && ` · Porteur (opérateur) : ${e.porteur}`}
+          </p>
+        </div>
+
+        {e.peutTelechargerFiche && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" size="sm">
+              <a href={`/api/projets/${projet.id}/documents/FICHE_DESCRIPTIVE?format=pdf`}>
+                <Download className="size-3.5" aria-hidden /> Fiche descriptive PDF
+              </a>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <a href={`/api/projets/${projet.id}/documents/FICHE_DESCRIPTIVE?format=odt`}>
+                <Download className="size-3.5" aria-hidden /> Fiche LibreOffice (.odt)
+              </a>
+            </Button>
+          </div>
+        )}
       </div>
       {lectureSeulePorteur && (
         <Alert variant="info" className="mb-4">
@@ -78,6 +105,7 @@ export default async function LayoutProjet({ children, params }: { children: Rea
               )}
             </span>
           </div>
+          <FriseParallele projetId={projet.id} parcours={e.parcours} compact cliquable={!lectureSeulePorteur} />
           <p className="flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-sm">
             <ArrowRight className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
             <span>

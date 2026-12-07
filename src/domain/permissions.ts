@@ -57,6 +57,13 @@ export const PERMISSIONS = [
   "changement.lire",
   "changement.soumettre",
   "changement.approuver",
+  // Frise parallèle & documents (étape 2)
+  "stb.creer",
+  "marche.editerCCTP",
+  "marche.gererSA",
+  "essai.gerer",
+  "essai.repondreSubjectif",
+  "ficheDescriptive.telecharger",
   // Pilotage (Vue Chef de département)
   "tableauBord.lire",
   "roadmap.lire",
@@ -138,6 +145,11 @@ const DROITS_CELLULE: Droits = {
   "gate.soumettre": CELLULE,
   "changement.lire": CELLULE,
   "changement.soumettre": CELLULE,
+  "stb.creer": CELLULE,
+  "marche.editerCCTP": CELLULE,
+  "essai.gerer": CELLULE,
+  "essai.repondreSubjectif": GLOBAL,
+  "ficheDescriptive.telecharger": CELLULE,
   "notification.lire": SOI,
 };
 
@@ -146,7 +158,7 @@ const DROITS_CELLULE: Droits = {
  * Toute modification de cette matrice doit être revue (sécurité).
  */
 export const MATRICE_DROITS: Record<Role, Droits> = {
-  // Opérateur à l'origine du projet : vision en lecture seule, aucun pouvoir d'action.
+  // Opérateur à l'origine du projet : dépose son besoin (STB), suit en lecture seule et répond aux tests subjectifs.
   [Role.PORTEUR_PROJET]: {
     "projet.lire": PORT,
     "tache.lire": PORT,
@@ -155,6 +167,8 @@ export const MATRICE_DROITS: Record<Role, Droits> = {
     "meteo.lire": PORT,
     "risque.lire": PORT,
     "blocage.lire": PORT,
+    "stb.creer": GLOBAL,
+    "essai.repondreSubjectif": GLOBAL,
     "notification.lire": SOI,
   },
 
@@ -177,11 +191,13 @@ export const MATRICE_DROITS: Record<Role, Droits> = {
     "audit.lire": CELLULE,
   },
 
-  // Service administratif : valide les documents marqués « validation administrative » sur tous les projets.
+  // Service administratif : valide les documents admin, relit le CCTP, rédige le CCAP et enregistre le marché / acte d'engagement.
   [Role.SERVICE_ADMINISTRATIF]: {
     "projet.lire": GLOBAL,
     "livrable.lire": GLOBAL,
     "livrable.validerAdmin": GLOBAL,
+    "marche.gererSA": GLOBAL,
+    "ficheDescriptive.telecharger": GLOBAL,
     "budget.lire": GLOBAL,
     "planning.lire": GLOBAL,
     "meteo.lire": GLOBAL,
@@ -189,7 +205,7 @@ export const MATRICE_DROITS: Record<Role, Droits> = {
   },
 
   // Chef de département : vue macro globale + édition complète (programmes, projets, lots, tâches, timeline, temps/budget) + arbitrages & administration.
-  // La validation des étapes reste réservée aux Suiveurs de projet et la validation administrative au Service administratif.
+  // La validation des étapes reste réservée aux Suiveurs de projet et la validation/gestion SA au Service administratif.
   [Role.CHEF_DEPARTEMENT]: {
     ...lectureGlobale(),
     "portefeuille.gerer": GLOBAL,
@@ -211,6 +227,11 @@ export const MATRICE_DROITS: Record<Role, Droits> = {
     "budget.modifier": GLOBAL,
     "risque.gerer": GLOBAL,
     "meteo.publier": GLOBAL,
+    "stb.creer": GLOBAL,
+    "marche.editerCCTP": GLOBAL,
+    "essai.gerer": GLOBAL,
+    "essai.repondreSubjectif": GLOBAL,
+    "ficheDescriptive.telecharger": GLOBAL,
     "arbitrage.decider": GLOBAL,
     "referentiel.gerer": GLOBAL,
     "modele.gerer": GLOBAL,

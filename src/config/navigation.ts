@@ -11,6 +11,8 @@ export type IconeNavigation =
   | "livrables"
   | "projets"
   | "nouveau"
+  | "besoin"
+  | "essais"
   | "valider"
   | "tableauBord"
   | "portefeuille"
@@ -44,6 +46,8 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
       titre: "Vue Porteur",
       entrees: [
         { href: "/porteur", libelle: "Mes projets demandés", icone: "porteur", permission: "projet.lire" },
+        { href: "/porteur/nouveau", libelle: "Déposer un besoin (STB)", icone: "besoin", permission: "stb.creer" },
+        { href: "/essais", libelle: "Tests subjectifs", icone: "essais", permission: "essai.repondreSubjectif" },
       ],
     },
   ],
@@ -57,6 +61,7 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
         { href: "/cellule", libelle: "Mes tâches", icone: "taches", permission: "tache.lire" },
         { href: "/cellule/temps", libelle: "Temps passé", icone: "temps", permission: "temps.saisir" },
         { href: "/cellule/livrables", libelle: "Livrables", icone: "livrables", permission: "livrable.deposer" },
+        { href: "/essais", libelle: "Tests subjectifs", icone: "essais", permission: "essai.repondreSubjectif" },
       ],
     },
     {
@@ -87,6 +92,7 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
         { href: "/cellule", libelle: "Mes tâches", icone: "taches", permission: "tache.lire" },
         { href: "/cellule/temps", libelle: "Temps passé", icone: "temps", permission: "temps.saisir" },
         { href: "/cellule/livrables", libelle: "Livrables", icone: "livrables", permission: "livrable.deposer" },
+        { href: "/essais", libelle: "Tests subjectifs", icone: "essais", permission: "essai.repondreSubjectif" },
       ],
     },
   ],
@@ -107,6 +113,7 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
         { href: "/cellule", libelle: "Mes tâches", icone: "taches", permission: "tache.lire" },
         { href: "/cellule/temps", libelle: "Temps passé", icone: "temps", permission: "temps.saisir" },
         { href: "/cellule/livrables", libelle: "Livrables", icone: "livrables", permission: "livrable.deposer" },
+        { href: "/essais", libelle: "Tests subjectifs", icone: "essais", permission: "essai.repondreSubjectif" },
       ],
     },
     {

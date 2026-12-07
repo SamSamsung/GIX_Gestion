@@ -18,6 +18,7 @@ import {
 import type { JeuDeDonnees } from "./repositories-memoire";
 import { donneesOperationnelles } from "./donnees-operationnelles";
 import { donneesGouvernance } from "./donnees-gouvernance";
+import { donneesParcours } from "./donnees-parcours";
 
 const T0 = "2026-09-01T08:00:00.000Z";
 const h = { creeLe: T0, modifieLe: T0 };
@@ -356,6 +357,7 @@ const affectations: AffectationProjet[] = [
 export function donneesFictives(maintenant = new Date()): JeuDeDonnees {
   const ope = donneesOperationnelles(maintenant);
   const gouv = donneesGouvernance(maintenant);
+  const parc = donneesParcours(maintenant);
   return structuredClone({
     utilisateurs,
     cellules,
@@ -379,6 +381,8 @@ export function donneesFictives(maintenant = new Date()): JeuDeDonnees {
     meteos: gouv.meteos,
     demandesPassagePhase: gouv.demandesPassagePhase,
     demandesChangement: gouv.demandesChangement,
+    parcours: parc.parcours,
+    reponsesTestSubjectif: parc.reponsesTestSubjectif,
     arbitrages: gouv.arbitrages,
     audit: [],
     notifications: [],

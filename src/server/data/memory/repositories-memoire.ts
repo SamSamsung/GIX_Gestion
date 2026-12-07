@@ -12,6 +12,7 @@ import type {
   Cellule,
   DemandeChangement,
   DemandePassagePhase,
+  DossierParcours,
   EvenementAudit,
   Jalon,
   LigneBudget,
@@ -23,6 +24,7 @@ import type {
   Portefeuille,
   Programme,
   Projet,
+  ReponseTestSubjectif,
   Risque,
   SaisieTemps,
   Tache,
@@ -58,6 +60,8 @@ export interface JeuDeDonnees {
   meteos: MeteoProjet[];
   demandesPassagePhase: DemandePassagePhase[];
   demandesChangement: DemandeChangement[];
+  parcours: DossierParcours[];
+  reponsesTestSubjectif: ReponseTestSubjectif[];
   arbitrages: Arbitrage[];
   audit: EvenementAudit[];
   notifications: Notification[];
@@ -124,6 +128,10 @@ export function creerRepositoriesMemoire(d: JeuDeDonnees): Repositories {
   const jalons = col("Jalon", "jal", d.jalons);
   const lignes = col("Ligne de budget", "bud", d.lignesBudget);
   const meteos = col("Météo", "met", d.meteos);
+  const demandesPassagePhase = col("Demande de passage de phase", "gat", d.demandesPassagePhase);
+  const demandesChangement = col("Demande de changement", "chg", d.demandesChangement);
+  const parcours = col("Dossier de parcours", "par", d.parcours ?? []);
+  const reponsesTestSubjectif = col("Réponse test subjectif", "rep", d.reponsesTestSubjectif ?? []);
   const arbitrages = col("Arbitrage", "arb", d.arbitrages);
   const notifications = col("Notification", "not", d.notifications);
 
@@ -158,8 +166,13 @@ export function creerRepositoriesMemoire(d: JeuDeDonnees): Repositories {
       trouverParSemaine: (projetId, semaine) =>
         meteos.trouverUn((m) => m.projetId === projetId && m.semaine === semaine),
     },
-    demandesPassagePhase: crud(col("Demande de passage de phase", "gat", d.demandesPassagePhase)),
-    demandesChangement: crud(col("Demande de changement", "chg", d.demandesChangement)),
+    demandesPassagePhase: crud(demandesPassagePhase),
+    demandesChangement: crud(demandesChangement),
+    parcours: crud(parcours),
+    reponsesTestSubjectif: {
+      ...crud(reponsesTestSubjectif),
+      supprimer: reponsesTestSubjectif.supprimer.bind(reponsesTestSubjectif),
+    },
     arbitrages: { ...lecture(arbitrages), creer: (a) => arbitrages.inserer(a as Omit<Arbitrage, "id">) },
     audit: auditMemoire(d.audit),
     notifications: {

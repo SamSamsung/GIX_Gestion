@@ -28,7 +28,9 @@ describe("navigation par rôle", () => {
   it("le membre ne voit Suivi de projet que s'il est désigné suiveur d'au moins un projet", () => {
     const sansSuivi = navigationPour(Role.MEMBRE_CELLULE);
     expect(sansSuivi.map((s) => s.titre)).toEqual(["Vue Cellule"]);
-    expect(sansSuivi.flatMap((s) => s.entrees).map((e) => e.href)).toContain("/projets/nouveau");
+    const hrefs = sansSuivi.flatMap((s) => s.entrees).map((e) => e.href);
+    expect(hrefs).toContain("/projets/nouveau");
+    expect(hrefs).toContain("/essais");
 
     const avecSuivi = navigationPour({ role: Role.MEMBRE_CELLULE, projetsSuivis: new Set(["p1"]), projetsPortes: new Set() });
     expect(avecSuivi.map((s) => s.titre)).toEqual(["Vue Cellule", "Suivi de projet"]);
@@ -36,6 +38,10 @@ describe("navigation par rôle", () => {
 
   it("le service administratif et le porteur disposent de leur vue dédiée", () => {
     expect(navigationPour(Role.SERVICE_ADMINISTRATIF).map((s) => s.titre)).toEqual(["Service administratif"]);
-    expect(navigationPour(Role.PORTEUR_PROJET).map((s) => s.titre)).toEqual(["Vue Porteur"]);
+    const vuePorteur = navigationPour(Role.PORTEUR_PROJET);
+    expect(vuePorteur.map((s) => s.titre)).toEqual(["Vue Porteur"]);
+    const porteurHrefs = vuePorteur.flatMap((s) => s.entrees).map((e) => e.href);
+    expect(porteurHrefs).toContain("/porteur/nouveau");
+    expect(porteurHrefs).toContain("/essais");
   });
 });

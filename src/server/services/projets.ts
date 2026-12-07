@@ -1,8 +1,26 @@
 import "server-only";
-import type { Id, Meteo, Phase, Projet, StatutProjet } from "@/domain";
+import {
+  StatutBrancheAdmin,
+  StatutBrancheEssais,
+  estPointNonRetourFinancement,
+  type Id,
+  type Meteo,
+  type Phase,
+  type Projet,
+  type StatutProjet,
+} from "@/domain";
 import { getRepositories } from "@/server/data";
 import { projetsVisiblesPour, ressourceProjet } from "@/server/access/perimetre";
 import { AccesRefuseError, verifierAcces, type Session } from "@/server/access/session";
+
+export interface ResumeParcours {
+  stbSoumis: boolean;
+  cdcStatut: "NON_DEMARRE" | "EN_COURS" | "FINALISE" | "NON_REQUIS";
+  statutAdmin: StatutBrancheAdmin;
+  statutEssais: StatutBrancheEssais;
+  acteEngagementSigne: boolean;
+  campagneSubjectiveOuverte: boolean;
+}
 
 export interface ProjetResume {
   id: Id;
@@ -19,7 +37,17 @@ export interface ProjetResume {
   cellule: { id: Id; libelle: string };
   estSuiveur: boolean;
   estPorteur: boolean;
+  parcours: ResumeParcours;
 }
+
+const resumeParcoursDefaut = (): ResumeParcours => ({
+  stbSoumis: false,
+  cdcStatut: "NON_DEMARRE",
+  statutAdmin: StatutBrancheAdmin.NON_DEMARREE,
+  statutEssais: StatutBrancheEssais.NON_DEMARREE,
+  acteEngagementSigne: false,
+  campagneSubjectiveOuverte: false,
+});
 
 /** Projets visibles par l'utilisateur, filtrés à la source selon son périmètre. */
 export async function listerProjetsVisibles(session: Session): Promise<ProjetResume[]> {
@@ -27,25 +55,29 @@ export async function listerProjetsVisibles(session: Session): Promise<ProjetRes
   const projets = await projetsVisiblesPour(repos, session.contexte, "projet.lire", { trierPar: "code" });
   if (projets.length === 0) return [];
 
+  const ids = projets.map((p) => p.id);
   const progIds = unique(projets.map((p) => p.programmeId).filter((x): x is Id => !!x));
   const userIds = unique([
     ...projets.map((p) => p.suiveurId),
     ...projets.map((p) => p.porteurId).filter((x): x is Id => !!x),
   ]);
 
-  const [programmes, utilisateurs, cellules] = await Promise.all([
+  const [programmes, utilisateurs, cellules, parcoursListe] = await Promise.all([
     progIds.length ? repos.programmes.lister({ id: progIds }) : Promise.resolve([]),
     userIds.length ? repos.utilisateurs.lister({ id: userIds }) : Promise.resolve([]),
     repos.cellules.lister({ id: unique(projets.map((p) => p.celluleId)) }),
+    repos.parcours.lister({ projetId: ids }),
   ]);
   const prg = new Map(programmes.map((p) => [p.id, p]));
   const usr = new Map(utilisateurs.map((u) => [u.id, u]));
   const cel = new Map(cellules.map((c) => [c.id, c]));
+  const parc = new Map(parcoursListe.map((d) => [d.projetId, d]));
 
   return projets.map((p) => {
     const suiveur = usr.get(p.suiveurId);
     const porteur = p.porteurId ? usr.get(p.porteurId) : undefined;
     const prog = p.programmeId ? prg.get(p.programmeId) : undefined;
+    const d = parc.get(p.id);
     return {
       id: p.id,
       code: p.code,
@@ -61,6 +93,16 @@ export async function listerProjetsVisibles(session: Session): Promise<ProjetRes
       cellule: { id: p.celluleId, libelle: cel.get(p.celluleId)?.libelle ?? "—" },
       estSuiveur: p.suiveurId === session.utilisateur.id,
       estPorteur: p.porteurId === session.utilisateur.id,
+      parcours: d
+        ? {
+            stbSoumis: d.stb.soumis,
+            cdcStatut: d.cdc.statut,
+            statutAdmin: d.statutAdmin,
+            statutEssais: d.statutEssais,
+            acteEngagementSigne: estPointNonRetourFinancement(d),
+            campagneSubjectiveOuverte: d.programmeEssai.campagneSubjectiveStatut === "OUVERTE",
+          }
+        : resumeParcoursDefaut(),
     };
   });
 }
@@ -92,16 +134,18 @@ export async function obtenirVuePorteur(session: Session): Promise<ProjetPorteur
   const ids = projets.map((p) => p.id);
   const progIds = unique(projets.map((p) => p.programmeId).filter((x): x is Id => !!x));
   const userIds = unique([...projets.map((p) => p.suiveurId), session.utilisateur.id]);
-  const [programmes, utilisateurs, cellules, taches, jalons] = await Promise.all([
+  const [programmes, utilisateurs, cellules, taches, jalons, parcoursListe] = await Promise.all([
     progIds.length ? repos.programmes.lister({ id: progIds }) : Promise.resolve([]),
     repos.utilisateurs.lister({ id: userIds }),
     repos.cellules.lister({ id: unique(projets.map((p) => p.celluleId)) }),
     repos.taches.lister({ projetId: ids }),
     repos.jalons.lister({ projetId: ids }, { trierPar: "datePrevue" }),
+    repos.parcours.lister({ projetId: ids }),
   ]);
   const prg = new Map(programmes.map((p) => [p.id, p]));
   const usr = new Map(utilisateurs.map((u) => [u.id, u]));
   const cel = new Map(cellules.map((c) => [c.id, c]));
+  const parc = new Map(parcoursListe.map((d) => [d.projetId, d]));
 
   return projets.map((p) => {
     const ts = taches.filter((t) => t.projetId === p.id);
@@ -111,6 +155,7 @@ export async function obtenirVuePorteur(session: Session): Promise<ProjetPorteur
     const suiveur = usr.get(p.suiveurId);
     const porteur = p.porteurId ? usr.get(p.porteurId) : undefined;
     const prog = p.programmeId ? prg.get(p.programmeId) : undefined;
+    const d = parc.get(p.id);
     return {
       id: p.id,
       code: p.code,
@@ -136,6 +181,16 @@ export async function obtenirVuePorteur(session: Session): Promise<ProjetPorteur
         .filter((j) => j.projetId === p.id && !j.dateReelle)
         .slice(0, 3)
         .map((j) => ({ id: j.id, nom: j.nom, datePrevue: j.datePrevue, estCle: j.estCle })),
+      parcours: d
+        ? {
+            stbSoumis: d.stb.soumis,
+            cdcStatut: d.cdc.statut,
+            statutAdmin: d.statutAdmin,
+            statutEssais: d.statutEssais,
+            acteEngagementSigne: estPointNonRetourFinancement(d),
+            campagneSubjectiveOuverte: d.programmeEssai.campagneSubjectiveStatut === "OUVERTE",
+          }
+        : resumeParcoursDefaut(),
     };
   });
 }
