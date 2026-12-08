@@ -7,6 +7,8 @@ import { genererOdt } from "@/server/documents/generer-odt";
 import { genererStbOds } from "@/server/documents/generer-ods";
 import { genererPdf } from "@/server/documents/generer-pdf";
 
+export const dynamic = "force-dynamic";
+
 const schemaChamp = z.object({
   label: z.string(),
   valeur: z.string(),

@@ -701,6 +701,10 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     expect(texteStbPdf).toContain("SPECIFICATION TECHNIQUE DU BESOIN");
     expect(texteStbPdf).toContain("Portail collaborateurs");
     expect(texteStbPdf).toContain("Administration");
+    expect(texteStbPdf).toContain("DIFFUSION RESTREINTE");
+    expect(texteStbPdf).toContain("/DCTDecode");
+    expect(texteStbPdf).toContain("/Im1 Do");
+    expect(texteStbPdf).not.toContain("GIX Gestion");
     await expect(
       genererDocumentProjet(op1, "prj_portail", TypeDocumentGenere.FICHE_DESCRIPTIVE, "pdf"),
     ).rejects.toThrow(AccesRefuseError);

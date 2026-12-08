@@ -68,10 +68,10 @@ export function FeuilleStbOfficielle({ stb }: { stb: DonneesDocumentSTB }) {
         </div>
       </div>
 
-      <div className="relative min-h-[360px] p-4 sm:p-5 text-xs leading-relaxed text-slate-800">
+      <div className="relative min-h-[380px] p-4 sm:p-5 text-xs leading-relaxed text-slate-800">
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 m-auto h-64 w-64 bg-contain bg-center bg-no-repeat opacity-[0.09] select-none"
+          className="pointer-events-none absolute inset-4 m-auto aspect-square w-full max-w-[340px] bg-contain bg-center bg-no-repeat opacity-[0.11] select-none"
           style={{ backgroundImage: "url('/images/boulangix-watermark.png')" }}
         />
 
@@ -208,7 +208,7 @@ export function ApercuDocument({
                 ? "LibreOffice (.ods)"
                 : "LibreOffice (.odt)"}
           </Button>
-          {urlEnregistreBase && (
+          {urlEnregistreBase && !estStbOfficiel && (
             <a
               href={`${urlEnregistreBase}?format=pdf`}
               className="text-xs text-primary hover:underline"

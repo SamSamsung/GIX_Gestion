@@ -4,6 +4,8 @@ import { AccesRefuseError, getSession } from "@/server/access/session";
 import { RegleMetierError } from "@/server/services/erreurs";
 import { genererDocumentProjet } from "@/server/services/parcours";
 
+export const dynamic = "force-dynamic";
+
 const TYPES_VALIDES = new Set<string>(Object.values(TypeDocumentGenere));
 
 export async function GET(
