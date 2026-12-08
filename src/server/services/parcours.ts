@@ -475,27 +475,58 @@ export async function enregistrerSTB(
 export async function enregistrerCDC(
   session: Session,
   projetId: Id,
-  d: {
-    statut: "EN_COURS" | "FINALISE" | "NON_REQUIS";
-    perimetreFonctionnel: string;
-    exigencesTechniques: string;
-    livrablesAttendus: string;
-    criteresValidation: string;
-  },
+  d: Omit<DossierParcours["cdc"], "redigeParId" | "derniereMajLe">,
 ) {
   const projet = await chargerProjet(projetId);
   verifierAcces(session, "projet.modifier", ressourceProjet(projet));
   exigerProjetModifiable(projet);
+  if (
+    d.annexeSchemaImageDataUrl &&
+    !d.annexeSchemaImageDataUrl.startsWith("data:image/jpeg;base64,") &&
+    !d.annexeSchemaImageDataUrl.startsWith("data:image/png;base64,")
+  ) {
+    throw new RegleMetierError("Format d'image invalide pour l'Annexe 1 (JPEG ou PNG uniquement).");
+  }
   const parcours = await assurerDossierParcours(projet);
   await getRepositories().parcours.modifier(parcours.id, {
     cdc: {
       statut: d.statut,
       redigeParId: session.utilisateur.id,
       derniereMajLe: new Date().toISOString(),
-      perimetreFonctionnel: d.perimetreFonctionnel.trim(),
-      exigencesTechniques: d.exigencesTechniques.trim(),
-      livrablesAttendus: d.livrablesAttendus.trim(),
-      criteresValidation: d.criteresValidation.trim(),
+      objet: d.objet.trim(),
+      justificationBesoin: d.justificationBesoin.trim(),
+      anneeNotificationMarche: d.anneeNotificationMarche.trim(),
+      modifications: d.modifications.map((m) => ({
+        id: m.id.trim() || `mod_${Math.random().toString(36).slice(2, 8)}`,
+        indiceDate: m.indiceDate.trim(),
+        descriptif: m.descriptif.trim(),
+        partiesConcernees: m.partiesConcernees.trim(),
+      })),
+      documentsReference: d.documentsReference.trim(),
+      sigles: d.sigles.map((s) => ({
+        id: s.id.trim() || `sig_${Math.random().toString(36).slice(2, 8)}`,
+        sigle: s.sigle.trim(),
+        signification: s.signification.trim(),
+      })),
+      contexteBesoin: d.contexteBesoin.trim(),
+      correspondants: d.correspondants.trim(),
+      rubriquesExigences: d.rubriquesExigences.map((r, ri) => ({
+        id: r.id.trim() || `rub_${ri + 1}`,
+        titre: r.titre.trim(),
+        exigences: r.exigences.map((ex, ei) => ({
+          id: ex.id.trim() || `exi_${ri + 1}_${ei + 1}`,
+          priorite: ex.priorite,
+          description: ex.description.trim(),
+        })),
+      })),
+      annexeSchemaDescription: d.annexeSchemaDescription.trim(),
+      annexeSchemaImageDataUrl: d.annexeSchemaImageDataUrl || null,
+      annexeSchemaImageNom: d.annexeSchemaImageNom ? d.annexeSchemaImageNom.trim() : null,
+      annexePlanningPhases: d.annexePlanningPhases.map((p, pi) => ({
+        id: p.id.trim() || `ph_${pi + 1}`,
+        titre: p.titre.trim(),
+        description: p.description.trim(),
+      })),
     },
   });
   await journaliser(session, {

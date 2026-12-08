@@ -116,9 +116,44 @@ export function construireDocumentCDC(
   ctx: ContexteDocument,
   cdc: DossierParcours["cdc"],
 ): DocumentModele {
+  const modifications = cdc.modifications
+    .filter((m) => m.indiceDate.trim() || m.descriptif.trim() || m.partiesConcernees.trim())
+    .map((m) => ({
+      indiceDate: m.indiceDate.trim(),
+      descriptif: m.descriptif.trim(),
+      partiesConcernees: m.partiesConcernees.trim(),
+    }));
+
+  const documentsReference = cdc.documentsReference
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const sigles = cdc.sigles
+    .filter((s) => s.sigle.trim() || s.signification.trim())
+    .map((s) => ({ sigle: s.sigle.trim(), signification: s.signification.trim() }));
+
+  const rubriquesExigences = cdc.rubriquesExigences
+    .map((r) => ({
+      titre: r.titre.trim(),
+      exigences: r.exigences
+        .filter((ex) => ex.description.trim().length > 0)
+        .map((ex) => ({ priorite: ex.priorite, description: ex.description.trim() })),
+    }))
+    .filter((r) => r.titre.length > 0 || r.exigences.length > 0);
+
+  const annexePlanningPhases = cdc.annexePlanningPhases
+    .filter((p) => p.titre.trim() || p.description.trim())
+    .map((p) => ({ titre: p.titre.trim(), description: p.description.trim() }));
+
+  const exigencesParagraphes = rubriquesExigences.flatMap((r, ri) => [
+    `6.${ri + 1}. ${r.titre || `Rubrique ${ri + 1}`}`,
+    ...r.exigences.map((ex, ei) => `Exi_item ${ri + 1}_${ei + 1} : (${ex.priorite}) ${ex.description}`),
+  ]);
+
   return {
     type: TypeDocumentGenere.CDC,
-    titre: "Cahier des Charges (CDC)",
+    titre: "CAHIER DES CHARGES (CDC)",
     sousTitre: `${ctx.projetCode} — ${ctx.projetNom}`,
     reference: `CDC-${ctx.projetCode}`,
     dateGeneration: aujourdhuiISO(),
@@ -131,6 +166,21 @@ export function construireDocumentCDC(
             texte: "La cellule a indiqué que ce projet ne nécessite pas de Cahier des Charges formel.",
           }
         : undefined,
+    cdcOfficiel: {
+      nomProjet: ctx.projetNom,
+      objet: cdc.objet.trim(),
+      justificationBesoin: cdc.justificationBesoin.trim(),
+      anneeNotificationMarche: cdc.anneeNotificationMarche.trim(),
+      modifications,
+      documentsReference,
+      sigles,
+      contexteBesoin: cdc.contexteBesoin.trim(),
+      correspondants: cdc.correspondants.trim(),
+      rubriquesExigences,
+      annexeSchemaDescription: cdc.annexeSchemaDescription.trim(),
+      annexeSchemaImageDataUrl: cdc.annexeSchemaImageDataUrl,
+      annexePlanningPhases,
+    },
     metadonnees: [
       { label: "Projet", valeur: `${ctx.projetCode} · ${ctx.projetNom}` },
       { label: "Cellule en charge", valeur: ctx.celluleNom },
@@ -138,23 +188,36 @@ export function construireDocumentCDC(
       { label: "Statut du document", valeur: LIBELLE_CDC[cdc.statut] },
     ],
     sections: [
+      { titre: "1. Objet", paragraphes: [v(cdc.objet)] },
       {
-        titre: "1. Périmètre fonctionnel détaillé",
-        paragraphes: [v(cdc.perimetreFonctionnel)],
+        titre: "2. Principaux documents de référence",
+        paragraphes: documentsReference.length > 0 ? documentsReference : ["Non renseigné"],
       },
       {
-        titre: "2. Exigences techniques et d'intégration",
-        paragraphes: [v(cdc.exigencesTechniques)],
+        titre: "3. Terminologie, sigles et abréviations",
+        tableau: {
+          entetes: ["Sigle", "Signification"],
+          lignes: sigles.length > 0 ? sigles.map((s) => [s.sigle, s.signification]) : [["—", "—"]],
+        },
+      },
+      { titre: "4. Contexte du besoin", paragraphes: [v(cdc.contexteBesoin)] },
+      { titre: "5. Correspondants", paragraphes: [v(cdc.correspondants)] },
+      {
+        titre: "6. Exigences techniques",
+        paragraphes: exigencesParagraphes.length > 0 ? exigencesParagraphes : ["Aucune exigence renseignée."],
       },
       {
-        titre: "3. Livrables attendus et critères d'acceptation",
+        titre: "7. Annexes",
         champs: [
-          { label: "Livrables attendus", valeur: v(cdc.livrablesAttendus) },
-          { label: "Critères de validation", valeur: v(cdc.criteresValidation) },
+          { label: "Annexe 1 : Schéma générique", valeur: v(cdc.annexeSchemaDescription) },
+          {
+            label: "Annexe 2 : Planning prévisionnel",
+            valeur: annexePlanningPhases.map((p) => `${p.titre} : ${p.description}`).join("\n") || "Non renseigné",
+          },
         ],
       },
     ],
-    piedDePage: `GIX Gestion · ${ctx.projetCode} · Cahier des Charges`,
+    piedDePage: `Cellule Boulanger · ${ctx.projetCode} · Cahier des Charges`,
   };
 }
 
@@ -506,7 +569,7 @@ export function construireDocumentFicheDescriptive(
         titre: "2. Cadrage et Cahier des Charges",
         champs: [
           { label: "Objectifs", valeur: v(projet.objectifs) },
-          { label: "Périmètre", valeur: v(projet.perimetre, parcours.cdc.perimetreFonctionnel) },
+          { label: "Périmètre", valeur: v(projet.perimetre, parcours.cdc.objet) },
           { label: "Hors périmètre", valeur: v(projet.horsPerimetre) },
           { label: "Cahier des charges", valeur: LIBELLE_CDC[parcours.cdc.statut] },
           {

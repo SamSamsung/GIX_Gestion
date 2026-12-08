@@ -34,6 +34,25 @@ export interface DonneesDocumentSTB {
   divers: string;
 }
 
+export interface DonneesDocumentCDC {
+  nomProjet: string;
+  objet: string;
+  justificationBesoin: string;
+  anneeNotificationMarche: string;
+  modifications: { indiceDate: string; descriptif: string; partiesConcernees: string }[];
+  documentsReference: string[];
+  sigles: { sigle: string; signification: string }[];
+  contexteBesoin: string;
+  correspondants: string;
+  rubriquesExigences: {
+    titre: string;
+    exigences: { priorite: "P" | "S"; description: string }[];
+  }[];
+  annexeSchemaDescription: string;
+  annexeSchemaImageDataUrl: string | null;
+  annexePlanningPhases: { titre: string; description: string }[];
+}
+
 export interface DocumentModele {
   type: TypeDocumentGenere;
   titre: string;
@@ -50,4 +69,5 @@ export interface DocumentModele {
   sections: SectionDocument[];
   piedDePage: string;
   stbOfficiel?: DonneesDocumentSTB;
+  cdcOfficiel?: DonneesDocumentCDC;
 }

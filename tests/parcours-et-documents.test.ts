@@ -1,7 +1,9 @@
 import { inflateRawSync } from "node:zlib";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  AIDES_REDACTION_CDC,
   AvisRapportEssai,
+  PHASES_PLANNING_CDC_DEFAUT,
   QUESTIONS_SUBJECTIVES_DEFAUT,
   StatutBrancheAdmin,
   StatutBrancheEssais,
@@ -304,44 +306,86 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     const lea = await sessionDe(repos, "usr_mbr_dev1");
     const sa = await sessionDe(repos, "usr_admin_srv");
 
+    const baseCdc = {
+      objet: "",
+      justificationBesoin: "",
+      anneeNotificationMarche: "",
+      modifications: [],
+      documentsReference: "",
+      sigles: [],
+      contexteBesoin: "",
+      correspondants: "",
+      rubriquesExigences: [],
+      annexeSchemaDescription: "",
+      annexeSchemaImageDataUrl: null,
+      annexeSchemaImageNom: null,
+      annexePlanningPhases: PHASES_PLANNING_CDC_DEFAUT.map((p) => ({ ...p })),
+    };
+
     await expect(
       enregistrerCDC(op1, "prj_outillage", {
+        ...baseCdc,
         statut: "FINALISE",
-        perimetreFonctionnel: "Test",
-        exigencesTechniques: "",
-        livrablesAttendus: "",
-        criteresValidation: "",
+        objet: "Test",
       }),
     ).rejects.toThrow(AccesRefuseError);
     await expect(
       enregistrerCDC(sa, "prj_outillage", {
+        ...baseCdc,
         statut: "NON_REQUIS",
-        perimetreFonctionnel: "",
-        exigencesTechniques: "",
-        livrablesAttendus: "",
-        criteresValidation: "",
       }),
     ).rejects.toThrow(AccesRefuseError);
 
+    await expect(
+      enregistrerCDC(lea, "prj_outillage", {
+        ...baseCdc,
+        statut: "EN_COURS",
+        annexeSchemaImageDataUrl: "javascript:alert(1)",
+      }),
+    ).rejects.toThrow(RegleMetierError);
+
     await enregistrerCDC(lea, "prj_outillage", {
+      ...baseCdc,
       statut: "NON_REQUIS",
-      perimetreFonctionnel: "",
-      exigencesTechniques: "",
-      livrablesAttendus: "",
-      criteresValidation: "",
     });
     let vue = await obtenirParcoursProjet(lea, "prj_outillage");
     expect(vue.parcours.cdc.statut).toBe("NON_REQUIS");
 
     await enregistrerCDC(lea, "prj_outillage", {
       statut: "FINALISE",
-      perimetreFonctionnel: "Pipeline CI/CD unifié et registre d'artefacts interne.",
-      exigencesTechniques: "Zéro accès internet en production.",
-      livrablesAttendus: "Chaîne GitLab CI, dépôts durcis et guide opérateur.",
-      criteresValidation: "Build < 5 min sur 100 % des dépôts pilotes.",
+      objet: "Pipeline CI/CD unifié et registre d'artefacts interne.",
+      justificationBesoin: "Réduction des temps de livraison et traçabilité complète.",
+      anneeNotificationMarche: "2027",
+      modifications: [
+        {
+          id: "m1",
+          indiceDate: "V1 — 12/2026",
+          descriptif: "Initialisation",
+          partiesConcernees: "Cellule Dév.",
+        },
+      ],
+      documentsReference: "STB PRJ-003\nCharte DevSecOps",
+      sigles: [{ id: "s1", sigle: "CI", signification: "Intégration Continue" }],
+      contexteBesoin: "Outils hétérogènes entre équipes.",
+      correspondants: "Léa Garnier · Thomas Roux",
+      rubriquesExigences: [
+        {
+          id: "r1",
+          titre: "Chaîne CI/CD",
+          exigences: [
+            { id: "e1", priorite: "P", description: "Zéro accès internet en production." },
+            { id: "e2", priorite: "S", description: "Build < 5 min sur 100 % des dépôts pilotes." },
+          ],
+        },
+      ],
+      annexeSchemaDescription: "Architecture runners internes.",
+      annexeSchemaImageDataUrl: null,
+      annexeSchemaImageNom: null,
+      annexePlanningPhases: PHASES_PLANNING_CDC_DEFAUT.map((p) => ({ ...p })),
     });
     vue = await obtenirParcoursProjet(lea, "prj_outillage");
     expect(vue.parcours.cdc.statut).toBe("FINALISE");
+    expect(vue.parcours.cdc.rubriquesExigences[0]?.exigences).toHaveLength(2);
   });
 
   it("branche administrative : boucle CCTP ⇄ SA → CCAP → dépôt marché → acte d'engagement et point de non-retour", async () => {
@@ -769,6 +813,63 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     await expect(
       genererDocumentProjet(lea, "prj_portail", TypeDocumentGenere.CDC, "ods"),
     ).rejects.toThrow(RegleMetierError);
+
+    // Export officiel CDC (ODT + PDF) : logos Boulangi'X, couverture, sommaire, exigences Exi_item, annexes & signatures, sans aides jaunes ni parenthèses méta
+    const cdcOdt = await genererDocumentProjet(lea, "prj_portail", TypeDocumentGenere.CDC, "odt");
+    const entreesCdcOdt = lireEntreesZip(cdcOdt.bytes);
+    const nomsCdcOdt = entreesCdcOdt.map((e) => e.name);
+    expect(nomsCdcOdt).toContain("Pictures/cdc-logo-cellule.jpg");
+    expect(nomsCdcOdt).toContain("Pictures/cdc-logo-boulangerie.jpg");
+    const manifestCdc = entreesCdcOdt.find((e) => e.name === "META-INF/manifest.xml")!.content;
+    expect(manifestCdc).toContain("Pictures/cdc-logo-cellule.jpg");
+    expect(manifestCdc).toContain("Pictures/cdc-logo-boulangerie.jpg");
+    const stylesCdc = entreesCdcOdt.find((e) => e.name === "styles.xml")!.content;
+    expect(stylesCdc).toContain("DIFFUSION RESTREINTE");
+    expect(stylesCdc).toContain("Cellule Boulanger");
+    const contentCdc = entreesCdcOdt.find((e) => e.name === "content.xml")!.content;
+    expect(contentCdc).toContain("CAHIER DES CHARGES (CDC)");
+    expect(contentCdc).toContain("Groupe Boulanger");
+    expect(contentCdc).toContain("Modifications successives");
+    expect(contentCdc).toContain("Table des matières");
+    expect(contentCdc).toContain("Primordial (P)");
+    expect(contentCdc).toContain("Souhaitable (S)");
+    expect(contentCdc).toContain("Exi_item 1_1");
+    expect(contentCdc).toContain("Annexe 1");
+    expect(contentCdc).toContain("Annexe 2");
+    expect(contentCdc).toContain("Zev HAMERLYNCK");
+    expect(contentCdc).toContain("Samuel LELOUCH");
+    for (const interdit of [
+      "#ffff38",
+      "#ffff00",
+      AIDES_REDACTION_CDC.objet,
+      AIDES_REDACTION_CDC.documentsReference,
+      AIDES_REDACTION_CDC.contexteBesoin,
+      "Rubrique Item",
+      "ajouter des items",
+    ]) {
+      expect(contentCdc, `CDC ODT ne doit pas contenir ${interdit}`).not.toContain(interdit);
+      expect(stylesCdc, `CDC ODT styles ne doit pas contenir ${interdit}`).not.toContain(interdit);
+    }
+
+    const cdcPdf = await genererDocumentProjet(lea, "prj_portail", TypeDocumentGenere.CDC, "pdf");
+    const texteCdcPdf = Buffer.from(cdcPdf.bytes).toString("latin1");
+    expect(texteCdcPdf).toContain("/Subtype /Image");
+    expect(texteCdcPdf).toContain("DIFFUSION RESTREINTE");
+    expect(texteCdcPdf).toContain("Cellule Boulanger");
+    expect(texteCdcPdf).toContain("CAHIER DES CHARGES");
+    expect(texteCdcPdf).toContain("Table des mati");
+    expect(texteCdcPdf).toContain("Exi_item 1_1");
+    expect(texteCdcPdf).toContain("Zev HAMERLYNCK");
+    expect(texteCdcPdf).toContain("Samuel LELOUCH");
+    for (const interditPdf of [
+      "Description de l",
+      "Liste de tous les documents",
+      "Quel est le contexte",
+      "Rubrique Item",
+      "ajouter des items",
+    ]) {
+      expect(texteCdcPdf, `CDC PDF ne doit pas contenir ${interditPdf}`).not.toContain(interditPdf);
+    }
 
     // SA et Cellule peuvent télécharger la Fiche descriptive
     const ficheSA = await genererDocumentProjet(sa, "prj_portail", TypeDocumentGenere.FICHE_DESCRIPTIVE, "odt");

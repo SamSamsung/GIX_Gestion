@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Download, FileText } from "lucide-react";
-import type { DocumentModele, DonneesDocumentSTB } from "@/lib/documents/types";
+import type { DocumentModele, DonneesDocumentCDC, DonneesDocumentSTB } from "@/lib/documents/types";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -130,6 +130,260 @@ export function FeuilleStbOfficielle({ stb }: { stb: DonneesDocumentSTB }) {
 }
 
 /**
+ * Aperçu fidèle au modèle officiel CDC_MODELE_BOULANG'X.odt :
+ * en-tête DIFFUSION RESTREINTE, couverture, sommaire, sections 1 à 7, signatures
+ * (sans aucune aide jaune ni parenthèse d'instruction).
+ */
+export function FeuilleCdcOfficielle({ cdc }: { cdc: DonneesDocumentCDC }) {
+  const modRows = [...cdc.modifications];
+  while (modRows.length < 3) modRows.push({ indiceDate: "", descriptif: "", partiesConcernees: "" });
+  const sigleRows = [...cdc.sigles];
+  while (sigleRows.length < 3) sigleRows.push({ sigle: "", signification: "" });
+
+  return (
+    <div className="flex flex-col gap-5 overflow-hidden rounded-lg border border-slate-300 bg-white p-5 text-xs text-slate-900 shadow-xs">
+      {/* Mention en-tête officielle */}
+      <div className="border border-[#ff420e] py-1 text-center text-sm font-bold tracking-wider text-[#c9211e]">
+        DIFFUSION RESTREINTE
+      </div>
+
+      {/* Couverture */}
+      <div className="grid grid-cols-2 border border-slate-800">
+        <div className="flex items-center justify-center gap-3 border-r border-slate-800 p-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/images/cdc-logo-cellule.png" alt="Boulangi'X Cellule Innovation" className="size-16 object-contain" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/images/cdc-logo-boulangerie.png" alt="La Boulangerie de l'X" className="size-16 object-contain" />
+        </div>
+        <div className="flex items-center justify-end p-3 text-sm font-bold text-slate-900">Boulangerie</div>
+      </div>
+
+      <div className="grid grid-cols-2 border border-slate-800">
+        <div className="border-r border-slate-800 p-3" />
+        <div className="p-3">
+          <p className="font-bold">Groupe Boulanger</p>
+          <p className="text-[11px] text-slate-700">Boulangerie Innovation Prospective</p>
+        </div>
+      </div>
+
+      <div className="border border-slate-800 px-4 py-5 text-center">
+        <p className="text-sm font-bold">CAHIER DES CHARGES (CDC)</p>
+        <p className="mt-2 text-sm font-bold">{cdc.nomProjet.trim() || "NOM DU PROJET"}</p>
+      </div>
+
+      <div className="divide-y divide-slate-800 border border-slate-800">
+        <div className="p-2.5">
+          <p className="font-semibold">Objet :</p>
+          <p className="mt-0.5 whitespace-pre-line">{cdc.objet || "—"}</p>
+        </div>
+        <div className="p-2.5">
+          <p className="font-semibold">Justification du besoin :</p>
+          <p className="mt-0.5 whitespace-pre-line">{cdc.justificationBesoin || "—"}</p>
+        </div>
+        <div className="p-2.5">
+          <span className="font-semibold">Année prévue pour la notification du marché : </span>
+          <span>{cdc.anneeNotificationMarche || "—"}</span>
+        </div>
+      </div>
+
+      <table className="w-full border-collapse border border-slate-800 text-[11px]">
+        <thead>
+          <tr>
+            <th colSpan={3} className="border border-slate-800 px-2 py-1 text-left font-bold">
+              Modifications successives
+            </th>
+          </tr>
+          <tr>
+            <th className="border border-slate-800 px-2 py-1 text-left font-semibold">Indice et date</th>
+            <th className="border border-slate-800 px-2 py-1 text-left font-semibold">Descriptif des évolutions</th>
+            <th className="border border-slate-800 px-2 py-1 text-left font-semibold">Parties concernées</th>
+          </tr>
+        </thead>
+        <tbody>
+          {modRows.map((m, idx) => (
+            <tr key={idx}>
+              <td className="h-5 border border-slate-800 px-2 py-1">{m.indiceDate || "\u00a0"}</td>
+              <td className="border border-slate-800 px-2 py-1">{m.descriptif || "\u00a0"}</td>
+              <td className="border border-slate-800 px-2 py-1">{m.partiesConcernees || "\u00a0"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {/* Sommaire */}
+      <div className="border-t pt-4">
+        <p className="mb-2 text-sm font-bold text-[#006699]">Table des matières</p>
+        <ul className="flex flex-col gap-0.5 text-[11px]">
+          <li className="font-semibold">1. Objet</li>
+          <li className="font-semibold">2. Principaux documents de référence</li>
+          <li className="font-semibold">3. Terminologie, sigles et abréviations</li>
+          <li className="font-semibold">4. Contexte du besoin</li>
+          <li className="font-semibold">5. Correspondants</li>
+          <li className="font-semibold">6. Exigences techniques</li>
+          {cdc.rubriquesExigences.map((rub, ri) => (
+            <li key={ri} className="pl-4 text-slate-700">
+              6.{ri + 1}. {rub.titre || `Rubrique ${ri + 1}`}
+            </li>
+          ))}
+          <li className="font-semibold">7. Annexes</li>
+          <li className="pl-4 text-slate-700">7.1. Annexe 1 : Schéma générique.</li>
+          <li className="pl-4 text-slate-700">7.2. Annexe 2 : Planning prévisionnel</li>
+        </ul>
+      </div>
+
+      {/* Corps numéroté */}
+      <div className="flex flex-col gap-3.5 border-t pt-4">
+        <section>
+          <h4 className="text-xs font-bold uppercase tracking-wide text-[#006699]">1. Objet</h4>
+          <p className="mt-1 whitespace-pre-line">{cdc.objet || "—"}</p>
+        </section>
+
+        <section>
+          <h4 className="text-xs font-bold uppercase tracking-wide text-[#006699]">
+            2. Principaux documents de référence
+          </h4>
+          {cdc.documentsReference.length > 0 ? (
+            <ul className="mt-1 list-disc pl-5">
+              {cdc.documentsReference.map((d, i) => (
+                <li key={i}>{d}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1">—</p>
+          )}
+        </section>
+
+        <section>
+          <h4 className="text-xs font-bold uppercase tracking-wide text-[#006699]">
+            3. Terminologie, sigles et abréviations
+          </h4>
+          <table className="mt-1.5 w-full border-collapse border border-slate-800 text-[11px]">
+            <thead>
+              <tr>
+                <th className="w-1/3 border border-slate-800 px-2 py-1 text-left font-bold">Sigle</th>
+                <th className="border border-slate-800 px-2 py-1 text-left font-bold">Signification</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sigleRows.map((s, idx) => (
+                <tr key={idx}>
+                  <td className="h-5 border border-slate-800 px-2 py-1">{s.sigle || "\u00a0"}</td>
+                  <td className="border border-slate-800 px-2 py-1">{s.signification || "\u00a0"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        <section>
+          <h4 className="text-xs font-bold uppercase tracking-wide text-[#006699]">4. Contexte du besoin</h4>
+          <p className="mt-1 whitespace-pre-line">{cdc.contexteBesoin || "—"}</p>
+        </section>
+
+        <section>
+          <h4 className="text-xs font-bold uppercase tracking-wide text-[#006699]">5. Correspondants</h4>
+          <p className="mt-1 whitespace-pre-line">{cdc.correspondants || "—"}</p>
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h4 className="text-xs font-bold uppercase tracking-wide text-[#006699]">6. Exigences techniques</h4>
+          <p>Les exigences sont à considérer et définies comme suit :</p>
+          <ul className="list-disc space-y-1 pl-5 text-[11px] leading-relaxed">
+            <li>
+              <span className="font-semibold">Primordial (P)</span> : c’est le noyau dur des exigences qui correspond au
+              besoin prioritaire du système à réaliser ; leur satisfaction est obligatoire.
+            </li>
+            <li>
+              <span className="font-semibold">Souhaitable (S)</span> : ce niveau est affecté aux exigences correspondant
+              au besoin que le système est destiné à remplir de manière occasionnelle et qu’il serait intéressant de
+              réaliser si leur impact, en particulier financier, est acceptable ; leur satisfaction est facultative mais
+              fait l’objet d’une évaluation. Les exigences en S pourront faire l’objet d’un avenant si nécessaire.
+            </li>
+          </ul>
+          {cdc.rubriquesExigences.map((rub, ri) => (
+            <div key={ri} className="mt-1 flex flex-col gap-1">
+              <p className="font-bold">
+                6.{ri + 1}. {rub.titre || `Rubrique ${ri + 1}`}
+              </p>
+              {rub.exigences.map((ex, ei) => (
+                <p key={ei} className="pl-4">
+                  <span className="font-semibold">
+                    Exi_item {ri + 1}_{ei + 1} : ({ex.priorite})
+                  </span>{" "}
+                  {ex.description}
+                </p>
+              ))}
+            </div>
+          ))}
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h4 className="text-xs font-bold uppercase tracking-wide text-[#006699]">7. Annexes</h4>
+          <div>
+            <p className="font-bold">7.1. Annexe 1 : Schéma générique.</p>
+            {cdc.annexeSchemaDescription && (
+              <p className="mt-1 whitespace-pre-line">{cdc.annexeSchemaDescription}</p>
+            )}
+            {cdc.annexeSchemaImageDataUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={cdc.annexeSchemaImageDataUrl}
+                alt="Annexe 1 : Schéma générique"
+                className="mx-auto mt-2 max-h-64 rounded border object-contain"
+              />
+            )}
+            {!cdc.annexeSchemaDescription && !cdc.annexeSchemaImageDataUrl && <p className="mt-1">—</p>}
+          </div>
+          <div>
+            <p className="font-bold">7.2. Annexe 2 : Planning prévisionnel</p>
+            <div className="mt-1 flex flex-col gap-1">
+              {cdc.annexePlanningPhases.length > 0 ? (
+                cdc.annexePlanningPhases.map((ph, idx) => (
+                  <p key={idx}>
+                    <span className="font-semibold">{ph.titre} : </span>
+                    {ph.description}
+                  </p>
+                ))
+              ) : (
+                <p>—</p>
+              )}
+            </div>
+          </div>
+        </section>
+
+        <section className="border-t pt-3">
+          <p className="mb-3 font-bold">Lu et approuvé,</p>
+          <div className="grid grid-cols-3 gap-3 text-center text-[11px]">
+            <div className="flex flex-col gap-1">
+              <p>À ...................., le ...........</p>
+              <p className="mt-2">Monsieur l’industriel</p>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <p>À Versailles, le</p>
+              <p className="mt-2">Le Polytechnicien</p>
+              <p className="font-bold">Zev HAMERLYNCK</p>
+              <p>commandant la Division Technique Boulanger</p>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <p>À VERSAILLES, le ...........</p>
+              <p className="mt-2">Le Polytechnicien</p>
+              <p className="font-bold">Samuel LELOUCH</p>
+              <p>commandant Boulanger</p>
+              <p>Représentant du pouvoir adjudicateur</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer className="flex items-center justify-between border-t pt-2 text-[10px] text-slate-500">
+        <span>Cellule Boulanger</span>
+        <span>Document officiel · DIFFUSION RESTREINTE</span>
+      </footer>
+    </div>
+  );
+}
+
+/**
  * Aperçu en direct d'un document générable, synchronisé avec les champs saisis.
  * Permet de télécharger la version PDF ou LibreOffice (.ods pour la STB, .odt sinon).
  */
@@ -147,6 +401,7 @@ export function ApercuDocument({
   const [erreur, setErreur] = useState<string | null>(null);
 
   const estStbOfficiel = Boolean(doc.stbOfficiel);
+  const estOfficiel = estStbOfficiel || Boolean(doc.cdcOfficiel);
   const formatLibreOffice = estStbOfficiel ? "ods" : "odt";
 
   const telecharger = async (format: "pdf" | "odt" | "ods") => {
@@ -208,7 +463,7 @@ export function ApercuDocument({
                 ? "LibreOffice (.ods)"
                 : "LibreOffice (.odt)"}
           </Button>
-          {urlEnregistreBase && !estStbOfficiel && (
+          {urlEnregistreBase && !estOfficiel && (
             <a
               href={`${urlEnregistreBase}?format=pdf`}
               className="text-xs text-primary hover:underline"
@@ -224,6 +479,8 @@ export function ApercuDocument({
 
       {doc.stbOfficiel ? (
         <FeuilleStbOfficielle stb={doc.stbOfficiel} />
+      ) : doc.cdcOfficiel ? (
+        <FeuilleCdcOfficielle cdc={doc.cdcOfficiel} />
       ) : (
         <div className="overflow-hidden rounded-lg border bg-white text-slate-900 shadow-xs">
           <div className="bg-[#2a5482] px-5 py-4 text-white">

@@ -64,14 +64,71 @@ export interface DonneesSTB {
   divers: string;
 }
 
+export type PrioriteExigenceCDC = "P" | "S";
+
+export interface ModificationCDC {
+  id: Id;
+  indiceDate: string;
+  descriptif: string;
+  partiesConcernees: string;
+}
+
+export interface SigleCDC {
+  id: Id;
+  sigle: string;
+  signification: string;
+}
+
+export interface ExigenceItemCDC {
+  id: Id;
+  priorite: PrioriteExigenceCDC;
+  description: string;
+}
+
+export interface RubriqueExigenceCDC {
+  id: Id;
+  titre: string;
+  exigences: ExigenceItemCDC[];
+}
+
+export interface PhasePlanningCDC {
+  id: Id;
+  titre: string;
+  description: string;
+}
+
+export const AIDES_REDACTION_CDC = {
+  objet: "Description de l’objet du projet.",
+  documentsReference: "Liste de tous les documents constituants le dossier du projet.",
+  contexteBesoin: "Quel est le contexte qui conduit au développement de ce projet.",
+  rubriquesExigences:
+    "Donnez un titre à chaque rubrique (6.1, 6.2…) et ajoutez autant d'exigences Primordiales (P) ou Souhaitables (S) que nécessaire.",
+} as const;
+
+export const PHASES_PLANNING_CDC_DEFAUT: readonly PhasePlanningCDC[] = [
+  { id: "ph_1", titre: "Phase I", description: "Réunion de lancement, fourniture du poste 1, tests tout au long de la phase." },
+  { id: "ph_2", titre: "Phase II", description: "Réunion de clôture de la première phase, fourniture du poste 2 et tests." },
+  { id: "ph_3", titre: "Phase III", description: "Fourniture du poste 3." },
+  { id: "ph_4", titre: "Phase IV", description: "Fourniture du poste 4." },
+];
+
 export interface DonneesCDC {
   statut: "NON_DEMARRE" | "EN_COURS" | "FINALISE" | "NON_REQUIS";
   redigeParId: Id | null;
   derniereMajLe: DateHeureISO | null;
-  perimetreFonctionnel: string;
-  exigencesTechniques: string;
-  livrablesAttendus: string;
-  criteresValidation: string;
+  objet: string;
+  justificationBesoin: string;
+  anneeNotificationMarche: string;
+  modifications: ModificationCDC[];
+  documentsReference: string;
+  sigles: SigleCDC[];
+  contexteBesoin: string;
+  correspondants: string;
+  rubriquesExigences: RubriqueExigenceCDC[];
+  annexeSchemaDescription: string;
+  annexeSchemaImageDataUrl: string | null;
+  annexeSchemaImageNom: string | null;
+  annexePlanningPhases: PhasePlanningCDC[];
 }
 
 export interface CommentaireRelectureCCTP {
@@ -257,10 +314,25 @@ export function creerDossierParcoursInitial(
       statut: "NON_DEMARRE",
       redigeParId: null,
       derniereMajLe: null,
-      perimetreFonctionnel: projet.perimetre || "",
-      exigencesTechniques: "",
-      livrablesAttendus: "",
-      criteresValidation: "",
+      objet: projet.objectifs || projet.perimetre || "",
+      justificationBesoin: projet.description || "",
+      anneeNotificationMarche: projet.dateFin ? projet.dateFin.slice(0, 4) : String(new Date().getFullYear()),
+      modifications: [],
+      documentsReference: "",
+      sigles: [],
+      contexteBesoin: "",
+      correspondants: "",
+      rubriquesExigences: [
+        {
+          id: "rub_1",
+          titre: "",
+          exigences: [{ id: "exi_1_1", priorite: "P", description: "" }],
+        },
+      ],
+      annexeSchemaDescription: "",
+      annexeSchemaImageDataUrl: null,
+      annexeSchemaImageNom: null,
+      annexePlanningPhases: PHASES_PLANNING_CDC_DEFAUT.map((p) => ({ ...p })),
     },
     statutAdmin: StatutBrancheAdmin.NON_DEMARREE,
     cctp: {

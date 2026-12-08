@@ -7,10 +7,12 @@ import {
   DELAIS_STB,
   DIVISIONS_STB,
   LIBELLE_PRIORITE_STB,
+  PHASES_PLANNING_CDC_DEFAUT,
   PRIORITES_STB,
   SPECIALITES_STB,
   calculerCompletionFicheDescriptive,
   type DelaiSTB,
+  type DonneesCDC,
   type PrioriteSTB,
 } from "@/domain";
 import {
@@ -21,6 +23,7 @@ import {
 import { actionEnregistrerCDC, actionEnregistrerSTB } from "@/app/(app)/projets/parcours-actions";
 import type { ParcoursProjetVue } from "@/server/services/parcours";
 import { ApercuDocument, FeuilleStbOfficielle } from "./apercu-document";
+import { EditeurCdc } from "./editeur-cdc";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -50,14 +53,19 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
   const [developpementP3, setDeveloppementP3] = useState(vue.parcours.stb.developpementP3);
   const [divers, setDivers] = useState(vue.parcours.stb.divers);
 
-  // État CDC (facultatif)
-  const [cdcStatut, setCdcStatut] = useState<"EN_COURS" | "FINALISE" | "NON_REQUIS">(
-    vue.parcours.cdc.statut === "NON_DEMARRE" ? "EN_COURS" : vue.parcours.cdc.statut,
-  );
-  const [perimetreFonctionnel, setPerimetreFonctionnel] = useState(vue.parcours.cdc.perimetreFonctionnel);
-  const [exigencesTechniques, setExigencesTechniques] = useState(vue.parcours.cdc.exigencesTechniques);
-  const [livrablesAttendus, setLivrablesAttendus] = useState(vue.parcours.cdc.livrablesAttendus);
-  const [criteresValidation, setCriteresValidation] = useState(vue.parcours.cdc.criteresValidation);
+  // État CDC officiel (facultatif)
+  const [cdcDraft, setCdcDraft] = useState<DonneesCDC>(() => ({
+    ...vue.parcours.cdc,
+    statut: vue.parcours.cdc.statut === "NON_DEMARRE" ? "EN_COURS" : vue.parcours.cdc.statut,
+    rubriquesExigences:
+      vue.parcours.cdc.rubriquesExigences.length > 0
+        ? vue.parcours.cdc.rubriquesExigences
+        : [{ id: "rub_1", titre: "", exigences: [{ id: "exi_1_1", priorite: "P", description: "" }] }],
+    annexePlanningPhases:
+      vue.parcours.cdc.annexePlanningPhases.length > 0
+        ? vue.parcours.cdc.annexePlanningPhases
+        : PHASES_PLANNING_CDC_DEFAUT.map((p) => ({ ...p })),
+  }));
 
   const stbBrouillon = useMemo(
     () => ({
@@ -94,25 +102,13 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
     ],
   );
 
-  const cdcBrouillon = useMemo(
-    () => ({
-      ...vue.parcours.cdc,
-      statut: cdcStatut,
-      perimetreFonctionnel,
-      exigencesTechniques,
-      livrablesAttendus,
-      criteresValidation,
-    }),
-    [cdcStatut, criteresValidation, exigencesTechniques, livrablesAttendus, perimetreFonctionnel, vue.parcours.cdc],
-  );
-
   const parcoursBrouillon = useMemo(
-    () => ({ ...vue.parcours, stb: stbBrouillon, cdc: cdcBrouillon }),
-    [cdcBrouillon, stbBrouillon, vue.parcours],
+    () => ({ ...vue.parcours, stb: stbBrouillon, cdc: cdcDraft }),
+    [cdcDraft, stbBrouillon, vue.parcours],
   );
 
   const docSTB = useMemo(() => construireDocumentSTB(vue.contexteDoc, stbBrouillon), [stbBrouillon, vue.contexteDoc]);
-  const docCDC = useMemo(() => construireDocumentCDC(vue.contexteDoc, cdcBrouillon), [cdcBrouillon, vue.contexteDoc]);
+  const docCDC = useMemo(() => construireDocumentCDC(vue.contexteDoc, cdcDraft), [cdcDraft, vue.contexteDoc]);
   const docFiche = useMemo(
     () =>
       construireDocumentFicheDescriptive(vue.contexteDoc, vue.projet, parcoursBrouillon, vue.reponsesSubjectives, {
@@ -157,15 +153,25 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
 
   const sauverCDC = (statutForce?: "EN_COURS" | "FINALISE" | "NON_REQUIS") => {
     setNotice(null);
-    const cible = statutForce ?? cdcStatut;
-    setCdcStatut(cible);
+    const cible = statutForce ?? (cdcDraft.statut === "NON_DEMARRE" ? "EN_COURS" : cdcDraft.statut);
+    const prochainCdc: DonneesCDC = { ...cdcDraft, statut: cible };
+    setCdcDraft(prochainCdc);
     startTransition(async () => {
       const res = await actionEnregistrerCDC(vue.projet.id, {
         statut: cible,
-        perimetreFonctionnel,
-        exigencesTechniques,
-        livrablesAttendus,
-        criteresValidation,
+        objet: prochainCdc.objet,
+        justificationBesoin: prochainCdc.justificationBesoin,
+        anneeNotificationMarche: prochainCdc.anneeNotificationMarche,
+        modifications: prochainCdc.modifications,
+        documentsReference: prochainCdc.documentsReference,
+        sigles: prochainCdc.sigles,
+        contexteBesoin: prochainCdc.contexteBesoin,
+        correspondants: prochainCdc.correspondants,
+        rubriquesExigences: prochainCdc.rubriquesExigences,
+        annexeSchemaDescription: prochainCdc.annexeSchemaDescription,
+        annexeSchemaImageDataUrl: prochainCdc.annexeSchemaImageDataUrl,
+        annexeSchemaImageNom: prochainCdc.annexeSchemaImageNom,
+        annexePlanningPhases: prochainCdc.annexePlanningPhases,
       });
       if (res.statut === "succes") {
         setNotice({ type: "ok", texte: res.message ?? "CDC mis à jour." });
@@ -425,81 +431,14 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
       {ongletDoc === "cdc" &&
         (vue.droitsParcours.peutEditerCDC ? (
           <div className="grid gap-6 xl:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <CardTitle>Cahier des Charges (CDC)</CardTitle>
-                  <Badge variant={vue.parcours.cdc.statut === "FINALISE" ? "success" : "outline"}>
-                    {vue.parcours.cdc.statut === "NON_REQUIS"
-                      ? "Non requis"
-                      : vue.parcours.cdc.statut === "FINALISE"
-                        ? "Finalisé"
-                        : vue.parcours.cdc.statut === "EN_COURS"
-                          ? "En cours"
-                          : "Non démarré"}
-                  </Badge>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  Document facultatif rédigé par la cellule si le besoin demande plus de précisions techniques avant de passer commande.
-                </p>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-4">
-                <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-3">
-                  <span className="text-xs font-medium text-muted-foreground">Choix rapide :</span>
-                  <Button type="button" size="sm" variant="outline" disabled={enCours} onClick={() => sauverCDC("NON_REQUIS")}>
-                    Pas besoin de CDC
-                  </Button>
-                  <Button type="button" size="sm" variant="outline" disabled={enCours} onClick={() => sauverCDC("EN_COURS")}>
-                    En cours de rédaction
-                  </Button>
-                  <Button type="button" size="sm" disabled={enCours} onClick={() => sauverCDC("FINALISE")}>
-                    Finaliser le CDC
-                  </Button>
-                </div>
-
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="cdc-per">Périmètre du projet</Label>
-                  <Textarea
-                    id="cdc-per"
-                    value={perimetreFonctionnel}
-                    onChange={(e) => setPerimetreFonctionnel(e.target.value)}
-                    disabled={cdcStatut === "NON_REQUIS"}
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="cdc-exi">Exigences techniques</Label>
-                  <Textarea
-                    id="cdc-exi"
-                    value={exigencesTechniques}
-                    onChange={(e) => setExigencesTechniques(e.target.value)}
-                    disabled={cdcStatut === "NON_REQUIS"}
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="cdc-liv">Livrables attendus</Label>
-                  <Textarea
-                    id="cdc-liv"
-                    value={livrablesAttendus}
-                    onChange={(e) => setLivrablesAttendus(e.target.value)}
-                    disabled={cdcStatut === "NON_REQUIS"}
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="cdc-cri">Critères de validation</Label>
-                  <Textarea
-                    id="cdc-cri"
-                    value={criteresValidation}
-                    onChange={(e) => setCriteresValidation(e.target.value)}
-                    disabled={cdcStatut === "NON_REQUIS"}
-                  />
-                </div>
-
-                <Button type="button" disabled={enCours} onClick={() => sauverCDC()} className="w-fit">
-                  <Save className="size-4" aria-hidden />
-                  {enCours ? "Enregistrement…" : "Enregistrer le CDC"}
-                </Button>
-              </CardContent>
-            </Card>
+            <EditeurCdc
+              cdc={cdcDraft}
+              statutAffiche={vue.parcours.cdc.statut}
+              nomProjet={vue.projet.nom}
+              onChange={setCdcDraft}
+              onEnregistrer={sauverCDC}
+              enCours={enCours}
+            />
 
             <ApercuDocument document={docCDC} urlEnregistreBase={`/api/projets/${vue.projet.id}/documents/CDC`} />
           </div>

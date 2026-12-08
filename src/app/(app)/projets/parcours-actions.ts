@@ -107,10 +107,71 @@ export async function actionEnregistrerSTB(projetId: string, input: z.input<type
 
 const schemaCDC = z.object({
   statut: z.enum(["EN_COURS", "FINALISE", "NON_REQUIS"]),
-  perimetreFonctionnel: z.string().trim().max(6000),
-  exigencesTechniques: z.string().trim().max(6000),
-  livrablesAttendus: z.string().trim().max(4000),
-  criteresValidation: z.string().trim().max(4000),
+  objet: z.string().trim().max(6000),
+  justificationBesoin: z.string().trim().max(6000),
+  anneeNotificationMarche: z.string().trim().max(40),
+  modifications: z
+    .array(
+      z.object({
+        id: z.string().trim().max(80),
+        indiceDate: z.string().trim().max(120),
+        descriptif: z.string().trim().max(500),
+        partiesConcernees: z.string().trim().max(240),
+      }),
+    )
+    .max(30),
+  documentsReference: z.string().trim().max(6000),
+  sigles: z
+    .array(
+      z.object({
+        id: z.string().trim().max(80),
+        sigle: z.string().trim().max(120),
+        signification: z.string().trim().max(500),
+      }),
+    )
+    .max(50),
+  contexteBesoin: z.string().trim().max(6000),
+  correspondants: z.string().trim().max(4000),
+  rubriquesExigences: z
+    .array(
+      z.object({
+        id: z.string().trim().max(80),
+        titre: z.string().trim().max(240),
+        exigences: z
+          .array(
+            z.object({
+              id: z.string().trim().max(80),
+              priorite: z.enum(["P", "S"]),
+              description: z.string().trim().max(4000),
+            }),
+          )
+          .max(100),
+      }),
+    )
+    .max(40),
+  annexeSchemaDescription: z.string().trim().max(4000),
+  annexeSchemaImageDataUrl: z
+    .string()
+    .max(2_500_000)
+    .nullable()
+    .optional()
+    .transform((v) => v || null),
+  annexeSchemaImageNom: z
+    .string()
+    .trim()
+    .max(200)
+    .nullable()
+    .optional()
+    .transform((v) => v || null),
+  annexePlanningPhases: z
+    .array(
+      z.object({
+        id: z.string().trim().max(80),
+        titre: z.string().trim().max(120),
+        description: z.string().trim().max(2000),
+      }),
+    )
+    .max(30),
 });
 
 export async function actionEnregistrerCDC(projetId: string, input: z.input<typeof schemaCDC>): Promise<EtatAction> {

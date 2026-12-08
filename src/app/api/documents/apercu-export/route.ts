@@ -43,6 +43,48 @@ const schemaStbOfficiel = z.object({
   divers: z.string(),
 });
 
+const schemaCdcOfficiel = z.object({
+  nomProjet: z.string(),
+  objet: z.string(),
+  justificationBesoin: z.string(),
+  anneeNotificationMarche: z.string(),
+  modifications: z.array(
+    z.object({
+      indiceDate: z.string(),
+      descriptif: z.string(),
+      partiesConcernees: z.string(),
+    }),
+  ),
+  documentsReference: z.array(z.string()),
+  sigles: z.array(
+    z.object({
+      sigle: z.string(),
+      signification: z.string(),
+    }),
+  ),
+  contexteBesoin: z.string(),
+  correspondants: z.string(),
+  rubriquesExigences: z.array(
+    z.object({
+      titre: z.string(),
+      exigences: z.array(
+        z.object({
+          priorite: z.enum(["P", "S"]),
+          description: z.string(),
+        }),
+      ),
+    }),
+  ),
+  annexeSchemaDescription: z.string(),
+  annexeSchemaImageDataUrl: z.string().max(2_500_000).nullable(),
+  annexePlanningPhases: z.array(
+    z.object({
+      titre: z.string(),
+      description: z.string(),
+    }),
+  ),
+});
+
 const schemaBody = z.object({
   format: z.enum(["pdf", "odt", "ods"]),
   document: z.object({
@@ -63,6 +105,7 @@ const schemaBody = z.object({
     sections: z.array(schemaSection),
     piedDePage: z.string(),
     stbOfficiel: schemaStbOfficiel.optional(),
+    cdcOfficiel: schemaCdcOfficiel.optional(),
   }),
 });
 
