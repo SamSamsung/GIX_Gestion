@@ -709,6 +709,30 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
       genererDocumentProjet(op1, "prj_portail", TypeDocumentGenere.FICHE_DESCRIPTIVE, "pdf"),
     ).rejects.toThrow(AccesRefuseError);
 
+    // Export officiel STB en LibreOffice Writer (.odt) fidèle au gabarit
+    const stbOdt = await genererDocumentProjet(op1, "prj_portail", TypeDocumentGenere.STB, "odt");
+    expect(stbOdt.mime).toBe("application/vnd.oasis.opendocument.text");
+    expect(stbOdt.nomFichier).toMatch(/\.odt$/);
+    const entreesStbOdt = lireEntreesZip(stbOdt.bytes);
+    expect(entreesStbOdt[0]?.name).toBe("mimetype");
+    expect(entreesStbOdt[0]?.method).toBe(0);
+    expect(entreesStbOdt[0]?.content).toBe("application/vnd.oasis.opendocument.text");
+    const nomsStbOdt = entreesStbOdt.map((e) => e.name);
+    expect(nomsStbOdt).toContain("Pictures/boulangix-watermark.jpg");
+    const manifestStbOdt = entreesStbOdt.find((e) => e.name === "META-INF/manifest.xml")!.content;
+    expect(manifestStbOdt).toContain("Pictures/boulangix-watermark.jpg");
+    const stylesStbOdt = entreesStbOdt.find((e) => e.name === "styles.xml")!.content;
+    expect(stylesStbOdt).toContain("DIFFUSION RESTREINTE");
+    const contentStbOdt = entreesStbOdt.find((e) => e.name === "content.xml")!.content;
+    expect(contentStbOdt).toContain("SPECIFICATION TECHNIQUE DU BESOIN");
+    expect(contentStbOdt).toContain("#2a6099");
+    expect(contentStbOdt).toContain("Portail collaborateurs");
+    expect(contentStbOdt).toContain("Administration");
+    expect(contentStbOdt).toContain("A. Mercier");
+    expect(contentStbOdt).toContain("CAS USAGE :");
+    expect(contentStbOdt).toContain("DEVELOPPEMENT :");
+    expect(contentStbOdt).toContain("Pictures/boulangix-watermark.jpg");
+
     // Export officiel STB en LibreOffice Calc (.ods) basé sur STB_MODELE_BOULANGIX.ods
     const stbOds = await genererDocumentProjet(op1, "prj_portail", TypeDocumentGenere.STB, "ods");
     expect(stbOds.mime).toBe("application/vnd.oasis.opendocument.spreadsheet");

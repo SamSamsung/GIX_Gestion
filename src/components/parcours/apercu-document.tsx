@@ -143,13 +143,12 @@ export function ApercuDocument({
   urlEnregistreBase?: string;
   className?: string;
 }) {
-  const [telechargement, setTelechargement] = useState<"pdf" | "odt" | "ods" | null>(null);
+  const [telechargement, setTelechargement] = useState<"pdf" | "odt" | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
   const estStbOfficiel = Boolean(doc.stbOfficiel);
-  const formatLibreOffice = estStbOfficiel ? "ods" : "odt";
 
-  const telecharger = async (format: "pdf" | "odt" | "ods") => {
+  const telecharger = async (format: "pdf" | "odt") => {
     setErreur(null);
     setTelechargement(format);
     try {
@@ -199,14 +198,10 @@ export function ApercuDocument({
             variant="outline"
             size="sm"
             disabled={telechargement !== null}
-            onClick={() => telecharger(formatLibreOffice)}
+            onClick={() => telecharger("odt")}
           >
             <Download className="size-3.5" aria-hidden />
-            {telechargement === formatLibreOffice
-              ? "Génération…"
-              : estStbOfficiel
-                ? "LibreOffice (.ods)"
-                : "LibreOffice (.odt)"}
+            {telechargement === "odt" ? "Génération…" : "LibreOffice (.odt)"}
           </Button>
           {urlEnregistreBase && !estStbOfficiel && (
             <a
