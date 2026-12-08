@@ -439,10 +439,14 @@ export const CONFIG_ORGANISATION = {
   pe: {
     titre: "Programme D’ÉVALUATION",
     couleurs: {
-      bandeau: "#2b4d68",
-      accent: "#4d7aa1",
+      bandeau: "#355269",
+      accent: "#5983b0",
+      tableauProgramme: "#2a6099",
+      enteteGris: "#999999",
+      mentionRouge: "#f10d0c",
       fondTableau: "#eef3f8",
     },
+    couvertureEtiquettes: ["LIEU", "GATEAUX", "PERSONNEL", "VIENNOISES"] as const,
     categories: [
       {
         id: "INSTALLATION",

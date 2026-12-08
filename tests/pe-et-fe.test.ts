@@ -204,11 +204,23 @@ describe("Programme d'Évaluation (PE) & Fiche d'Évaluation (FE)", () => {
     const entriesPe = lireArchiveZip(peOdt.bytes);
     const peContent = entriesPe.get("content.xml")?.toString("utf8") ?? "";
     const peStyles = entriesPe.get("styles.xml")?.toString("utf8") ?? "";
-    expect(peContent).toContain("Programme d");
+    expect(peContent).toContain("Programme D");
+    expect(peContent).toContain("Tableau8");
+    expect(peContent).toContain("Tableau9");
+    expect(peContent).toContain("Tableau7");
+    expect(peContent).toContain("#5983b0");
+    expect(peContent).toContain("#355269");
+    expect(peContent).toContain("#2a6099");
+    expect(peContent).toContain("right-triangle");
+    expect(peContent).toContain("Sommaire");
+    expect(peContent).toContain("Essais (méthodologie/description)");
     expect(peContent).toContain("Installation");
     expect(peContent).toContain("Pictures/pe-photo-1.jpg");
     expect(peStyles).toContain("PeFooterMention");
+    expect(peStyles).toContain("#999999");
+    expect(peStyles).toContain("#f10d0c");
     expect(entriesPe.get("Pictures/pe-photo-1.jpg")).toBeDefined();
+    expect(entriesPe.get("Pictures/pe-logo-cellule.png")).toBeDefined();
 
     const pePdf = await genererDocumentProjet(mbrDev, "prj_portail", TypeDocumentGenere.PROGRAMME_ESSAI, "pdf");
     expect(Buffer.from(pePdf.bytes.subarray(0, 5)).toString("utf8")).toBe("%PDF-");

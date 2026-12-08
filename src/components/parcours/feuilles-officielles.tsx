@@ -446,281 +446,491 @@ export function FeuilleFdpOfficielle({ fdp }: { fdp: DonneesDocumentFDP }) {
   );
 }
 
-/** Aperçu officiel temps réel du Programme d'Évaluation (PE). */
+function EntetePagePe({ texte, color }: { texte: string; color: string }) {
+  return (
+    <p className="mb-7 text-center text-[11px] italic" style={{ color }}>
+      {texte}
+    </p>
+  );
+}
+
+function PiedPagePe({ num, totalPages, mention, color }: { num: number; totalPages: number; mention: string; color: string }) {
+  return (
+    <div className="mt-10 grid grid-cols-3 items-center pt-4 text-[11px]">
+      <span />
+      <span className="text-center font-normal" style={{ color }}>
+        {mention}
+      </span>
+      <span className="text-right text-black">
+        {num}/{totalPages}
+      </span>
+    </div>
+  );
+}
+
+function TitreSectionPe({ texte, color }: { texte: string; color: string }) {
+  return (
+    <h4 className="mt-4 mb-2 text-[15px] font-bold" style={{ color }}>
+      {texte}
+    </h4>
+  );
+}
+
+/** Aperçu officiel temps réel du Programme d'Évaluation (PE), fidèle à `PE_Modele_BOULANGIX.odt`. */
 export function FeuillePeOfficielle({ pe, celluleId }: { pe: DonneesDocumentPE; celluleId?: string }) {
   const cfg = obtenirConfigCellule(celluleId);
   const cPe = CONFIG_ORGANISATION.pe;
+  const aides = cPe.aidesRedaction;
+  const etiquette = cPe.couvertureEtiquettes;
+
   const evolRows = [...pe.evolutions];
-  while (evolRows.length < 3) evolRows.push({ edition: "", date: "", nature: "" });
+  while (evolRows.length < 6) evolRows.push({ edition: "", date: "", nature: "" });
+
   const abrevRows = [...pe.abreviations];
   while (abrevRows.length < 3) abrevRows.push({ sigle: "", signification: "" });
 
+  const configRows = [...pe.configurations];
+  while (configRows.length < 3) configRows.push({ numero: "", produit: "", nom: "" });
+
+  const metaRows: { label: string; valeur: string; placeholder: string }[] = [
+    { label: "Fabricant", valeur: pe.fabricant, placeholder: "Nom du fabricant" },
+    { label: "Références", valeur: pe.referencesProduit, placeholder: "Référence fabricant" },
+    { label: "Version testée", valeur: pe.versionTestee, placeholder: "Version précise du produit" },
+    { label: "Date des essais", valeur: pe.dateEssais, placeholder: "jj / mm / aaaa" },
+    { label: "Testeurs", valeur: pe.testeurs, placeholder: "Noms des personnels ayant réalisé les tests" },
+    { label: "Numéro de rapport", valeur: pe.numeroDocument, placeholder: "AAAAMMJJ_RE_NOM" },
+  ];
+
+  const sommaire = [
+    { titre: "1 - Destinataires", page: 5 },
+    { titre: "2 - Références", page: 5 },
+    { titre: "3 - Abréviations", page: 5 },
+    { titre: "4 - Contexte général", page: 5 },
+    { titre: "5 - Description du matériel", page: 5 },
+    { titre: "6 - Programme détaillé des essais", page: 5 },
+    { titre: "7 - Objectifs calendaires", page: 6 },
+    { titre: "8 - Contraintes chronologiques des essais", page: 6 },
+    { titre: "9 - Convention de preuve entre les 2 parties", page: 6 },
+    { titre: "10 - Annexes", page: 6 },
+  ];
+
+  const totalPages = 6;
+
   return (
-    <div className="mx-auto flex max-w-[740px] flex-col gap-5 text-[11.5px] leading-relaxed text-slate-900">
-      {/* Couverture */}
-      <div className="rounded border border-slate-300 bg-white p-5 shadow-xs">
-        <div className="flex items-start justify-between gap-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={cfg.images.logoCelluleWeb} alt="" className="h-24 w-24 object-contain" />
-          <div className="text-right">
-            <p className="text-xs font-bold text-slate-900">{cfg.identite.entite}</p>
-            <p className="mt-2 text-lg font-extrabold tracking-tight" style={{ color: cPe.couleurs.bandeau }}>
-              {cPe.titre}
-            </p>
-            <p className="mt-1 text-[11px] font-semibold text-slate-700">Auteur : {pe.auteur || "—"}</p>
-            <p className="mt-1 text-[11px] font-bold text-slate-900">{cfg.identite.documentCellule}</p>
-            <p className="text-[11px] font-bold text-slate-900">N° {pe.numeroDocument}</p>
-            <p className="text-[11px] font-bold text-slate-900">{cfg.identite.sigleCellule}</p>
-          </div>
-        </div>
-        <div className="mt-2 flex items-center gap-2 text-[10.5px] italic text-slate-600">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={cfg.images.logoEntiteWeb} alt="" className="h-5 w-5 object-contain" />
-          <span>{cfg.identite.slogan}</span>
-        </div>
-        <p className="mt-3 text-sm font-bold text-slate-900">{pe.titreEvaluation || pe.nomProjet}</p>
-        <div
-          className="mt-3 flex items-center justify-center rounded-sm p-4"
-          style={{ background: cPe.couleurs.accent }}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={cfg.images.peCouvertureWeb} alt="Illustration Programme d'Évaluation" className="max-h-44 rounded-xs object-contain" />
-        </div>
-      </div>
-
-      {/* Page 2 : Évolution, photos & fiche produit */}
-      <div className="flex flex-col gap-3 rounded border border-slate-300 bg-white p-5 shadow-xs">
-        <p className="text-xs font-bold uppercase tracking-wide" style={{ color: cPe.couleurs.bandeau }}>
-          Évolution du document
-        </p>
-        <table className="w-full border-collapse text-[11px]">
-          <thead>
-            <tr className="text-white" style={{ background: cPe.couleurs.bandeau }}>
-              <th className="w-20 border border-slate-400 px-2 py-1 text-left">Édition</th>
-              <th className="w-28 border border-slate-400 px-2 py-1 text-left">Date</th>
-              <th className="border border-slate-400 px-2 py-1 text-left">Nature de la modification</th>
-            </tr>
-          </thead>
+    <div className="mx-auto flex max-w-[760px] flex-col gap-6 font-sans text-[12px] leading-snug text-black">
+      {/* Page 1 : Couverture (Tableau8 sans en-tête ni pied de page) */}
+      <div className="border border-slate-300 bg-white px-10 py-9 shadow-xs">
+        <table className="w-full border-collapse">
           <tbody>
-            {evolRows.map((e, i) => (
-              <tr key={i}>
-                <td className="border border-slate-300 px-2 py-1">{e.edition || " "}</td>
-                <td className="border border-slate-300 px-2 py-1">{e.date || " "}</td>
-                <td className="border border-slate-300 px-2 py-1">{e.nature || " "}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        <div className="rounded-xs px-3 py-2 text-center text-sm font-bold text-white" style={{ background: cPe.couleurs.bandeau }}>
-          {pe.nomProduit || pe.nomProjet || "NOM DU PRODUIT"}
-        </div>
-
-        {pe.photos.length > 0 && (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {pe.photos.map((ph, i) => (
-              <figure key={`${ph.nom}-${i}`} className="rounded border border-slate-200 p-1.5 text-center">
+            <tr>
+              <td colSpan={3} rowSpan={3} className="w-[38%] align-top">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={ph.dataUrl} alt={ph.legende || ph.nom} className="mx-auto h-24 w-full object-contain" />
-                <figcaption className="mt-1 text-[10px] italic text-slate-600">
-                  {ph.principale ? "Principale (FDP) · " : `Photo ${i + 1} · `}
-                  {ph.legende || ph.nom}
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-        )}
-
-        <table className="w-full border-collapse text-[11px]">
-          <tbody>
-            {[
-              ["Fabricant", pe.fabricant || "—"],
-              ["Références", pe.referencesProduit || "—"],
-              ["Version testée", pe.versionTestee || "—"],
-              ["Date des essais", pe.dateEssais || "jj / mm / aaaa"],
-              ["Testeurs", pe.testeurs || "—"],
-              ["Numéro de rapport", pe.numeroDocument || "—"],
-            ].map(([k, v]) => (
-              <tr key={k}>
-                <td className="w-40 border border-slate-300 px-2 py-1 font-bold" style={{ background: cPe.couleurs.fondTableau }}>
-                  {k}
-                </td>
-                <td className="border border-slate-300 px-2 py-1">{v}</td>
-              </tr>
-            ))}
+                <img src={cfg.images.logoCelluleWeb} alt={cfg.images.logoCelluleAlt} className="h-32 w-32 object-contain" />
+              </td>
+              <td colSpan={3} className="align-top text-right text-[13px] font-bold text-black">
+                {cfg.identite.entite}
+              </td>
+            </tr>
+            <tr>
+              <td colSpan={3} className="align-middle text-right text-[23px] font-bold leading-tight text-black">
+                {cPe.titre}
+              </td>
+            </tr>
+            <tr>
+              <td colSpan={3} className="align-top pt-1 text-right text-[13px] font-bold text-black">
+                Auteur : {pe.auteur || "—"}
+              </td>
+            </tr>
+            <tr>
+              <td colSpan={3} className="pt-2 align-middle">
+                <div className="flex items-center gap-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={cfg.images.logoEntiteWeb} alt={cfg.images.logoEntiteAlt} className="h-7 w-7 object-contain" />
+                  <span className="text-[11px] italic text-black">{cfg.identite.slogan}</span>
+                </div>
+              </td>
+              <td colSpan={3} className="pt-2 align-middle text-right text-[13px] font-bold text-black">
+                {cfg.identite.documentCellule}
+              </td>
+            </tr>
+            <tr>
+              <td colSpan={3} rowSpan={2} />
+              <td colSpan={3} className="pt-1 text-right text-[13px] font-bold text-black">
+                N° {pe.numeroDocument || "AAAAMMJJ_RE_NOM"}
+              </td>
+            </tr>
+            <tr>
+              <td colSpan={3} className="pt-0.5 text-right text-[13px] font-bold text-black">
+                {cfg.identite.sigleCellule}
+              </td>
+            </tr>
+            <tr>
+              <td colSpan={6} className="pt-7 pb-4 text-left text-[14px] font-bold text-black">
+                {pe.titreEvaluation || pe.nomProjet}
+              </td>
+            </tr>
           </tbody>
         </table>
+
+        {/* Tableau8.A8 : bloc visuel #5983b0 avec triangle et rectangle #355269 + collage + logo rond central */}
+        <div
+          className="relative mt-9 flex min-h-[370px] w-full items-center justify-center px-12 py-7"
+          style={{ backgroundColor: cPe.couleurs.accent }}
+        >
+          {/* Forme 2 : triangle rectangle en haut à droite (#355269) */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute -top-11 right-0 h-[165px] w-[48%]"
+          >
+            <polygon points="0,0 100,0 100,100" fill={cPe.couleurs.bandeau} />
+          </svg>
+          {/* Forme 3 : rectangle en bas à gauche (#355269) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 left-0 h-[135px] w-[53%]"
+            style={{ backgroundColor: cPe.couleurs.bandeau }}
+          />
+          <div className="relative z-10 w-[82%] max-w-[440px]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={cfg.images.peCouvertureWeb}
+              alt="Illustration Programme d'Évaluation"
+              className="block h-[290px] w-full object-cover"
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={cfg.images.logoCelluleWeb}
+              alt={cfg.images.logoCelluleAlt}
+              className="pointer-events-none absolute left-1/2 top-1/2 h-28 w-28 -translate-x-1/2 -translate-y-1/2 object-contain"
+            />
+            <span className="pointer-events-none absolute left-4 top-5 text-[11px] font-bold tracking-wide text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+              {etiquette[0]}
+            </span>
+            <span className="pointer-events-none absolute right-4 top-8 text-[11px] font-bold tracking-wide text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+              {etiquette[1]}
+            </span>
+            <span className="pointer-events-none absolute bottom-6 left-4 text-[11px] font-bold tracking-wide text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+              {etiquette[2]}
+            </span>
+            <span className="pointer-events-none absolute bottom-6 right-4 text-[11px] font-bold tracking-wide text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+              {etiquette[3]}
+            </span>
+          </div>
+        </div>
       </div>
 
-      {/* Sections 1 à 10 */}
-      <div className="flex flex-col gap-3 rounded border border-slate-300 bg-white p-5 shadow-xs">
-        <section>
-          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
-            1 - Destinataires
-          </h4>
-          <p className="mt-1 text-[11px] font-semibold">Diffusion externe :</p>
-          <p className="pl-3">{pe.destinatairesExternes.length > 0 ? pe.destinatairesExternes.join(" · ") : "—"}</p>
-          <p className="mt-1 text-[11px] font-semibold">Diffusion interne :</p>
-          <p className="pl-3">{pe.destinatairesInternes.length > 0 ? pe.destinatairesInternes.join(" · ") : "—"}</p>
-        </section>
-
-        <section>
-          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
-            2 - Références
-          </h4>
-          {pe.referencesDoc.length > 0 ? (
-            <ul className="pl-4">
-              {pe.referencesDoc.map((r, i) => (
-                <li key={i}>
-                  [{i + 1}] {r}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>—</p>
-          )}
-        </section>
-
-        <section>
-          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
-            3 - Abréviations
-          </h4>
-          <table className="mt-1 w-full border-collapse text-[11px]">
+      {/* Page 2 : ÉVOLUTION DU DOCUMENT (Tableau9 blanc) */}
+      <div className="flex min-h-[760px] flex-col justify-between border border-slate-300 bg-white px-10 py-8 shadow-xs">
+        <div>
+          <EntetePagePe texte={cfg.identite.entetePe} color={cPe.couleurs.enteteGris} />
+          <h3 className="mb-8 text-center text-[17px] font-bold text-black">ÉVOLUTION DU DOCUMENT</h3>
+          <table className="w-full border-collapse text-[12px] text-black">
             <thead>
-              <tr className="text-white" style={{ background: cPe.couleurs.bandeau }}>
-                <th className="w-28 border border-slate-400 px-2 py-1 text-left">Sigle</th>
-                <th className="border border-slate-400 px-2 py-1 text-left">Signification</th>
+              <tr className="border-b border-black font-normal">
+                <th className="w-[16%] border-r border-black px-2 py-1.5 text-center font-normal">Édition</th>
+                <th className="w-[17%] border-r border-black px-2 py-1.5 text-center font-normal">Date</th>
+                <th className="w-[67%] px-2 py-1.5 text-left font-normal">Nature de la modification</th>
               </tr>
             </thead>
             <tbody>
-              {abrevRows.map((a, i) => (
+              {evolRows.map((e, i) => (
                 <tr key={i}>
-                  <td className="border border-slate-300 px-2 py-1 font-semibold">{a.sigle || " "}</td>
-                  <td className="border border-slate-300 px-2 py-1">{a.signification || " "}</td>
+                  <td className="border-r border-black px-2 py-1.5 text-center">{e.edition || "\u00A0"}</td>
+                  <td className="border-r border-black px-2 py-1.5 text-center">{e.date || "\u00A0"}</td>
+                  <td className="px-2 py-1.5 text-left">{e.nature || "\u00A0"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </section>
+        </div>
+        <PiedPagePe mention={cfg.identite.mentionDiffusion} color={cPe.couleurs.mentionRouge} totalPages={totalPages} num={2} />
+      </div>
 
-        <section>
-          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
-            4 - Contexte général
-          </h4>
-          <p className="whitespace-pre-line">{pe.contexteGeneral || "—"}</p>
-        </section>
+      {/* Page 3 : NOM DU PRODUIT + Photos + Tableau7 */}
+      <div className="flex min-h-[760px] flex-col justify-between border border-slate-300 bg-white px-10 py-8 shadow-xs">
+        <div>
+          <EntetePagePe texte={cfg.identite.entetePe} color={cPe.couleurs.enteteGris} />
+          <h3
+            className="mb-8 text-center text-[24px] font-normal"
+            style={{ color: cPe.couleurs.accent }}
+          >
+            {pe.nomProduit || pe.nomProjet || "NOM DU PRODUIT"}
+          </h3>
 
-        <section>
-          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
-            5 - Description du matériel
-          </h4>
-          <p className="whitespace-pre-line">{pe.descriptionMateriel || "—"}</p>
-        </section>
+          {pe.photos.length === 1 && (
+            <figure className="my-6 flex flex-col items-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={pe.photos[0]!.dataUrl}
+                alt={pe.photos[0]!.legende || pe.photos[0]!.nom}
+                className="max-h-[260px] max-w-full object-contain"
+              />
+              {pe.photos[0]!.legende && (
+                <figcaption className="mt-1.5 text-[10.5px] italic text-slate-600">{pe.photos[0]!.legende}</figcaption>
+              )}
+            </figure>
+          )}
 
-        <section className="flex flex-col gap-2">
-          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
-            6 - Programme détaillé des essais
-          </h4>
-          {pe.objectifGeneral && <p className="whitespace-pre-line">Objectif : {pe.objectifGeneral}</p>}
-          {pe.configurations.length > 0 && (
-            <table className="w-full border-collapse text-[11px]">
-              <thead>
-                <tr className="text-white" style={{ background: cPe.couleurs.bandeau }}>
-                  <th className="border border-slate-400 px-2 py-1 text-left">N° config.</th>
-                  <th className="border border-slate-400 px-2 py-1 text-left">Produit</th>
-                  <th className="border border-slate-400 px-2 py-1 text-left">Nom</th>
-                </tr>
-              </thead>
+          {pe.photos.length >= 2 && (
+            <div className="my-6 grid grid-cols-2 gap-6">
+              {pe.photos.map((ph, i) => (
+                <figure key={`${ph.nom}-${i}`} className="flex flex-col items-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={ph.dataUrl}
+                    alt={ph.legende || ph.nom}
+                    className="h-[230px] w-full object-contain"
+                  />
+                  {ph.legende && (
+                    <figcaption className="mt-1 text-center text-[10.5px] italic text-slate-600">{ph.legende}</figcaption>
+                  )}
+                </figure>
+              ))}
+            </div>
+          )}
+
+          <table className="mt-8 w-full border-collapse border border-black text-[12px] text-black">
+            <tbody>
+              {metaRows.map((row) => {
+                const rempli = row.valeur.trim().length > 0;
+                return (
+                  <tr key={row.label}>
+                    <td className="w-[29%] border border-black px-2.5 py-2 text-left font-bold text-black">
+                      {row.label}
+                    </td>
+                    <td
+                      className={cn(
+                        "border border-black px-2.5 py-2 text-center",
+                        rempli ? "text-black" : "italic text-[#b2b2b2]",
+                      )}
+                    >
+                      {rempli ? row.valeur : row.placeholder}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <PiedPagePe mention={cfg.identite.mentionDiffusion} color={cPe.couleurs.mentionRouge} totalPages={totalPages} num={3} />
+      </div>
+
+      {/* Page 4 : Sommaire */}
+      <div className="flex min-h-[760px] flex-col justify-between border border-slate-300 bg-white px-10 py-8 shadow-xs">
+        <div>
+          <EntetePagePe texte={cfg.identite.entetePe} color={cPe.couleurs.enteteGris} />
+          <h3 className="mb-6 text-[18px] font-bold text-black">Sommaire</h3>
+          <div className="space-y-2.5">
+            {sommaire.map((item) => (
+              <div key={item.titre} className="flex items-baseline gap-2 text-[12px] text-black">
+                <span>{item.titre}</span>
+                <span className="flex-1 border-b border-dotted border-slate-400" />
+                <span>{item.page}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <PiedPagePe mention={cfg.identite.mentionDiffusion} color={cPe.couleurs.mentionRouge} totalPages={totalPages} num={4} />
+      </div>
+
+      {/* Page 5 : Sections 1 à 6 */}
+      <div className="flex min-h-[760px] flex-col justify-between border border-slate-300 bg-white px-10 py-8 shadow-xs">
+        <div>
+          <EntetePagePe texte={cfg.identite.entetePe} color={cPe.couleurs.enteteGris} />
+
+          <section>
+            <TitreSectionPe color={cPe.couleurs.bandeau} texte="1 - Destinataires" />
+            <p className="mt-1">Diffusion externe :</p>
+            <ul className="list-disc pl-8">
+              {(pe.destinatairesExternes.length > 0 ? pe.destinatairesExternes : ["A REMPLIR"]).map((d, i) => (
+                <li key={i}>{d}</li>
+              ))}
+            </ul>
+            <p className="mt-2">Diffusion interne :</p>
+            <ul className="list-disc pl-8">
+              {(pe.destinatairesInternes.length > 0
+                ? pe.destinatairesInternes
+                : [`A REMPLIR (FORMAT : ${cfg.identite.formatDiffusionInterne})`]
+              ).map((d, i) => (
+                <li key={i}>{d}</li>
+              ))}
+            </ul>
+          </section>
+
+          <section>
+            <TitreSectionPe color={cPe.couleurs.bandeau} texte="2 - Références" />
+            {pe.referencesDoc.length > 0 ? (
+              <div className="space-y-0.5 pl-4">
+                {pe.referencesDoc.map((r, i) => (
+                  <p key={i}>
+                    [{i + 1}] {r}
+                  </p>
+                ))}
+              </div>
+            ) : (
+              <p className="pl-4 text-slate-600">—</p>
+            )}
+          </section>
+
+          <section>
+            <TitreSectionPe color={cPe.couleurs.bandeau} texte="3 - Abréviations" />
+            <table className="mt-1 w-full border-collapse text-[12px] text-black">
               <tbody>
-                {pe.configurations.map((cf, i) => (
+                {abrevRows.map((a, i) => (
                   <tr key={i}>
-                    <td className="border border-slate-300 px-2 py-1">{cf.numero}</td>
-                    <td className="border border-slate-300 px-2 py-1">{cf.produit}</td>
-                    <td className="border border-slate-300 px-2 py-1">{cf.nom}</td>
+                    <td className="w-1/2 py-1 text-center">{a.sigle || "\u00A0"}</td>
+                    <td className="w-1/2 py-1 text-center">{a.signification || "\u00A0"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          )}
-          <table className="w-full border-collapse text-[10.5px]">
-            <thead>
-              <tr className="text-white" style={{ background: cPe.couleurs.bandeau }}>
-                <th className="w-24 border border-slate-400 px-1.5 py-1 text-left">Item</th>
-                <th className="border border-slate-400 px-1.5 py-1 text-left">Critères / Essais</th>
-                <th className="border border-slate-400 px-1.5 py-1 text-left">Configuration</th>
-                <th className="border border-slate-400 px-1.5 py-1 text-left">Mesures / relevés</th>
-                <th className="border border-slate-400 px-1.5 py-1 text-left">Matériel</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pe.criteresParCategorie.map((g) => {
-                const rows =
-                  g.criteres.length > 0
-                    ? g.criteres
-                    : [{ intitule: "Aucun critère défini", methodologie: "", configuration: "", mesures: "", materielNecessaire: "" }];
-                return rows.map((cr, ri) => (
-                  <tr key={`${g.categorie}-${ri}`}>
-                    {ri === 0 && (
-                      <td
-                        rowSpan={rows.length}
-                        className="border border-slate-300 px-1.5 py-1 align-middle font-bold"
-                        style={{ background: cPe.couleurs.fondTableau }}
-                      >
-                        {g.libelle}
-                      </td>
-                    )}
-                    <td className="border border-slate-300 px-1.5 py-1">
-                      <span className="font-medium">{cr.intitule}</span>
-                      {cr.methodologie && <span className="block text-[10px] text-slate-600">{cr.methodologie}</span>}
-                    </td>
-                    <td className="border border-slate-300 px-1.5 py-1">{cr.configuration}</td>
-                    <td className="border border-slate-300 px-1.5 py-1">{cr.mesures}</td>
-                    <td className="border border-slate-300 px-1.5 py-1">{cr.materielNecessaire}</td>
+          </section>
+
+          <section>
+            <TitreSectionPe color={cPe.couleurs.bandeau} texte="4 - Contexte général" />
+            <p className="whitespace-pre-line">{pe.contexteGeneral || aides.contexteGeneral}</p>
+          </section>
+
+          <section>
+            <TitreSectionPe color={cPe.couleurs.bandeau} texte="5 - Description du matériel" />
+            <p className="whitespace-pre-line">{pe.descriptionMateriel || aides.descriptionMateriel}</p>
+          </section>
+
+          <section>
+            <TitreSectionPe color={cPe.couleurs.bandeau} texte="6 - Programme détaillé des essais" />
+            <p className="whitespace-pre-line">{pe.objectifGeneral || aides.programmeEssais}</p>
+
+            {/* Config (Object 2) centré ~62% */}
+            <table className="mx-auto my-4 w-[62%] border-collapse border border-black text-[11px] text-black">
+              <thead>
+                <tr className="text-white" style={{ backgroundColor: cPe.couleurs.tableauProgramme }}>
+                  <th className="border border-black px-2 py-1 text-center font-bold">N° de configuration</th>
+                  <th className="border border-black px-2 py-1 text-center font-bold">Produit</th>
+                  <th className="border border-black px-2 py-1 text-center font-bold">Nom</th>
+                </tr>
+              </thead>
+              <tbody>
+                {configRows.map((cf, i) => (
+                  <tr key={i} className="bg-white">
+                    <td className="border border-black px-2 py-1 text-center">{cf.numero || "\u00A0"}</td>
+                    <td className="border border-black px-2 py-1 text-center">{cf.produit || "\u00A0"}</td>
+                    <td className="border border-black px-2 py-1 text-center">{cf.nom || "\u00A0"}</td>
                   </tr>
-                ));
-              })}
-            </tbody>
-          </table>
-          <div className="space-y-1 text-[10.5px] text-slate-600">
-            {pe.criteresParCategorie.map((g) => (
-              <p key={g.categorie}>
-                <span className="font-semibold text-slate-800">{g.titrePe} :</span> {g.description}
-              </p>
-            ))}
-          </div>
-        </section>
+                ))}
+              </tbody>
+            </table>
 
-        <section>
-          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
-            7 - Objectifs calendaires
-          </h4>
-          <p className="whitespace-pre-line">{pe.objectifsCalendaires || "—"}</p>
-        </section>
+            {/* Programme détaillé (Object 1) pleine largeur */}
+            <table className="my-4 w-full border-collapse border border-black text-[11px] text-black">
+              <thead>
+                <tr>
+                  <th className="w-[12%] border border-black bg-white px-1.5 py-1.5 text-center font-bold text-black">
+                    Item
+                  </th>
+                  <th
+                    className="w-[44%] border border-black px-1.5 py-1.5 text-center font-bold text-white"
+                    style={{ backgroundColor: cPe.couleurs.tableauProgramme }}
+                  >
+                    Essais (méthodologie/description)
+                  </th>
+                  <th
+                    className="w-[12%] border border-black px-1.5 py-1.5 text-center font-bold text-white"
+                    style={{ backgroundColor: cPe.couleurs.tableauProgramme }}
+                  >
+                    Configuration
+                  </th>
+                  <th
+                    className="w-[15%] border border-black px-1.5 py-1.5 text-center font-bold text-white"
+                    style={{ backgroundColor: cPe.couleurs.tableauProgramme }}
+                  >
+                    Mesures/relevés
+                  </th>
+                  <th
+                    className="w-[17%] border border-black px-1.5 py-1.5 text-center font-bold text-white"
+                    style={{ backgroundColor: cPe.couleurs.tableauProgramme }}
+                  >
+                    Matériel nécessaire
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {pe.criteresParCategorie.map((g) => {
+                  const rows =
+                    g.criteres.length > 0
+                      ? g.criteres
+                      : [
+                          { intitule: "", methodologie: "", configuration: "", mesures: "", materielNecessaire: "" },
+                          { intitule: "", methodologie: "", configuration: "", mesures: "", materielNecessaire: "" },
+                        ];
+                  return rows.map((cr, ri) => (
+                    <tr key={`${g.categorie}-${ri}`} className="bg-white">
+                      {ri === 0 && (
+                        <td
+                          rowSpan={rows.length}
+                          className="border border-black px-1.5 py-1.5 text-center align-middle font-bold text-white"
+                          style={{ backgroundColor: cPe.couleurs.tableauProgramme }}
+                        >
+                          {g.libelle}
+                        </td>
+                      )}
+                      <td className="border border-black px-1.5 py-1">
+                        {cr.intitule && (
+                          <span className={cr.methodologie ? "font-semibold" : undefined}>{cr.intitule}</span>
+                        )}
+                        {cr.methodologie && <span className="block">{cr.methodologie}</span>}
+                        {!cr.intitule && !cr.methodologie && "\u00A0"}
+                      </td>
+                      <td className="border border-black px-1.5 py-1 text-center">{cr.configuration || "\u00A0"}</td>
+                      <td className="border border-black px-1.5 py-1 text-center">{cr.mesures || "\u00A0"}</td>
+                      <td className="border border-black px-1.5 py-1 text-center">{cr.materielNecessaire || "\u00A0"}</td>
+                    </tr>
+                  ));
+                })}
+              </tbody>
+            </table>
 
-        <section>
-          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
-            8 - Contraintes chronologiques des essais
-          </h4>
-          <p className="whitespace-pre-line">{pe.contraintesChronologiques || "—"}</p>
-        </section>
+            {/* Définitions des 4 catégories en #666666 italique avec libellé souligné */}
+            <div className="mt-3 space-y-2 text-[11px] italic text-[#666666]">
+              {pe.criteresParCategorie.map((g) => (
+                <div key={g.categorie}>
+                  <p className="underline">{g.titrePe} :</p>
+                  <p>{g.description}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+        <PiedPagePe mention={cfg.identite.mentionDiffusion} color={cPe.couleurs.mentionRouge} totalPages={totalPages} num={5} />
+      </div>
 
-        <section>
-          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
-            9 - Convention de preuve entre les 2 parties
-          </h4>
-          <p className="whitespace-pre-line">{pe.conventionPreuve || "—"}</p>
-        </section>
+      {/* Page 6 : Sections 7 à 10 */}
+      <div className="flex min-h-[760px] flex-col justify-between border border-slate-300 bg-white px-10 py-8 shadow-xs">
+        <div>
+          <EntetePagePe texte={cfg.identite.entetePe} color={cPe.couleurs.enteteGris} />
 
-        <section>
-          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
-            10 - Annexes
-          </h4>
-          <p className="whitespace-pre-line">{pe.annexesTexte || "—"}</p>
-        </section>
+          <section>
+            <TitreSectionPe color={cPe.couleurs.bandeau} texte="7 - Objectifs calendaires" />
+            <p className="whitespace-pre-line">{pe.objectifsCalendaires || aides.objectifsCalendaires}</p>
+          </section>
 
-        <p className="border-t pt-2 text-center text-[10px] font-bold text-rose-700">
-          {cfg.identite.mentionDiffusion}
-        </p>
+          <section>
+            <TitreSectionPe color={cPe.couleurs.bandeau} texte="8 - Contraintes chronologiques des essais" />
+            <p className="whitespace-pre-line">{pe.contraintesChronologiques || aides.contraintesChronologiques}</p>
+          </section>
+
+          <section>
+            <TitreSectionPe color={cPe.couleurs.bandeau} texte="9 - Convention de preuve entre les 2 parties" />
+            <p className="whitespace-pre-line">{pe.conventionPreuve || aides.conventionPreuve}</p>
+          </section>
+
+          <section>
+            <TitreSectionPe color={cPe.couleurs.bandeau} texte="10 - Annexes" />
+            <p className="whitespace-pre-line">{pe.annexesTexte || "—"}</p>
+          </section>
+        </div>
+        <PiedPagePe mention={cfg.identite.mentionDiffusion} color={cPe.couleurs.mentionRouge} totalPages={totalPages} num={6} />
       </div>
     </div>
   );

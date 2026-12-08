@@ -971,14 +971,14 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
       // Page 1 (couverture) sans en-tête/pied ; pages suivantes alignées sur PE_Modele_BOULANGIX.odt
       if (idx > 0) {
         const entetePe = cfg.identite.entetePe;
-        const ew = largeurApproxWinAnsi(entetePe, 8.5);
-        cmds.push(texteCmd(W - M - ew, H - 24, entetePe, 8.5, "gras", "0.169 0.302 0.408"));
+        const ew = largeurApproxWinAnsi(entetePe, 9.5);
+        cmds.push(texteCmd((W - ew) / 2, H - 26, entetePe, 9.5, "italique", "0.60 0.60 0.60"));
         const mention = cfg.identite.mentionDiffusion;
-        const mW = largeurApproxWinAnsi(mention, 9);
-        cmds.push(texteCmd((W - mW) / 2, 22, mention, 9, "gras", "0.788 0.129 0.118"));
-        const pagPe = `${idx + 1} / ${totalPages}`;
-        const pW = largeurApproxWinAnsi(pagPe, 8.5);
-        cmds.push(texteCmd(W - M - pW, 22, pagPe, 8.5, "normal", "0.22 0.27 0.35"));
+        const mW = largeurApproxWinAnsi(mention, 9.5);
+        cmds.push(texteCmd((W - mW) / 2, 22, mention, 9.5, "normal", "0.945 0.051 0.047"));
+        const pagPe = `${idx + 1}/${totalPages}`;
+        const pW = largeurApproxWinAnsi(pagPe, 9.5);
+        cmds.push(texteCmd(W - 54 - pW, 22, pagPe, 9.5, "normal", "0 0 0"));
       }
     } else if (estStb) {
       const mention = cfg.identite.mentionDiffusion;
