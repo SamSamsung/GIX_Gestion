@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Download, FileText } from "lucide-react";
+import { formaterCodeExigenceCdc } from "@/domain";
+import { CONFIG_ORGANISATION, obtenirConfigCellule } from "@/config/organisation";
 import type { DocumentModele, DonneesDocumentCDC, DonneesDocumentSTB } from "@/lib/documents/types";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -17,10 +19,11 @@ function lignesPuces(texte: string): string[] {
 }
 
 /**
- * Feuille fidèle au gabarit officiel STB_MODELE_BOULANGIX.ods :
- * tableau 3 colonnes à en-têtes bleus et corps structuré sur filigrane discret.
+ * Feuille fidèle au gabarit officiel STB :
+ * tableau 3 colonnes à en-têtes bleus et corps structuré sur filigrane discret configuré.
  */
-export function FeuilleStbOfficielle({ stb }: { stb: DonneesDocumentSTB }) {
+export function FeuilleStbOfficielle({ stb, celluleId }: { stb: DonneesDocumentSTB; celluleId?: string }) {
+  const cfg = obtenirConfigCellule(celluleId);
   return (
     <div className="overflow-hidden rounded-lg border border-slate-700/80 bg-white text-slate-900 shadow-xs">
       <div className="grid grid-cols-3 text-center text-xs">
@@ -72,7 +75,7 @@ export function FeuilleStbOfficielle({ stb }: { stb: DonneesDocumentSTB }) {
         <div
           aria-hidden
           className="pointer-events-none absolute inset-4 m-auto aspect-square w-full max-w-[340px] bg-contain bg-center bg-no-repeat opacity-[0.11] select-none"
-          style={{ backgroundImage: "url('/images/boulangix-watermark.png')" }}
+          style={{ backgroundImage: `url('${cfg.images.stbFiligraneWeb}')` }}
         />
 
         <div className="relative z-10 flex flex-col gap-4">
@@ -130,39 +133,47 @@ export function FeuilleStbOfficielle({ stb }: { stb: DonneesDocumentSTB }) {
 }
 
 /**
- * Aperçu fidèle au modèle officiel CDC_MODELE_BOULANG'X.odt :
- * en-tête DIFFUSION RESTREINTE, couverture, sommaire, sections 1 à 7, signatures
- * (sans aucune aide jaune ni parenthèse d'instruction).
+ * Aperçu fidèle au modèle officiel de Cahier des Charges (CDC) :
+ * mention d'en-tête, logos, couverture, sommaire, sections 1 à 7 et signataires configurés.
  */
-export function FeuilleCdcOfficielle({ cdc }: { cdc: DonneesDocumentCDC }) {
+export function FeuilleCdcOfficielle({ cdc, celluleId }: { cdc: DonneesDocumentCDC; celluleId?: string }) {
+  const cfg = obtenirConfigCellule(celluleId);
   const modRows = [...cdc.modifications];
   while (modRows.length < 3) modRows.push({ indiceDate: "", descriptif: "", partiesConcernees: "" });
   const sigleRows = [...cdc.sigles];
   while (sigleRows.length < 3) sigleRows.push({ sigle: "", signification: "" });
+  const signataires =
+    cdc.signataires && cdc.signataires.length > 0 ? cdc.signataires : cfg.signatairesParDefaut;
+  const colsClasse =
+    signataires.length === 1
+      ? "grid-cols-1"
+      : signataires.length === 2
+        ? "grid-cols-1 sm:grid-cols-2"
+        : "grid-cols-1 sm:grid-cols-3";
 
   return (
     <div className="flex flex-col gap-5 overflow-hidden rounded-lg border border-slate-300 bg-white p-5 text-xs text-slate-900 shadow-xs">
       {/* Mention en-tête officielle */}
       <div className="border border-[#ff420e] py-1 text-center text-sm font-bold tracking-wider text-[#c9211e]">
-        DIFFUSION RESTREINTE
+        {cfg.identite.mentionDiffusion}
       </div>
 
       {/* Couverture */}
       <div className="grid grid-cols-2 border border-slate-800">
         <div className="flex items-center justify-center gap-3 border-r border-slate-800 p-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/cdc-logo-cellule.png" alt="Boulangi'X Cellule Innovation" className="size-16 object-contain" />
+          <img src={cfg.images.logoCelluleWeb} alt={cfg.images.logoCelluleAlt} className="size-16 object-contain" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/cdc-logo-boulangerie.png" alt="La Boulangerie de l'X" className="size-16 object-contain" />
+          <img src={cfg.images.logoEntiteWeb} alt={cfg.images.logoEntiteAlt} className="size-16 object-contain" />
         </div>
-        <div className="flex items-center justify-end p-3 text-sm font-bold text-slate-900">Boulangerie</div>
+        <div className="flex items-center justify-end p-3 text-sm font-bold text-slate-900">{cfg.identite.entite}</div>
       </div>
 
       <div className="grid grid-cols-2 border border-slate-800">
         <div className="border-r border-slate-800 p-3" />
         <div className="p-3">
-          <p className="font-bold">Groupe Boulanger</p>
-          <p className="text-[11px] text-slate-700">Boulangerie Innovation Prospective</p>
+          <p className="font-bold">{cfg.identite.groupe}</p>
+          <p className="text-[11px] text-slate-700">{cfg.identite.direction}</p>
         </div>
       </div>
 
@@ -308,7 +319,7 @@ export function FeuilleCdcOfficielle({ cdc }: { cdc: DonneesDocumentCDC }) {
               {rub.exigences.map((ex, ei) => (
                 <p key={ei} className="pl-4">
                   <span className="font-semibold">
-                    Exi_item {ri + 1}_{ei + 1} : ({ex.priorite})
+                    {formaterCodeExigenceCdc(rub.titre, ri, ei)} : ({ex.priorite})
                   </span>{" "}
                   {ex.description}
                 </p>
@@ -352,32 +363,37 @@ export function FeuilleCdcOfficielle({ cdc }: { cdc: DonneesDocumentCDC }) {
         </section>
 
         <section className="border-t pt-3">
-          <p className="mb-3 font-bold">Lu et approuvé,</p>
-          <div className="grid grid-cols-3 gap-3 text-center text-[11px]">
-            <div className="flex flex-col gap-1">
-              <p>À ...................., le ...........</p>
-              <p className="mt-2">Monsieur l’industriel</p>
-            </div>
-            <div className="flex flex-col gap-0.5">
-              <p>À Versailles, le</p>
-              <p className="mt-2">Le Polytechnicien</p>
-              <p className="font-bold">Zev HAMERLYNCK</p>
-              <p>commandant la Division Technique Boulanger</p>
-            </div>
-            <div className="flex flex-col gap-0.5">
-              <p>À VERSAILLES, le ...........</p>
-              <p className="mt-2">Le Polytechnicien</p>
-              <p className="font-bold">Samuel LELOUCH</p>
-              <p>commandant Boulanger</p>
-              <p>Représentant du pouvoir adjudicateur</p>
-            </div>
+          <p className="mb-3 font-bold">{CONFIG_ORGANISATION.cdc.mentionApprobation}</p>
+          <div className={cn("grid gap-4 text-center text-[11px]", colsClasse)}>
+            {signataires.map((sig, idx) => {
+              const titreTrim = sig.titre.trim();
+              const nomTrim = sig.nom.trim();
+              const fonctions = sig.fonction
+                .split(/\r?\n/)
+                .map((l) => l.trim())
+                .filter(Boolean);
+              return (
+                <div key={idx} className="flex flex-col gap-0.5">
+                  <p>{sig.lieuDate || "\u00a0"}</p>
+                  {titreTrim && <p className="mt-2">{titreTrim}</p>}
+                  {nomTrim && (
+                    <p className={cn(!titreTrim && "mt-2", (titreTrim || fonctions.length > 0) && "font-bold")}>
+                      {nomTrim}
+                    </p>
+                  )}
+                  {fonctions.map((f, fi) => (
+                    <p key={fi}>{f}</p>
+                  ))}
+                </div>
+              );
+            })}
           </div>
         </section>
       </div>
 
       <footer className="flex items-center justify-between border-t pt-2 text-[10px] text-slate-500">
-        <span>Cellule Boulanger</span>
-        <span>Document officiel · DIFFUSION RESTREINTE</span>
+        <span>{cfg.identite.piedDePageCellule}</span>
+        <span>Document officiel · {cfg.identite.mentionDiffusion}</span>
       </footer>
     </div>
   );
@@ -400,6 +416,7 @@ export function ApercuDocument({
   const [telechargement, setTelechargement] = useState<"pdf" | "odt" | "ods" | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
+  const cfg = obtenirConfigCellule(doc.celluleId);
   const estStbOfficiel = Boolean(doc.stbOfficiel);
   const estOfficiel = estStbOfficiel || Boolean(doc.cdcOfficiel);
   const formatLibreOffice = estStbOfficiel ? "ods" : "odt";
@@ -478,14 +495,14 @@ export function ApercuDocument({
       {erreur && <p className="text-xs text-rose-700">{erreur}</p>}
 
       {doc.stbOfficiel ? (
-        <FeuilleStbOfficielle stb={doc.stbOfficiel} />
+        <FeuilleStbOfficielle stb={doc.stbOfficiel} celluleId={doc.celluleId} />
       ) : doc.cdcOfficiel ? (
-        <FeuilleCdcOfficielle cdc={doc.cdcOfficiel} />
+        <FeuilleCdcOfficielle cdc={doc.cdcOfficiel} celluleId={doc.celluleId} />
       ) : (
         <div className="overflow-hidden rounded-lg border bg-white text-slate-900 shadow-xs">
           <div className="bg-[#2a5482] px-5 py-4 text-white">
             <p className="text-[11px] font-medium text-blue-100/90">
-              GIX Gestion · {doc.reference}
+              {cfg.identite.nomApplication} · {doc.reference}
             </p>
             <h3 className="mt-1 text-base font-semibold leading-snug">{doc.titre}</h3>
             <p className="text-xs text-blue-100">{doc.sousTitre}</p>

@@ -1,76 +1,8 @@
 import "server-only";
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { TypeDocumentGenere } from "@/domain";
+import { TypeDocumentGenere, formaterCodeExigenceCdc } from "@/domain";
+import { CONFIG_ORGANISATION, obtenirConfigCellule } from "@/config/organisation";
 import type { DocumentModele, DonneesDocumentCDC, DonneesDocumentSTB } from "@/lib/documents/types";
-
-let cacheWatermarkJpg: Buffer | null | undefined;
-let cacheLogoCdcCelluleJpg: Buffer | null | undefined;
-let cacheLogoCdcBoulangerieJpg: Buffer | null | undefined;
-
-function chargerFichierTemplate(nomFichier: string): Buffer | null {
-  try {
-    const chemin = path.join(process.cwd(), "src/server/documents/templates", nomFichier);
-    return readFileSync(chemin);
-  } catch {
-    return null;
-  }
-}
-
-function chargerWatermarkJpg(): Buffer | null {
-  if (cacheWatermarkJpg === undefined) cacheWatermarkJpg = chargerFichierTemplate("boulangix-watermark-pdf.jpg");
-  return cacheWatermarkJpg;
-}
-
-function chargerLogoCdcCelluleJpg(): Buffer | null {
-  if (cacheLogoCdcCelluleJpg === undefined) cacheLogoCdcCelluleJpg = chargerFichierTemplate("cdc-logo-cellule.jpg");
-  return cacheLogoCdcCelluleJpg;
-}
-
-function chargerLogoCdcBoulangerieJpg(): Buffer | null {
-  if (cacheLogoCdcBoulangerieJpg === undefined) {
-    cacheLogoCdcBoulangerieJpg = chargerFichierTemplate("cdc-logo-boulangerie.jpg");
-  }
-  return cacheLogoCdcBoulangerieJpg;
-}
-
-function dimensionsJpeg(buf: Buffer): { width: number; height: number } {
-  if (buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8) {
-    let i = 2;
-    while (i + 9 < buf.length) {
-      if (buf[i] !== 0xff) {
-        i++;
-        continue;
-      }
-      const marker = buf[i + 1]!;
-      if (marker === 0xd9 || marker === 0xda) break;
-      if (marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
-        i += 2;
-        continue;
-      }
-      const segLen = buf.readUInt16BE(i + 2);
-      if ((marker === 0xc0 || marker === 0xc2) && i + 8 < buf.length) {
-        return {
-          height: buf.readUInt16BE(i + 5) || 600,
-          width: buf.readUInt16BE(i + 7) || 800,
-        };
-      }
-      if (segLen < 2) break;
-      i += 2 + segLen;
-    }
-  }
-  return { width: 800, height: 600 };
-}
-
-function decoderJpegDataUrl(dataUrl: string | null | undefined): { data: Buffer; width: number; height: number } | null {
-  if (!dataUrl) return null;
-  const m = dataUrl.match(/^data:image\/jpe?g;base64,(.+)$/i);
-  if (!m) return null;
-  const data = Buffer.from(m[1]!, "base64");
-  if (data.length < 16 || data[0] !== 0xff || data[1] !== 0xd8) return null;
-  const { width, height } = dimensionsJpeg(data);
-  return { data, width, height };
-}
+import { chargerImageConfig, decoderImageDataUrl } from "./assets";
 
 /** Table partielle WinAnsi pour encoder proprement le français et la ponctuation typographique en PDF 1.4. */
 const MAP_WINANSI: Record<string, number> = {
@@ -196,8 +128,8 @@ function extraireStbSecours(doc: DocumentModele): DonneesDocumentSTB {
   return {
     nomProjet: meta.get("nom du projet") ?? doc.sousTitre,
     dateEmission: meta.get("date d'émission") ?? "jj/mm/aaaa",
-    delai: meta.get("délai") ?? "< 18 mois",
-    priorite: meta.get("priorité") ?? "P2",
+    delai: meta.get("délai") ?? CONFIG_ORGANISATION.stb.delaiParDefaut,
+    priorite: meta.get("priorité") ?? CONFIG_ORGANISATION.stb.prioriteParDefaut,
     budget: meta.get("budget") === "Non renseigné" ? "" : (meta.get("budget") ?? ""),
     division: meta.get("division") === "Non renseigné" ? "" : (meta.get("division") ?? ""),
     specialite: meta.get("spécialité") === "Non renseigné" ? "" : (meta.get("spécialité") ?? ""),
@@ -243,9 +175,10 @@ interface ImagePdf {
 /**
  * Génère un document PDF 1.4 A4 autonome (sans dépendance binaire externe).
  * Polices Helvetica / Helvetica-Bold / Helvetica-Oblique en WinAnsiEncoding pour le support complet du français.
- * Pour la STB et le CDC, applique fidèlement les gabarits officiels Boulangi'X (logos, filigrane, DIFFUSION RESTREINTE).
+ * Les libellés d'organisation, images, mentions et signataires sont lus depuis CONFIG_ORGANISATION.
  */
 export function genererPdf(doc: DocumentModele): Uint8Array {
+  const cfg = obtenirConfigCellule(doc.celluleId);
   const W = 595;
   const H = 842;
   const M = 44;
@@ -260,8 +193,11 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
     return `/${nom}`;
   };
 
-  const watermarkJpg = estStb ? chargerWatermarkJpg() : null;
-  const imStbWatermark = watermarkJpg ? enregistrerImagePdf("Im1", watermarkJpg, 700, 700) : null;
+  const watermarkImg = estStb ? chargerImageConfig(cfg.images.stbFiligranePdf) : null;
+  const imStbWatermark =
+    watermarkImg && watermarkImg.ext === "jpg"
+      ? enregistrerImagePdf("Im1", watermarkImg.data, watermarkImg.width, watermarkImg.height)
+      : null;
 
   const pages: string[][] = [[]];
   let y = H - M;
@@ -486,11 +422,18 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
     const NOIR = "0 0 0";
     const GRIS_TEXTE = "0.08 0.10 0.14";
 
-    const logoCellule = chargerLogoCdcCelluleJpg();
-    const logoBoulangerie = chargerLogoCdcBoulangerieJpg();
-    const schemaImg = decoderJpegDataUrl(cdc.annexeSchemaImageDataUrl);
-    const imLogo1 = logoCellule ? enregistrerImagePdf("ImCdc1", logoCellule, 420, 420) : null;
-    const imLogo2 = logoBoulangerie ? enregistrerImagePdf("ImCdc2", logoBoulangerie, 420, 420) : null;
+    const logoCelluleImg = chargerImageConfig(cfg.images.logoCellulePdf);
+    const logoEntiteImg = chargerImageConfig(cfg.images.logoEntitePdf);
+    const schemaImgBrute = decoderImageDataUrl(cdc.annexeSchemaImageDataUrl);
+    const schemaImg = schemaImgBrute && schemaImgBrute.ext === "jpg" ? schemaImgBrute : null;
+    const imLogo1 =
+      logoCelluleImg && logoCelluleImg.ext === "jpg"
+        ? enregistrerImagePdf("ImCdc1", logoCelluleImg.data, logoCelluleImg.width, logoCelluleImg.height)
+        : null;
+    const imLogo2 =
+      logoEntiteImg && logoEntiteImg.ext === "jpg"
+        ? enregistrerImagePdf("ImCdc2", logoEntiteImg.data, logoEntiteImg.width, logoEntiteImg.height)
+        : null;
     const imSchema = schemaImg ? enregistrerImagePdf("ImCdcAnnexe", schemaImg.data, schemaImg.width, schemaImg.height) : null;
 
     y = TOP_Y;
@@ -513,15 +456,15 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
     if (imLogo2) {
       pageCourante().push(`q 74 0 0 74 ${(M_H + 104).toFixed(1)} ${(y - row1H + 9).toFixed(1)} cm ${imLogo2} Do Q`);
     }
-    const lbW = largeurApproxWinAnsi("Boulangerie", 13);
-    texte(M_H + CDC_W - lbW - 14, y - 50, "Boulangerie", 13, "gras", NOIR);
+    const lbW = largeurApproxWinAnsi(cfg.identite.entite, 13);
+    texte(M_H + CDC_W - lbW - 14, y - 50, cfg.identite.entite, 13, "gras", NOIR);
     y -= row1H + 10;
 
     const row2H = 60;
     rect(M_H, y - row2H, cW2, row2H, "1 1 1", NOIR, 0.75);
     rect(M_H + cW2, y - row2H, cW2, row2H, "1 1 1", NOIR, 0.75);
-    texte(M_H + cW2 + 10, y - 24, "Groupe Boulanger", 11, "gras", NOIR);
-    texte(M_H + cW2 + 10, y - 40, "Boulangerie Innovation Prospective", 10, "normal", GRIS_TEXTE);
+    texte(M_H + cW2 + 10, y - 24, cfg.identite.groupe, 11, "gras", NOIR);
+    texte(M_H + cW2 + 10, y - 40, cfg.identite.direction, 10, "normal", GRIS_TEXTE);
     y -= row2H + 12;
 
     const titreProj = cdc.nomProjet.trim() || "NOM DU PROJET";
@@ -701,12 +644,26 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
     cdc.rubriquesExigences.forEach((rub, ri) => {
       ecrireH2Cdc(`6.${ri + 1}. ${rub.titre || `Rubrique ${ri + 1}`}`);
       rub.exigences.forEach((ex, ei) => {
-        const tag = `Exi_item ${ri + 1}_${ei + 1} : (${ex.priorite})`;
+        const tag = `${formaterCodeExigenceCdc(rub.titre, ri, ei)} : (${ex.priorite})`;
+        const tagLines = decouperLignes(tag, 78);
+        const tagW = largeurApproxWinAnsi(tag, 9.5);
         const lines = decouperLignes(ex.description || "—", 80);
         assurerEspaceCdc(20);
-        texte(M_H + 14, y, tag, 9.5, "gras", NOIR);
-        if (lines.length === 1 && largeurApproxWinAnsi(tag, 9.5) < 130) {
-          texte(M_H + 14 + largeurApproxWinAnsi(tag, 9.5) + 8, y, lines[0] ?? "", 9.5, "normal", GRIS_TEXTE);
+        tagLines.forEach((tl, ti) => {
+          if (ti > 0) {
+            y -= 13;
+            assurerEspaceCdc(14);
+          }
+          texte(M_H + 14, y, tl, 9.5, "gras", NOIR);
+        });
+        const resteLigne = M_H + CDC_W - (M_H + 14 + tagW + 8);
+        if (
+          tagLines.length === 1 &&
+          lines.length === 1 &&
+          tagW < 190 &&
+          largeurApproxWinAnsi(lines[0] ?? "", 9.5) <= resteLigne
+        ) {
+          texte(M_H + 14 + tagW + 8, y, lines[0] ?? "", 9.5, "normal", GRIS_TEXTE);
           y -= 14;
         } else {
           y -= 13;
@@ -756,33 +713,59 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
       ecrireParagrapheCdc("—");
     }
 
-    // Signatures (solidaires sur la même page)
-    assurerEspaceCdc(135);
+    // Signatures (par rangées de 3 colonnes max, solidaires sur la même page)
+    const signatairesPdf =
+      cdc.signataires && cdc.signataires.length > 0 ? cdc.signataires : cfg.signatairesParDefaut;
+    const rangeesSignataires: (typeof signatairesPdf[number])[][] = [];
+    for (let i = 0; i < signatairesPdf.length; i += 3) {
+      rangeesSignataires.push(signatairesPdf.slice(i, i + 3));
+    }
+    const maxLignesBlocSign = rangeesSignataires.reduce((acc, row) => {
+      const hRow = row.reduce((m, s) => {
+        const fL = s.fonction.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).length;
+        return Math.max(m, 34 + (s.titre.trim() ? 13 : 0) + (s.nom.trim() ? 13 : 0) + fL * 12.5);
+      }, 65);
+      return acc + hRow + 12;
+    }, 45);
+    assurerEspaceCdc(Math.min(maxLignesBlocSign, 240));
     y -= 14;
-    texte(M_H, y, "Lu et approuvé,", 10.5, "gras", NOIR);
+    texte(M_H, y, CONFIG_ORGANISATION.cdc.mentionApprobation, 10.5, "gras", NOIR);
     y -= 24;
 
-    const sW = CDC_W / 3;
-    const sC1 = M_H;
-    const sC2 = M_H + sW;
-    const sC3 = M_H + 2 * sW;
+    for (const row of rangeesSignataires) {
+      const cols = Math.max(1, row.length);
+      const sW = CDC_W / cols;
+      const rowH = row.reduce((m, s) => {
+        const fL = s.fonction.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).length;
+        return Math.max(m, 26 + (s.titre.trim() ? 13 : 0) + (s.nom.trim() ? 13 : 0) + fL * 12.5);
+      }, 60);
+      assurerEspaceCdc(rowH + 10);
 
-    texteCentre(sC1, sW, y, "À ..............., le ..........", 9.5, "normal", NOIR);
-    texteCentre(sC2, sW, y, "À Versailles, le", 9.5, "normal", NOIR);
-    texteCentre(sC3, sW, y, "À VERSAILLES, le ..........", 9.5, "normal", NOIR);
-    y -= 26;
+      row.forEach((s, ci) => {
+        const sx = M_H + ci * sW;
+        if (s.lieuDate.trim()) {
+          texteCentre(sx, sW, y, s.lieuDate.trim(), 9.5, "normal", NOIR);
+        }
+        let py = y - 26;
+        const titreTrim = s.titre.trim();
+        const nomTrim = s.nom.trim();
+        const fcts = s.fonction.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        if (titreTrim) {
+          texteCentre(sx, sW, py, titreTrim, 9.5, "normal", NOIR);
+          py -= 13;
+        }
+        if (nomTrim) {
+          texteCentre(sx, sW, py, nomTrim, 9.5, titreTrim || fcts.length > 0 ? "gras" : "normal", NOIR);
+          py -= 13;
+        }
+        for (const f of fcts) {
+          texteCentre(sx, sW, py, f, 9, "normal", NOIR);
+          py -= 12.5;
+        }
+      });
 
-    texteCentre(sC1, sW, y, "Monsieur l'industriel", 9.5, "normal", NOIR);
-
-    texteCentre(sC2, sW, y, "Le Polytechnicien", 9.5, "normal", NOIR);
-    texteCentre(sC2, sW, y - 13, "Zev HAMERLYNCK", 9.5, "gras", NOIR);
-    texteCentre(sC2, sW, y - 26, "commandant la Division Technique", 9, "normal", NOIR);
-    texteCentre(sC2, sW, y - 38, "Boulanger", 9, "normal", NOIR);
-
-    texteCentre(sC3, sW, y, "Le Polytechnicien", 9.5, "normal", NOIR);
-    texteCentre(sC3, sW, y - 13, "Samuel LELOUCH", 9.5, "gras", NOIR);
-    texteCentre(sC3, sW, y - 26, "commandant Boulanger", 9, "normal", NOIR);
-    texteCentre(sC3, sW, y - 38, "Représentant du pouvoir adjudicateur", 9, "normal", NOIR);
+      y -= rowH + 14;
+    }
 
     // Remplissage Page 2 : Table des matières avec numéros de pages exacts
     const tocCmds = pages[tocPageIndex]!;
@@ -808,10 +791,10 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
     const mw = largeurApproxWinAnsi(mentionPage, 9.5);
     pages[0]!.push(texteCmd(M_H + (CDC_W - mw) / 2, mentionCoverY, mentionPage, 9.5, "italique", GRIS_TEXTE));
   } else {
-    // En-tête bleu ardoise sobre GIX (autres documents)
+    // En-tête bleu ardoise sobre (autres documents)
     const headerH = 74;
     rect(M, y - headerH, CONTENT_W, headerH, "0.165 0.329 0.510");
-    texte(M + 14, y - 22, `GIX GESTION  ·  ${doc.reference}`, 8.5, true, "0.82 0.88 0.96");
+    texte(M + 14, y - 22, `${cfg.identite.nomApplication.toUpperCase()}  ·  ${doc.reference}`, 8.5, true, "0.82 0.88 0.96");
     const titres = decouperLignes(doc.titre, 56);
     texte(M + 14, y - 40, titres[0] ?? doc.titre, 15, true, "1 1 1");
     texte(M + 14, y - 58, decouperLignes(doc.sousTitre, 78)[0] ?? "", 9.5, false, "0.88 0.92 0.98");
@@ -918,7 +901,7 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
   const totalPages = pages.length;
   pages.forEach((cmds, idx) => {
     if (estStb) {
-      const mention = "DIFFUSION RESTREINTE";
+      const mention = cfg.identite.mentionDiffusion;
       const mentionW = largeurApproxWinAnsi(mention, 9.5);
       const mentionX = (W - mentionW) / 2;
       cmds.push(texteCmd(mentionX, H - 26, mention, 9.5, "normal", "1 0 0"));
@@ -930,10 +913,10 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
       const M_H = 48;
       const CDC_W = W - 2 * M_H;
       cmds.push(rectCmd(M_H, H - 44, CDC_W, 22, "1 1 1", "1 0.259 0.055", 0.75));
-      const mention = "DIFFUSION RESTREINTE";
+      const mention = cfg.identite.mentionDiffusion;
       const mW = largeurApproxWinAnsi(mention, 13);
       cmds.push(texteCmd(M_H + (CDC_W - mW) / 2, H - 37.5, mention, 13, "gras", "0.788 0.129 0.118"));
-      cmds.push(texteCmd(M_H, 26, "Cellule Boulanger", 8.5, "normal", "0.25 0.30 0.38"));
+      cmds.push(texteCmd(M_H, 26, cfg.identite.piedDePageCellule, 8.5, "normal", "0.25 0.30 0.38"));
       const pagCdc = `Page ${idx + 1} sur ${totalPages}`;
       const pW = largeurApproxWinAnsi(pagCdc, 8.5);
       cmds.push(texteCmd(M_H + CDC_W - pW, 26, pagCdc, 8.5, "normal", "0.25 0.30 0.38"));

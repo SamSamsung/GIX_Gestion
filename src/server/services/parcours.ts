@@ -155,6 +155,7 @@ export async function obtenirParcoursProjet(session: Session, projetId: Id): Pro
     contexteDoc: {
       projetNom: projet.nom,
       projetCode: projet.code,
+      celluleId: projet.celluleId,
       celluleNom: cellule?.libelle ?? "—",
       programmeNom: programme?.nom ?? null,
       suiveurNom: nomComplet(suiveur),
@@ -475,7 +476,9 @@ export async function enregistrerSTB(
 export async function enregistrerCDC(
   session: Session,
   projetId: Id,
-  d: Omit<DossierParcours["cdc"], "redigeParId" | "derniereMajLe">,
+  d: Omit<DossierParcours["cdc"], "redigeParId" | "derniereMajLe" | "signataires"> & {
+    signataires?: DossierParcours["cdc"]["signataires"];
+  },
 ) {
   const projet = await chargerProjet(projetId);
   verifierAcces(session, "projet.modifier", ressourceProjet(projet));
@@ -488,6 +491,16 @@ export async function enregistrerCDC(
     throw new RegleMetierError("Format d'image invalide pour l'Annexe 1 (JPEG ou PNG uniquement).");
   }
   const parcours = await assurerDossierParcours(projet);
+  const signatairesPropres =
+    d.signataires !== undefined
+      ? d.signataires.map((s, si) => ({
+          id: s.id.trim() || `sig_${si + 1}`,
+          lieuDate: s.lieuDate.trim(),
+          titre: s.titre.trim(),
+          nom: s.nom.trim(),
+          fonction: s.fonction.trim(),
+        }))
+      : parcours.cdc.signataires;
   await getRepositories().parcours.modifier(parcours.id, {
     cdc: {
       statut: d.statut,
@@ -527,6 +540,7 @@ export async function enregistrerCDC(
         titre: p.titre.trim(),
         description: p.description.trim(),
       })),
+      signataires: signatairesPropres,
     },
   });
   await journaliser(session, {
@@ -1348,7 +1362,7 @@ export async function genererDocumentProjet(
       throw new RegleMetierError("L'export LibreOffice Calc (.ods) est réservé à la fiche STB.");
     }
     return {
-      bytes: genererStbOds(doc.stbOfficiel),
+      bytes: genererStbOds(doc.stbOfficiel, doc.celluleId),
       mime: "application/vnd.oasis.opendocument.spreadsheet",
       nomFichier: `${prefix}-${slug}.ods`,
     };

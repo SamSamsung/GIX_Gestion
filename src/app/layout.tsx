@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
+import { CONFIG_ORGANISATION } from "@/config/organisation";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "GIX Gestion", template: "%s · GIX Gestion" },
+  title: {
+    default: CONFIG_ORGANISATION.identite.nomApplication,
+    template: `%s · ${CONFIG_ORGANISATION.identite.nomApplication}`,
+  },
   description: "Gestion de projet interne",
 };
 

@@ -13,10 +13,12 @@ import {
   calculerCompletionFicheDescriptive,
   calculerSyntheseEssais,
   estPointNonRetourFinancement,
+  formaterCodeExigenceCdc,
   type DossierParcours,
   type Projet,
   type ReponseTestSubjectif,
 } from "@/domain";
+import { obtenirConfigCellule } from "@/config/organisation";
 import { aujourdhuiISO } from "@/lib/dates";
 import { formaterDate, formaterMontant } from "@/lib/utils";
 import type { DocumentModele } from "./types";
@@ -32,6 +34,7 @@ const LIBELLE_CDC: Record<DossierParcours["cdc"]["statut"], string> = {
 export interface ContexteDocument {
   projetNom: string;
   projetCode: string;
+  celluleId?: string;
   celluleNom: string;
   programmeNom?: string | null;
   suiveurNom?: string;
@@ -49,6 +52,7 @@ export function construireDocumentSTB(
   ctx: ContexteDocument,
   stb: DossierParcours["stb"],
 ): DocumentModele {
+  const cfg = obtenirConfigCellule(ctx.celluleId);
   const dateEmission = formaterDateSlash(stb.dateEmission ?? stb.soumisLe ?? aujourdhuiISO());
   const poc = stb.poc.trim() || ctx.porteurNom?.trim() || "";
   const devTexte = [
@@ -59,6 +63,7 @@ export function construireDocumentSTB(
 
   return {
     type: TypeDocumentGenere.STB,
+    celluleId: ctx.celluleId,
     titre: "SPECIFICATION TECHNIQUE DU BESOIN",
     sousTitre: `${ctx.projetCode} — ${ctx.projetNom}`,
     reference: `STB-${ctx.projetCode}`,
@@ -108,7 +113,7 @@ export function construireDocumentSTB(
         paragraphes: [v(stb.divers, "—")],
       },
     ],
-    piedDePage: `GIX Gestion · ${ctx.projetCode} · Spécification Technique du Besoin`,
+    piedDePage: `${cfg.identite.nomApplication} · ${ctx.projetCode} · Spécification Technique du Besoin`,
   };
 }
 
@@ -116,6 +121,7 @@ export function construireDocumentCDC(
   ctx: ContexteDocument,
   cdc: DossierParcours["cdc"],
 ): DocumentModele {
+  const cfg = obtenirConfigCellule(ctx.celluleId);
   const modifications = cdc.modifications
     .filter((m) => m.indiceDate.trim() || m.descriptif.trim() || m.partiesConcernees.trim())
     .map((m) => ({
@@ -146,13 +152,34 @@ export function construireDocumentCDC(
     .filter((p) => p.titre.trim() || p.description.trim())
     .map((p) => ({ titre: p.titre.trim(), description: p.description.trim() }));
 
+  const signatairesSaisis = (cdc.signataires ?? [])
+    .filter((s) => s.lieuDate.trim() || s.titre.trim() || s.nom.trim() || s.fonction.trim())
+    .map((s) => ({
+      lieuDate: s.lieuDate.trim(),
+      titre: s.titre.trim(),
+      nom: s.nom.trim(),
+      fonction: s.fonction.trim(),
+    }));
+  const signataires =
+    signatairesSaisis.length > 0
+      ? signatairesSaisis
+      : cfg.signatairesParDefaut.map((s) => ({
+          lieuDate: s.lieuDate,
+          titre: s.titre,
+          nom: s.nom,
+          fonction: s.fonction,
+        }));
+
   const exigencesParagraphes = rubriquesExigences.flatMap((r, ri) => [
     `6.${ri + 1}. ${r.titre || `Rubrique ${ri + 1}`}`,
-    ...r.exigences.map((ex, ei) => `Exi_item ${ri + 1}_${ei + 1} : (${ex.priorite}) ${ex.description}`),
+    ...r.exigences.map(
+      (ex, ei) => `${formaterCodeExigenceCdc(r.titre, ri, ei)} : (${ex.priorite}) ${ex.description}`,
+    ),
   ]);
 
   return {
     type: TypeDocumentGenere.CDC,
+    celluleId: ctx.celluleId,
     titre: "CAHIER DES CHARGES (CDC)",
     sousTitre: `${ctx.projetCode} — ${ctx.projetNom}`,
     reference: `CDC-${ctx.projetCode}`,
@@ -180,6 +207,7 @@ export function construireDocumentCDC(
       annexeSchemaDescription: cdc.annexeSchemaDescription.trim(),
       annexeSchemaImageDataUrl: cdc.annexeSchemaImageDataUrl,
       annexePlanningPhases,
+      signataires,
     },
     metadonnees: [
       { label: "Projet", valeur: `${ctx.projetCode} · ${ctx.projetNom}` },
@@ -217,7 +245,7 @@ export function construireDocumentCDC(
         ],
       },
     ],
-    piedDePage: `Cellule Boulanger · ${ctx.projetCode} · Cahier des Charges`,
+    piedDePage: `${cfg.identite.piedDePageCellule} · ${ctx.projetCode} · Cahier des Charges`,
   };
 }
 
@@ -225,9 +253,11 @@ export function construireDocumentCCTP(
   ctx: ContexteDocument,
   parcours: DossierParcours,
 ): DocumentModele {
+  const cfg = obtenirConfigCellule(ctx.celluleId);
   const { cctp, statutAdmin } = parcours;
   return {
     type: TypeDocumentGenere.CCTP,
+    celluleId: ctx.celluleId,
     titre: "Cahier des Clauses Techniques Particulières (CCTP)",
     sousTitre: `${ctx.projetCode} — ${v(cctp.objetMarche, ctx.projetNom)}`,
     reference: `CCTP-${ctx.projetCode}-V${Math.max(1, cctp.version)}`,
@@ -278,7 +308,7 @@ export function construireDocumentCCTP(
           ]
         : []),
     ],
-    piedDePage: `GIX Gestion · ${ctx.projetCode} · CCTP`,
+    piedDePage: `${cfg.identite.nomApplication} · ${ctx.projetCode} · CCTP`,
   };
 }
 
@@ -286,10 +316,12 @@ export function construireDocumentCCAP(
   ctx: ContexteDocument,
   parcours: DossierParcours,
 ): DocumentModele {
+  const cfg = obtenirConfigCellule(ctx.celluleId);
   const { ccap, marche, statutAdmin } = parcours;
   const nonRetour = estPointNonRetourFinancement(parcours);
   return {
     type: TypeDocumentGenere.CCAP,
+    celluleId: ctx.celluleId,
     titre: "Cahier des Clauses Administratives Particulières (CCAP)",
     sousTitre: `${ctx.projetCode} — ${v(parcours.cctp.objetMarche, ctx.projetNom)}`,
     reference: marche.referenceMarche || `CCAP-${ctx.projetCode}`,
@@ -327,7 +359,7 @@ export function construireDocumentCCAP(
         ],
       },
     ],
-    piedDePage: `GIX Gestion · ${ctx.projetCode} · CCAP`,
+    piedDePage: `${cfg.identite.nomApplication} · ${ctx.projetCode} · CCAP`,
   };
 }
 
@@ -335,8 +367,10 @@ export function construireDocumentProgrammeEssai(
   ctx: ContexteDocument,
   programme: DossierParcours["programmeEssai"],
 ): DocumentModele {
+  const cfg = obtenirConfigCellule(ctx.celluleId);
   return {
     type: TypeDocumentGenere.PROGRAMME_ESSAI,
+    celluleId: ctx.celluleId,
     titre: "Programme d'Essai",
     sousTitre: `${ctx.projetCode} — ${ctx.projetNom}`,
     reference: `PE-${ctx.projetCode}`,
@@ -389,7 +423,7 @@ export function construireDocumentProgrammeEssai(
         },
       },
     ],
-    piedDePage: `GIX Gestion · ${ctx.projetCode} · Programme d'Essai`,
+    piedDePage: `${cfg.identite.nomApplication} · ${ctx.projetCode} · Programme d'Essai`,
   };
 }
 
@@ -399,9 +433,11 @@ export function construireDocumentRapportEssai(
   reponses: readonly ReponseTestSubjectif[],
   nomsParticipants: ReadonlyMap<string, string> = new Map(),
 ): DocumentModele {
+  const cfg = obtenirConfigCellule(ctx.celluleId);
   const synthese = calculerSyntheseEssais(parcours.programmeEssai, reponses);
   return {
     type: TypeDocumentGenere.RAPPORT_ESSAI,
+    celluleId: ctx.celluleId,
     titre: "Rapport d'Essai Consolidé",
     sousTitre: `${ctx.projetCode} — ${ctx.projetNom}`,
     reference: `RE-${ctx.projetCode}`,
@@ -491,7 +527,7 @@ export function construireDocumentRapportEssai(
         ],
       },
     ],
-    piedDePage: `GIX Gestion · ${ctx.projetCode} · Rapport d'Essai`,
+    piedDePage: `${cfg.identite.nomApplication} · ${ctx.projetCode} · Rapport d'Essai`,
   };
 }
 
@@ -518,6 +554,7 @@ export function construireDocumentFicheDescriptive(
   reponses: readonly ReponseTestSubjectif[],
   extras: { avancement?: number; budgetConsommeCentimes?: number } = {},
 ): DocumentModele {
+  const cfg = obtenirConfigCellule(ctx.celluleId);
   const completion = calculerCompletionFicheDescriptive(projet, parcours);
   const syntheseEssais = calculerSyntheseEssais(parcours.programmeEssai, reponses);
   const nonRetour = estPointNonRetourFinancement(parcours);
@@ -525,6 +562,7 @@ export function construireDocumentFicheDescriptive(
 
   return {
     type: TypeDocumentGenere.FICHE_DESCRIPTIVE,
+    celluleId: ctx.celluleId,
     titre: "Fiche Descriptive de Projet",
     sousTitre: `${projet.code} — ${projet.nom}`,
     reference: `FDP-${projet.code}`,
@@ -606,6 +644,6 @@ export function construireDocumentFicheDescriptive(
         ],
       },
     ],
-    piedDePage: `GIX Gestion · ${projet.code} · Fiche Descriptive (${completion.pourcentage} %)`,
+    piedDePage: `${cfg.identite.nomApplication} · ${projet.code} · Fiche Descriptive (${completion.pourcentage} %)`,
   };
 }

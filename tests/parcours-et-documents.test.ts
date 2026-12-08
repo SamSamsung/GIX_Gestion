@@ -5,6 +5,7 @@ import {
   AvisRapportEssai,
   PHASES_PLANNING_CDC_DEFAUT,
   QUESTIONS_SUBJECTIVES_DEFAUT,
+  SIGNATAIRES_CDC_DEFAUT,
   StatutBrancheAdmin,
   StatutBrancheEssais,
   StatutTestObjectif,
@@ -13,6 +14,7 @@ import {
   calculerCompletionFicheDescriptive,
   calculerSyntheseEssais,
 } from "@/domain";
+import { CONFIG_ORGANISATION } from "@/config/organisation";
 import { AccesRefuseError } from "@/server/access/session";
 import { verifierChaineAudit } from "@/server/audit/integrite";
 import type { Repositories } from "@/server/data/repositories";
@@ -320,6 +322,7 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
       annexeSchemaImageDataUrl: null,
       annexeSchemaImageNom: null,
       annexePlanningPhases: PHASES_PLANNING_CDC_DEFAUT.map((p) => ({ ...p })),
+      signataires: SIGNATAIRES_CDC_DEFAUT.map((s) => ({ ...s })),
     };
 
     await expect(
@@ -382,10 +385,20 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
       annexeSchemaImageDataUrl: null,
       annexeSchemaImageNom: null,
       annexePlanningPhases: PHASES_PLANNING_CDC_DEFAUT.map((p) => ({ ...p })),
+      signataires: [
+        {
+          id: "sig_cust_1",
+          lieuDate: "À Palaiseau, le 08/12/2026",
+          titre: "L'Ingénieure",
+          nom: "Claire DURAND",
+          fonction: "Cheffe de projet DevSecOps",
+        },
+      ],
     });
     vue = await obtenirParcoursProjet(lea, "prj_outillage");
     expect(vue.parcours.cdc.statut).toBe("FINALISE");
     expect(vue.parcours.cdc.rubriquesExigences[0]?.exigences).toHaveLength(2);
+    expect(vue.parcours.cdc.signataires[0]?.nom).toBe("Claire DURAND");
   });
 
   it("branche administrative : boucle CCTP ⇄ SA → CCAP → dépôt marché → acte d'engagement et point de non-retour", async () => {
@@ -772,11 +785,11 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     expect(entreesStbOdt[0]?.method).toBe(0);
     expect(entreesStbOdt[0]?.content).toBe("application/vnd.oasis.opendocument.text");
     const nomsStbOdt = entreesStbOdt.map((e) => e.name);
-    expect(nomsStbOdt).toContain("Pictures/boulangix-watermark.jpg");
+    expect(nomsStbOdt.some((n) => n.startsWith("Pictures/stb-filigrane."))).toBe(true);
     const manifestStbOdt = entreesStbOdt.find((e) => e.name === "META-INF/manifest.xml")!.content;
-    expect(manifestStbOdt).toContain("Pictures/boulangix-watermark.jpg");
+    expect(manifestStbOdt).toContain("Pictures/stb-filigrane.");
     const stylesStbOdt = entreesStbOdt.find((e) => e.name === "styles.xml")!.content;
-    expect(stylesStbOdt).toContain("DIFFUSION RESTREINTE");
+    expect(stylesStbOdt).toContain(CONFIG_ORGANISATION.identite.mentionDiffusion);
     const contentStbOdt = entreesStbOdt.find((e) => e.name === "content.xml")!.content;
     expect(contentStbOdt).toContain("SPECIFICATION TECHNIQUE DU BESOIN");
     expect(contentStbOdt).toContain("#2a6099");
@@ -785,9 +798,9 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     expect(contentStbOdt).toContain("A. Mercier");
     expect(contentStbOdt).toContain("CAS USAGE :");
     expect(contentStbOdt).toContain("DEVELOPPEMENT :");
-    expect(contentStbOdt).toContain("Pictures/boulangix-watermark.jpg");
+    expect(contentStbOdt).toContain("Pictures/stb-filigrane.");
 
-    // Export officiel STB en LibreOffice Calc (.ods) basé sur STB_MODELE_BOULANGIX.ods
+    // Export officiel STB en LibreOffice Calc (.ods) alimenté par CONFIG_ORGANISATION
     const stbOds = await genererDocumentProjet(op1, "prj_portail", TypeDocumentGenere.STB, "ods");
     expect(stbOds.mime).toBe("application/vnd.oasis.opendocument.spreadsheet");
     expect(stbOds.nomFichier).toMatch(/\.ods$/);
@@ -796,9 +809,11 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     expect(entreesOds[0]?.method).toBe(0);
     expect(entreesOds[0]?.content).toBe("application/vnd.oasis.opendocument.spreadsheet");
     const nomsOds = entreesOds.map((e) => e.name);
-    expect(nomsOds).toContain("Pictures/1000000100000800000008001C471E31.png");
+    expect(nomsOds.some((n) => n.startsWith("Pictures/1000000100000800000008001C471E31."))).toBe(true);
     expect(nomsOds).toContain("styles.xml");
     expect(nomsOds).toContain("META-INF/manifest.xml");
+    const stylesOds = entreesOds.find((e) => e.name === "styles.xml")!.content;
+    expect(stylesOds).toContain(CONFIG_ORGANISATION.identite.mentionDiffusion);
     const contentOds = entreesOds.find((e) => e.name === "content.xml")!.content;
     expect(contentOds).toContain("Portail collaborateurs");
     expect(contentOds).toContain("Administration");
@@ -808,36 +823,39 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     expect(contentOds).toContain("val2");
     expect(contentOds).toContain("val3");
     expect(contentOds).toContain("val4");
+    for (const sp of CONFIG_ORGANISATION.stb.specialites) {
+      expect(contentOds).toContain(sp);
+    }
 
     // Le format .ods est refusé pour les autres types de documents
     await expect(
       genererDocumentProjet(lea, "prj_portail", TypeDocumentGenere.CDC, "ods"),
     ).rejects.toThrow(RegleMetierError);
 
-    // Export officiel CDC (ODT + PDF) : logos Boulangi'X, couverture, sommaire, exigences Exi_item, annexes & signatures, sans aides jaunes ni parenthèses méta
+    // Export officiel CDC (ODT + PDF) : logos, couverture, sommaire, Exi_<Rubrique> i_j, annexes & signataires, sans aides jaunes ni parenthèses méta
     const cdcOdt = await genererDocumentProjet(lea, "prj_portail", TypeDocumentGenere.CDC, "odt");
     const entreesCdcOdt = lireEntreesZip(cdcOdt.bytes);
     const nomsCdcOdt = entreesCdcOdt.map((e) => e.name);
-    expect(nomsCdcOdt).toContain("Pictures/cdc-logo-cellule.jpg");
-    expect(nomsCdcOdt).toContain("Pictures/cdc-logo-boulangerie.jpg");
+    expect(nomsCdcOdt.some((n) => n.startsWith("Pictures/logo-cellule."))).toBe(true);
+    expect(nomsCdcOdt.some((n) => n.startsWith("Pictures/logo-entite."))).toBe(true);
     const manifestCdc = entreesCdcOdt.find((e) => e.name === "META-INF/manifest.xml")!.content;
-    expect(manifestCdc).toContain("Pictures/cdc-logo-cellule.jpg");
-    expect(manifestCdc).toContain("Pictures/cdc-logo-boulangerie.jpg");
+    expect(manifestCdc).toContain("Pictures/logo-cellule.");
+    expect(manifestCdc).toContain("Pictures/logo-entite.");
     const stylesCdc = entreesCdcOdt.find((e) => e.name === "styles.xml")!.content;
-    expect(stylesCdc).toContain("DIFFUSION RESTREINTE");
-    expect(stylesCdc).toContain("Cellule Boulanger");
+    expect(stylesCdc).toContain(CONFIG_ORGANISATION.identite.mentionDiffusion);
+    expect(stylesCdc).toContain(CONFIG_ORGANISATION.identite.piedDePageCellule);
     const contentCdc = entreesCdcOdt.find((e) => e.name === "content.xml")!.content;
     expect(contentCdc).toContain("CAHIER DES CHARGES (CDC)");
-    expect(contentCdc).toContain("Groupe Boulanger");
+    expect(contentCdc).toContain(CONFIG_ORGANISATION.identite.groupe);
     expect(contentCdc).toContain("Modifications successives");
     expect(contentCdc).toContain("Table des matières");
     expect(contentCdc).toContain("Primordial (P)");
     expect(contentCdc).toContain("Souhaitable (S)");
-    expect(contentCdc).toContain("Exi_item 1_1");
+    expect(contentCdc).toContain("Exi_Authentification et annuaire 1_1");
     expect(contentCdc).toContain("Annexe 1");
     expect(contentCdc).toContain("Annexe 2");
-    expect(contentCdc).toContain("Zev HAMERLYNCK");
-    expect(contentCdc).toContain("Samuel LELOUCH");
+    expect(contentCdc).toContain(CONFIG_ORGANISATION.signatairesParDefaut[1]!.nom);
+    expect(contentCdc).toContain(CONFIG_ORGANISATION.signatairesParDefaut[2]!.nom);
     for (const interdit of [
       "#ffff38",
       "#ffff00",
@@ -854,13 +872,13 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     const cdcPdf = await genererDocumentProjet(lea, "prj_portail", TypeDocumentGenere.CDC, "pdf");
     const texteCdcPdf = Buffer.from(cdcPdf.bytes).toString("latin1");
     expect(texteCdcPdf).toContain("/Subtype /Image");
-    expect(texteCdcPdf).toContain("DIFFUSION RESTREINTE");
-    expect(texteCdcPdf).toContain("Cellule Boulanger");
+    expect(texteCdcPdf).toContain(CONFIG_ORGANISATION.identite.mentionDiffusion);
+    expect(texteCdcPdf).toContain(CONFIG_ORGANISATION.identite.piedDePageCellule);
     expect(texteCdcPdf).toContain("CAHIER DES CHARGES");
     expect(texteCdcPdf).toContain("Table des mati");
-    expect(texteCdcPdf).toContain("Exi_item 1_1");
-    expect(texteCdcPdf).toContain("Zev HAMERLYNCK");
-    expect(texteCdcPdf).toContain("Samuel LELOUCH");
+    expect(texteCdcPdf).toContain("Exi_Authentification et annuaire 1_1");
+    expect(texteCdcPdf).toContain(CONFIG_ORGANISATION.signatairesParDefaut[1]!.nom);
+    expect(texteCdcPdf).toContain(CONFIG_ORGANISATION.signatairesParDefaut[2]!.nom);
     for (const interditPdf of [
       "Description de l",
       "Liste de tous les documents",
@@ -870,6 +888,43 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     ]) {
       expect(texteCdcPdf, `CDC PDF ne doit pas contenir ${interditPdf}`).not.toContain(interditPdf);
     }
+
+    // Les signataires modifiés par projet se répercutent dans les exports CDC ODT & PDF
+    const vueCdcPortail = await obtenirParcoursProjet(lea, "prj_portail");
+    await enregistrerCDC(lea, "prj_portail", {
+      statut: "FINALISE",
+      objet: vueCdcPortail.parcours.cdc.objet,
+      justificationBesoin: vueCdcPortail.parcours.cdc.justificationBesoin,
+      anneeNotificationMarche: vueCdcPortail.parcours.cdc.anneeNotificationMarche,
+      modifications: vueCdcPortail.parcours.cdc.modifications,
+      documentsReference: vueCdcPortail.parcours.cdc.documentsReference,
+      sigles: vueCdcPortail.parcours.cdc.sigles,
+      contexteBesoin: vueCdcPortail.parcours.cdc.contexteBesoin,
+      correspondants: vueCdcPortail.parcours.cdc.correspondants,
+      rubriquesExigences: vueCdcPortail.parcours.cdc.rubriquesExigences,
+      annexeSchemaDescription: vueCdcPortail.parcours.cdc.annexeSchemaDescription,
+      annexeSchemaImageDataUrl: vueCdcPortail.parcours.cdc.annexeSchemaImageDataUrl,
+      annexeSchemaImageNom: vueCdcPortail.parcours.cdc.annexeSchemaImageNom,
+      annexePlanningPhases: vueCdcPortail.parcours.cdc.annexePlanningPhases,
+      signataires: [
+        {
+          id: "sig_p1",
+          lieuDate: "À Lyon, le 08/12/2026",
+          titre: "La Directrice",
+          nom: "Alice MARTIN",
+          fonction: "Responsable Boulangerie Lyon",
+        },
+      ],
+    });
+    const cdcOdtMod = await genererDocumentProjet(lea, "prj_portail", TypeDocumentGenere.CDC, "odt");
+    const contentCdcMod = lireEntreesZip(cdcOdtMod.bytes).find((e) => e.name === "content.xml")!.content;
+    expect(contentCdcMod).toContain("Alice MARTIN");
+    expect(contentCdcMod).toContain("Responsable Boulangerie Lyon");
+    expect(contentCdcMod).not.toContain("Zev HAMERLYNCK");
+    const cdcPdfMod = await genererDocumentProjet(lea, "prj_portail", TypeDocumentGenere.CDC, "pdf");
+    const texteCdcPdfMod = Buffer.from(cdcPdfMod.bytes).toString("latin1");
+    expect(texteCdcPdfMod).toContain("Alice MARTIN");
+    expect(texteCdcPdfMod).not.toContain("Zev HAMERLYNCK");
 
     // SA et Cellule peuvent télécharger la Fiche descriptive
     const ficheSA = await genererDocumentProjet(sa, "prj_portail", TypeDocumentGenere.FICHE_DESCRIPTIVE, "odt");

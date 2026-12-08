@@ -1,87 +1,9 @@
 import "server-only";
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { TypeDocumentGenere } from "@/domain";
+import { TypeDocumentGenere, formaterCodeExigenceCdc } from "@/domain";
+import { CONFIG_ORGANISATION, obtenirConfigCellule } from "@/config/organisation";
 import type { DocumentModele, DonneesDocumentCDC, DonneesDocumentSTB } from "@/lib/documents/types";
+import { chargerImageConfig, decoderImageDataUrl } from "./assets";
 import { construireZip, xmlEscape, type EntreeZip } from "./zip-odf";
-
-let cacheWatermarkJpg: Buffer | null | undefined;
-let cacheLogoCdcCelluleJpg: Buffer | null | undefined;
-let cacheLogoCdcBoulangerieJpg: Buffer | null | undefined;
-
-function chargerFichierTemplate(nomFichier: string): Buffer | null {
-  try {
-    const chemin = path.join(process.cwd(), "src/server/documents/templates", nomFichier);
-    return readFileSync(chemin);
-  } catch {
-    return null;
-  }
-}
-
-function chargerWatermarkJpg(): Buffer | null {
-  if (cacheWatermarkJpg === undefined) cacheWatermarkJpg = chargerFichierTemplate("boulangix-watermark-pdf.jpg");
-  return cacheWatermarkJpg;
-}
-
-function chargerLogoCdcCelluleJpg(): Buffer | null {
-  if (cacheLogoCdcCelluleJpg === undefined) cacheLogoCdcCelluleJpg = chargerFichierTemplate("cdc-logo-cellule.jpg");
-  return cacheLogoCdcCelluleJpg;
-}
-
-function chargerLogoCdcBoulangerieJpg(): Buffer | null {
-  if (cacheLogoCdcBoulangerieJpg === undefined) {
-    cacheLogoCdcBoulangerieJpg = chargerFichierTemplate("cdc-logo-boulangerie.jpg");
-  }
-  return cacheLogoCdcBoulangerieJpg;
-}
-
-function dimensionsImage(buf: Buffer, ext: "jpg" | "png"): { width: number; height: number } {
-  if (ext === "png" && buf.length >= 24 && buf[0] === 0x89 && buf[1] === 0x50) {
-    return {
-      width: buf.readUInt32BE(16) || 800,
-      height: buf.readUInt32BE(20) || 600,
-    };
-  }
-  if (ext === "jpg" && buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8) {
-    let i = 2;
-    while (i + 9 < buf.length) {
-      if (buf[i] !== 0xff) {
-        i++;
-        continue;
-      }
-      const marker = buf[i + 1]!;
-      if (marker === 0xd9 || marker === 0xda) break;
-      if (marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
-        i += 2;
-        continue;
-      }
-      const segLen = buf.readUInt16BE(i + 2);
-      if ((marker === 0xc0 || marker === 0xc2) && i + 8 < buf.length) {
-        return {
-          height: buf.readUInt16BE(i + 5) || 600,
-          width: buf.readUInt16BE(i + 7) || 800,
-        };
-      }
-      if (segLen < 2) break;
-      i += 2 + segLen;
-    }
-  }
-  return { width: 800, height: 600 };
-}
-
-function decoderImageDataUrl(
-  dataUrl: string | null | undefined,
-): { data: Buffer; ext: "jpg" | "png"; mime: string; width: number; height: number } | null {
-  if (!dataUrl) return null;
-  const m = dataUrl.match(/^data:image\/(jpeg|jpg|png);base64,(.+)$/i);
-  if (!m) return null;
-  const ext: "jpg" | "png" = m[1]!.toLowerCase() === "png" ? "png" : "jpg";
-  const mime = ext === "png" ? "image/png" : "image/jpeg";
-  const data = Buffer.from(m[2]!, "base64");
-  if (data.length < 16) return null;
-  const { width, height } = dimensionsImage(data, ext);
-  return { data, ext, mime, width, height };
-}
 
 function paragraphesXml(texte: string, styleName: string): string {
   const lignes = (texte || "—").replaceAll("\r\n", "\n").split("\n");
@@ -110,8 +32,8 @@ function extraireStbSecours(doc: DocumentModele): DonneesDocumentSTB {
   return {
     nomProjet: meta.get("nom du projet") ?? doc.sousTitre,
     dateEmission: meta.get("date d'émission") ?? "jj/mm/aaaa",
-    delai: meta.get("délai") ?? "< 18 mois",
-    priorite: meta.get("priorité") ?? "P2",
+    delai: meta.get("délai") ?? CONFIG_ORGANISATION.stb.delaiParDefaut,
+    priorite: meta.get("priorité") ?? CONFIG_ORGANISATION.stb.prioriteParDefaut,
     budget: meta.get("budget") === "Non renseigné" ? "" : (meta.get("budget") ?? ""),
     division: meta.get("division") === "Non renseigné" ? "" : (meta.get("division") ?? ""),
     specialite: meta.get("spécialité") === "Non renseigné" ? "" : (meta.get("spécialité") ?? ""),
@@ -126,8 +48,10 @@ function extraireStbSecours(doc: DocumentModele): DonneesDocumentSTB {
 }
 
 function genererStbOdt(doc: DocumentModele, stb: DonneesDocumentSTB): Uint8Array {
+  const cfg = obtenirConfigCellule(doc.celluleId);
   const mimetype = "application/vnd.oasis.opendocument.text";
-  const watermarkJpg = chargerWatermarkJpg();
+  const watermark = chargerImageConfig(cfg.images.stbFiligranePdf);
+  const watermarkHref = watermark ? `Pictures/stb-filigrane.${watermark.ext}` : "";
   const tableId = `STB_${doc.reference.replace(/[^A-Za-z0-9_-]/g, "_")}`;
 
   const manifestXml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -136,8 +60,8 @@ function genererStbOdt(doc: DocumentModele, stb: DonneesDocumentSTB): Uint8Array
   <manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>
   <manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>
   <manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>${
-    watermarkJpg
-      ? `\n  <manifest:file-entry manifest:full-path="Pictures/boulangix-watermark.jpg" manifest:media-type="image/jpeg"/>`
+    watermark
+      ? `\n  <manifest:file-entry manifest:full-path="${watermarkHref}" manifest:media-type="${watermark.mime}"/>`
       : ""
   }
 </manifest:manifest>`;
@@ -147,10 +71,12 @@ function genererStbOdt(doc: DocumentModele, stb: DonneesDocumentSTB): Uint8Array
   <office:meta>
     <dc:title>${xmlEscape(stb.nomProjet.trim() || doc.titre)}</dc:title>
     <dc:subject>${xmlEscape(doc.sousTitre)}</dc:subject>
-    <meta:generator>GIX Gestion ODT 1.2</meta:generator>
+    <meta:generator>${xmlEscape(cfg.identite.nomApplication)} ODT 1.2</meta:generator>
     <dc:date>${xmlEscape(doc.dateGeneration)}T08:00:00</dc:date>
   </office:meta>
 </office:document-meta>`;
+
+  const mentionEsc = xmlEscape(cfg.identite.mentionDiffusion);
 
   const stylesXml = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.2">
@@ -217,7 +143,7 @@ function genererStbOdt(doc: DocumentModele, stb: DonneesDocumentSTB): Uint8Array
   <office:master-styles>
     <style:master-page style:name="Standard" style:page-layout-name="pm1">
       <style:header>
-        <text:p text:style-name="StbMention">DIFFUSION RESTREINTE</text:p>
+        <text:p text:style-name="StbMention">${mentionEsc}</text:p>
       </style:header>
       <style:footer>
         <table:table table:name="FooterSTB" table:style-name="StbFooterTbl">
@@ -226,7 +152,7 @@ function genererStbOdt(doc: DocumentModele, stb: DonneesDocumentSTB): Uint8Array
           <table:table-column table:style-name="StbFooterColSide"/>
           <table:table-row>
             <table:table-cell table:style-name="StbFooterCell"><text:p text:style-name="StbPageNum"/></table:table-cell>
-            <table:table-cell table:style-name="StbFooterCell"><text:p text:style-name="StbMention">DIFFUSION RESTREINTE</text:p></table:table-cell>
+            <table:table-cell table:style-name="StbFooterCell"><text:p text:style-name="StbMention">${mentionEsc}</text:p></table:table-cell>
             <table:table-cell table:style-name="StbFooterCell"><text:p text:style-name="StbPageNum"><text:page-number>1</text:page-number>/<text:page-count>1</text:page-count></text:p></table:table-cell>
           </table:table-row>
         </table:table>
@@ -264,8 +190,8 @@ function genererStbOdt(doc: DocumentModele, stb: DonneesDocumentSTB): Uint8Array
     blocPuces("DIVERS :", stb.divers),
   ].join("");
 
-  const bgWatermarkXml = watermarkJpg
-    ? `<style:background-image xlink:href="Pictures/boulangix-watermark.jpg" xlink:type="simple" xlink:actuate="onLoad" style:position="center center" style:repeat="no-repeat"/>`
+  const bgWatermarkXml = watermark
+    ? `<style:background-image xlink:href="${watermarkHref}" xlink:type="simple" xlink:actuate="onLoad" style:position="center center" style:repeat="no-repeat"/>`
     : "";
 
   const contentXml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -353,8 +279,8 @@ function genererStbOdt(doc: DocumentModele, stb: DonneesDocumentSTB): Uint8Array
     { name: "styles.xml", data: enc.encode(stylesXml), compress: true },
     { name: "content.xml", data: enc.encode(contentXml), compress: true },
   ];
-  if (watermarkJpg) {
-    entries.push({ name: "Pictures/boulangix-watermark.jpg", data: watermarkJpg, compress: false });
+  if (watermark) {
+    entries.push({ name: watermarkHref, data: watermark.data, compress: false });
   }
   return construireZip(entries);
 }
@@ -380,9 +306,12 @@ function extraireCdcSecours(doc: DocumentModele): DonneesDocumentCDC {
 }
 
 function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array {
+  const cfg = obtenirConfigCellule(doc.celluleId);
   const mimetype = "application/vnd.oasis.opendocument.text";
-  const logoCellule = chargerLogoCdcCelluleJpg();
-  const logoBoulangerie = chargerLogoCdcBoulangerieJpg();
+  const logoCellule = chargerImageConfig(cfg.images.logoCellulePdf);
+  const logoEntite = chargerImageConfig(cfg.images.logoEntitePdf);
+  const logoCelluleHref = logoCellule ? `Pictures/logo-cellule.${logoCellule.ext}` : "";
+  const logoEntiteHref = logoEntite ? `Pictures/logo-entite.${logoEntite.ext}` : "";
   const schemaImg = decoderImageDataUrl(cdc.annexeSchemaImageDataUrl);
   const tableId = `CDC_${doc.reference.replace(/[^A-Za-z0-9_-]/g, "_")}`;
 
@@ -393,11 +322,11 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
   <manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>
   <manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>${
     logoCellule
-      ? `\n  <manifest:file-entry manifest:full-path="Pictures/cdc-logo-cellule.jpg" manifest:media-type="image/jpeg"/>`
+      ? `\n  <manifest:file-entry manifest:full-path="${logoCelluleHref}" manifest:media-type="${logoCellule.mime}"/>`
       : ""
   }${
-    logoBoulangerie
-      ? `\n  <manifest:file-entry manifest:full-path="Pictures/cdc-logo-boulangerie.jpg" manifest:media-type="image/jpeg"/>`
+    logoEntite
+      ? `\n  <manifest:file-entry manifest:full-path="${logoEntiteHref}" manifest:media-type="${logoEntite.mime}"/>`
       : ""
   }${
     schemaImg
@@ -411,7 +340,7 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
   <office:meta>
     <dc:title>CAHIER DES CHARGES (CDC) — ${xmlEscape(cdc.nomProjet.trim() || doc.titre)}</dc:title>
     <dc:subject>${xmlEscape(doc.sousTitre)}</dc:subject>
-    <meta:generator>GIX Gestion ODT 1.2</meta:generator>
+    <meta:generator>${xmlEscape(cfg.identite.nomApplication)} ODT 1.2</meta:generator>
     <dc:date>${xmlEscape(doc.dateGeneration)}T08:00:00</dc:date>
   </office:meta>
 </office:document-meta>`;
@@ -509,14 +438,14 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
   <office:master-styles>
     <style:master-page style:name="Standard" style:page-layout-name="pm1">
       <style:header>
-        <text:p text:style-name="CdcHeaderMention">DIFFUSION RESTREINTE</text:p>
+        <text:p text:style-name="CdcHeaderMention">${xmlEscape(cfg.identite.mentionDiffusion)}</text:p>
       </style:header>
       <style:footer>
         <table:table table:name="FooterCDC" table:style-name="CdcFooterTbl">
           <table:table-column table:style-name="CdcFooterCol"/>
           <table:table-column table:style-name="CdcFooterCol"/>
           <table:table-row>
-            <table:table-cell table:style-name="CdcFooterCell"><text:p text:style-name="CdcFooterLeft">Cellule Boulanger</text:p></table:table-cell>
+            <table:table-cell table:style-name="CdcFooterCell"><text:p text:style-name="CdcFooterLeft">${xmlEscape(cfg.identite.piedDePageCellule)}</text:p></table:table-cell>
             <table:table-cell table:style-name="CdcFooterCell"><text:p text:style-name="CdcFooterRight">Page <text:page-number>1</text:page-number> sur <text:page-count>1</text:page-count></text:p></table:table-cell>
           </table:table-row>
         </table:table>
@@ -527,10 +456,10 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
 
   const logosXml = [
     logoCellule
-      ? `<draw:frame draw:style-name="CdcImgFrame" draw:name="LogoCellule" text:anchor-type="as-char" svg:width="3.2cm" svg:height="3.2cm" draw:z-index="0"><draw:image xlink:href="Pictures/cdc-logo-cellule.jpg" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`
+      ? `<draw:frame draw:style-name="CdcImgFrame" draw:name="LogoCellule" text:anchor-type="as-char" svg:width="3.2cm" svg:height="3.2cm" draw:z-index="0"><draw:image xlink:href="${logoCelluleHref}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`
       : "",
-    logoBoulangerie
-      ? `<draw:frame draw:style-name="CdcImgFrame" draw:name="LogoBoulangerie" text:anchor-type="as-char" svg:width="3.2cm" svg:height="3.2cm" draw:z-index="1"><draw:image xlink:href="Pictures/cdc-logo-boulangerie.jpg" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`
+    logoEntite
+      ? `<draw:frame draw:style-name="CdcImgFrame" draw:name="LogoEntite" text:anchor-type="as-char" svg:width="3.2cm" svg:height="3.2cm" draw:z-index="1"><draw:image xlink:href="${logoEntiteHref}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`
       : "",
   ]
     .filter(Boolean)
@@ -564,7 +493,7 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
       const items = rub.exigences
         .map(
           (ex, ei) =>
-            `<text:p text:style-name="CdcExi"><text:span text:style-name="CdcBold">Exi_item ${ri + 1}_${ei + 1} : (${xmlEscape(ex.priorite)})</text:span> ${xmlEscape(ex.description)}</text:p>`,
+            `<text:p text:style-name="CdcExi"><text:span text:style-name="CdcBold">${xmlEscape(formaterCodeExigenceCdc(rub.titre, ri, ei))} : (${xmlEscape(ex.priorite)})</text:span> ${xmlEscape(ex.description)}</text:p>`,
         )
         .join("");
       return heading + items;
@@ -609,6 +538,48 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
           .join("")
       : `<text:p text:style-name="CdcBody">—</text:p>`;
 
+  const signatairesListe =
+    cdc.signataires && cdc.signataires.length > 0 ? cdc.signataires : cfg.signatairesParDefaut;
+  const signatairesXml = (() => {
+    const blocs: string[] = [];
+    for (let i = 0; i < signatairesListe.length; i += 3) {
+      const rangee = signatairesListe.slice(i, i + 3);
+      const colStyle = rangee.length === 1 ? "CdcColSign1" : rangee.length === 2 ? "CdcColSign2" : "CdcColSign3";
+      const colsXml = rangee.map(() => `<table:table-column table:style-name="${colStyle}"/>`).join("");
+      const rowDates = rangee
+        .map(
+          (s) =>
+            `<table:table-cell table:style-name="CdcCellNoBorder" office:value-type="string"><text:p text:style-name="CdcSignCentre">${xmlEscape(s.lieuDate)}</text:p></table:table-cell>`,
+        )
+        .join("");
+      const rowPersonnes = rangee
+        .map((s) => {
+          const titreTrim = s.titre.trim();
+          const nomTrim = s.nom.trim();
+          const fcts = s.fonction
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean);
+          const lignes: string[] = [];
+          if (titreTrim) lignes.push(`<text:p text:style-name="CdcSignCentre">${xmlEscape(titreTrim)}</text:p>`);
+          if (nomTrim) {
+            const nomStyle = titreTrim || fcts.length > 0 ? "CdcSignCentreBold" : "CdcSignCentre";
+            lignes.push(`<text:p text:style-name="${nomStyle}">${xmlEscape(nomTrim)}</text:p>`);
+          }
+          for (const f of fcts) {
+            lignes.push(`<text:p text:style-name="CdcSignCentre">${xmlEscape(f)}</text:p>`);
+          }
+          if (lignes.length === 0) lignes.push(`<text:p text:style-name="CdcSignCentre"/>`);
+          return `<table:table-cell table:style-name="CdcCellNoBorder" office:value-type="string">${lignes.join("")}</table:table-cell>`;
+        })
+        .join("");
+      blocs.push(
+        `<table:table table:name="TableauSign_${i}" table:style-name="CdcTbl17">${colsXml}<table:table-row>${rowDates}</table:table-row><table:table-row>${rowPersonnes}</table:table-row></table:table>`,
+      );
+    }
+    return blocs.join(`<text:p text:style-name="CdcSpacer"/>`);
+  })();
+
   const contentXml = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.2">
   <office:automatic-styles>
@@ -636,7 +607,13 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
     <style:style style:name="CdcColSig2" style:family="table-column">
       <style:table-column-properties style:column-width="10.2cm"/>
     </style:style>
-    <style:style style:name="CdcColSign" style:family="table-column">
+    <style:style style:name="CdcColSign1" style:family="table-column">
+      <style:table-column-properties style:column-width="17cm"/>
+    </style:style>
+    <style:style style:name="CdcColSign2" style:family="table-column">
+      <style:table-column-properties style:column-width="8.5cm"/>
+    </style:style>
+    <style:style style:name="CdcColSign3" style:family="table-column">
       <style:table-column-properties style:column-width="5.66cm"/>
     </style:style>
     <style:style style:name="CdcRowCoverLogos" style:family="table-row">
@@ -725,7 +702,7 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
         <table:table-column table:style-name="CdcCol85"/>
         <table:table-row table:style-name="CdcRowCoverLogos">
           <table:table-cell table:style-name="CdcCellCover" office:value-type="string"><text:p text:style-name="CdcCenter">${logosXml}</text:p></table:table-cell>
-          <table:table-cell table:style-name="CdcCellCover" office:value-type="string"><text:p text:style-name="CdcRightBold">Boulangerie</text:p></table:table-cell>
+          <table:table-cell table:style-name="CdcCellCover" office:value-type="string"><text:p text:style-name="CdcRightBold">${xmlEscape(cfg.identite.entite)}</text:p></table:table-cell>
         </table:table-row>
       </table:table>
       <text:p text:style-name="CdcSpacer"/>
@@ -734,7 +711,7 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
         <table:table-column table:style-name="CdcCol85"/>
         <table:table-row table:style-name="CdcRowCoverEnt">
           <table:table-cell table:style-name="CdcCellCover" office:value-type="string"><text:p text:style-name="CdcCellText"/></table:table-cell>
-          <table:table-cell table:style-name="CdcCellCover" office:value-type="string"><text:p text:style-name="CdcOrgTitle">Groupe Boulanger</text:p><text:p text:style-name="CdcOrgSub">Boulangerie Innovation Prospective</text:p></table:table-cell>
+          <table:table-cell table:style-name="CdcCellCover" office:value-type="string"><text:p text:style-name="CdcOrgTitle">${xmlEscape(cfg.identite.groupe)}</text:p><text:p text:style-name="CdcOrgSub">${xmlEscape(cfg.identite.direction)}</text:p></table:table-cell>
         </table:table-row>
       </table:table>
       <text:p text:style-name="CdcSpacer"/>
@@ -844,33 +821,8 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
       <text:h text:style-name="CdcH2" text:outline-level="2">Annexe 2 : Planning prévisionnel</text:h>
       ${phasesXml}
 
-      <text:p text:style-name="CdcSignTitle">Lu et approuvé,</text:p>
-      <table:table table:name="Tableau6" table:style-name="CdcTbl17">
-        <table:table-column table:style-name="CdcColSign"/>
-        <table:table-column table:style-name="CdcColSign"/>
-        <table:table-column table:style-name="CdcColSign"/>
-        <table:table-row>
-          <table:table-cell table:style-name="CdcCellNoBorder" office:value-type="string"><text:p text:style-name="CdcSignCentre">À ..........................., le ................</text:p></table:table-cell>
-          <table:table-cell table:style-name="CdcCellNoBorder" office:value-type="string"><text:p text:style-name="CdcSignCentre">À Versailles, le</text:p></table:table-cell>
-          <table:table-cell table:style-name="CdcCellNoBorder" office:value-type="string"><text:p text:style-name="CdcSignCentre">À VERSAILLES, le ................</text:p></table:table-cell>
-        </table:table-row>
-        <table:table-row>
-          <table:table-cell table:style-name="CdcCellNoBorder" office:value-type="string">
-            <text:p text:style-name="CdcSignCentre">Monsieur l’industriel</text:p>
-          </table:table-cell>
-          <table:table-cell table:style-name="CdcCellNoBorder" office:value-type="string">
-            <text:p text:style-name="CdcSignCentre">Le Polytechnicien</text:p>
-            <text:p text:style-name="CdcSignCentreBold">Zev HAMERLYNCK</text:p>
-            <text:p text:style-name="CdcSignCentre">commandant la Division Technique Boulanger</text:p>
-          </table:table-cell>
-          <table:table-cell table:style-name="CdcCellNoBorder" office:value-type="string">
-            <text:p text:style-name="CdcSignCentre">Le Polytechnicien</text:p>
-            <text:p text:style-name="CdcSignCentreBold">Samuel LELOUCH</text:p>
-            <text:p text:style-name="CdcSignCentre">commandant Boulanger</text:p>
-            <text:p text:style-name="CdcSignCentre">Représentant du pouvoir adjudicateur</text:p>
-          </table:table-cell>
-        </table:table-row>
-      </table:table>
+      <text:p text:style-name="CdcSignTitle">${xmlEscape(CONFIG_ORGANISATION.cdc.mentionApprobation)}</text:p>
+      ${signatairesXml}
     </office:text>
   </office:body>
 </office:document-content>`;
@@ -884,10 +836,10 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
     { name: "content.xml", data: enc.encode(contentXml), compress: true },
   ];
   if (logoCellule) {
-    entries.push({ name: "Pictures/cdc-logo-cellule.jpg", data: logoCellule, compress: false });
+    entries.push({ name: logoCelluleHref, data: logoCellule.data, compress: false });
   }
-  if (logoBoulangerie) {
-    entries.push({ name: "Pictures/cdc-logo-boulangerie.jpg", data: logoBoulangerie, compress: false });
+  if (logoEntite) {
+    entries.push({ name: logoEntiteHref, data: logoEntite.data, compress: false });
   }
   if (schemaImg) {
     entries.push({ name: `Pictures/cdc-annexe1-schema.${schemaImg.ext}`, data: schemaImg.data, compress: false });
@@ -896,8 +848,8 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
 }
 
 /**
- * Génère un document OpenDocument Text (.odt) compatible LibreOffice Writer.
- * Pour la STB et le CDC, génère fidèlement leurs gabarits officiels Boulangi'X.
+ * Génère un document OpenDocument Text (.odt) compatible LibreOffice Writer
+ * selon la configuration centralisée dans CONFIG_ORGANISATION.
  */
 export function genererOdt(doc: DocumentModele): Uint8Array {
   const estStb = Boolean(doc.stbOfficiel) || doc.type === TypeDocumentGenere.STB;
@@ -909,6 +861,7 @@ export function genererOdt(doc: DocumentModele): Uint8Array {
     return genererCdcOdt(doc, doc.cdcOfficiel ?? extraireCdcSecours(doc));
   }
 
+  const cfg = obtenirConfigCellule(doc.celluleId);
   const mimetype = "application/vnd.oasis.opendocument.text";
 
   const manifestXml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -924,7 +877,7 @@ export function genererOdt(doc: DocumentModele): Uint8Array {
   <office:meta>
     <dc:title>${xmlEscape(doc.titre)}</dc:title>
     <dc:subject>${xmlEscape(doc.sousTitre)}</dc:subject>
-    <meta:generator>GIX Gestion ODT 1.2</meta:generator>
+    <meta:generator>${xmlEscape(cfg.identite.nomApplication)} ODT 1.2</meta:generator>
     <dc:date>${xmlEscape(doc.dateGeneration)}T08:00:00</dc:date>
   </office:meta>
 </office:document-meta>`;

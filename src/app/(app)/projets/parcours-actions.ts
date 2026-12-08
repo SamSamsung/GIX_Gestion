@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { AvisRapportEssai, StatutTestObjectif } from "@/domain";
+import { CONFIG_ORGANISATION } from "@/config/organisation";
 import { exigerSession } from "@/server/access/session";
 import { AccesRefuseError } from "@/server/access/session";
 import { RegleMetierError } from "@/server/services/erreurs";
@@ -42,8 +43,8 @@ const rafraichirTout = (projetId?: string) => {
 
 const schemaChampsSTB = {
   dateEmission: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
-  delai: z.enum(["< 18 mois", "> 18 mois"]).default("< 18 mois"),
-  priorite: z.enum(["P1", "P2", "P3"]).default("P2"),
+  delai: z.string().trim().min(1).max(80).default(CONFIG_ORGANISATION.stb.delaiParDefaut),
+  priorite: z.string().trim().min(1).max(40).default(CONFIG_ORGANISATION.stb.prioriteParDefaut),
   budget: z.string().trim().max(120).default(""),
   division: z.string().trim().min(2, "Indiquez la division concernée.").max(120),
   specialite: z.string().trim().max(120).default(""),
@@ -172,6 +173,18 @@ const schemaCDC = z.object({
       }),
     )
     .max(30),
+  signataires: z
+    .array(
+      z.object({
+        id: z.string().trim().max(80),
+        lieuDate: z.string().trim().max(160),
+        titre: z.string().trim().max(160),
+        nom: z.string().trim().max(160),
+        fonction: z.string().trim().max(400),
+      }),
+    )
+    .max(6)
+    .default([]),
 });
 
 export async function actionEnregistrerCDC(projetId: string, input: z.input<typeof schemaCDC>): Promise<EtatAction> {

@@ -51,10 +51,12 @@ export interface DonneesDocumentCDC {
   annexeSchemaDescription: string;
   annexeSchemaImageDataUrl: string | null;
   annexePlanningPhases: { titre: string; description: string }[];
+  signataires?: { lieuDate: string; titre: string; nom: string; fonction: string }[];
 }
 
 export interface DocumentModele {
   type: TypeDocumentGenere;
+  celluleId?: string;
   titre: string;
   sousTitre: string;
   reference: string;

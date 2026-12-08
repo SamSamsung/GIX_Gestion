@@ -1,4 +1,5 @@
 import { FolderKanban } from "lucide-react";
+import { CONFIG_ORGANISATION } from "@/config/organisation";
 
 export function Logo() {
   return (
@@ -6,7 +7,7 @@ export function Logo() {
       <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
         <FolderKanban className="size-4" aria-hidden />
       </span>
-      GIX Gestion
+      {CONFIG_ORGANISATION.identite.nomApplication}
     </span>
   );
 }

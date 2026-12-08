@@ -9,6 +9,7 @@
  * l'annuaire (claim « groups » OIDC, attribut memberOf LDAP/AD…).
  */
 import { Role } from "@/domain";
+import { CONFIG_ORGANISATION } from "@/config/organisation";
 
 export interface DroitsAnnuaire {
   role: Role;
@@ -16,19 +17,19 @@ export interface DroitsAnnuaire {
   celluleId: string | null;
 }
 
+const groupesCellules = Object.fromEntries(
+  CONFIG_ORGANISATION.cellules.flatMap((c) => [
+    [`GIX-CHEFS-CELLULE-${c.code}`, { role: Role.CHEF_CELLULE, celluleId: c.id }],
+    [`GIX-SUIVEURS-${c.code}`, { role: Role.SUIVEUR_PROJET, celluleId: c.id }],
+    [`GIX-MEMBRES-${c.code}`, { role: Role.MEMBRE_CELLULE, celluleId: c.id }],
+  ]),
+) as Record<string, DroitsAnnuaire>;
+
 export const CORRESPONDANCE_GROUPES: Record<string, DroitsAnnuaire> = {
   "GIX-CHEFS-DEPARTEMENT": { role: Role.CHEF_DEPARTEMENT, celluleId: null },
   "GIX-SERVICE-ADMIN": { role: Role.SERVICE_ADMINISTRATIF, celluleId: null },
   "GIX-PORTEURS": { role: Role.PORTEUR_PROJET, celluleId: null },
-  "GIX-CHEFS-CELLULE-DEV": { role: Role.CHEF_CELLULE, celluleId: "cel_dev" },
-  "GIX-CHEFS-CELLULE-INFRA": { role: Role.CHEF_CELLULE, celluleId: "cel_infra" },
-  "GIX-CHEFS-CELLULE-DATA": { role: Role.CHEF_CELLULE, celluleId: "cel_data" },
-  "GIX-SUIVEURS-DEV": { role: Role.SUIVEUR_PROJET, celluleId: "cel_dev" },
-  "GIX-SUIVEURS-INFRA": { role: Role.SUIVEUR_PROJET, celluleId: "cel_infra" },
-  "GIX-SUIVEURS-DATA": { role: Role.SUIVEUR_PROJET, celluleId: "cel_data" },
-  "GIX-MEMBRES-DEV": { role: Role.MEMBRE_CELLULE, celluleId: "cel_dev" },
-  "GIX-MEMBRES-INFRA": { role: Role.MEMBRE_CELLULE, celluleId: "cel_infra" },
-  "GIX-MEMBRES-DATA": { role: Role.MEMBRE_CELLULE, celluleId: "cel_data" },
+  ...groupesCellules,
 };
 
 /** Si une personne est dans plusieurs groupes GIX, le rôle le plus élevé l'emporte. */

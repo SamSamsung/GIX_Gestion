@@ -5,45 +5,30 @@
  */
 import type { Centimes, DateHeureISO, DateISO, Id, Projet } from "./entities";
 import {
+  CONFIG_ORGANISATION,
+  clonerSignatairesParDefaut,
+  type SignataireDocument,
+} from "@/config/organisation";
+import {
   AvisRapportEssai,
   StatutBrancheAdmin,
   StatutBrancheEssais,
   StatutTestObjectif,
 } from "./enums";
 
-export const DELAIS_STB = ["< 18 mois", "> 18 mois"] as const;
-export type DelaiSTB = (typeof DELAIS_STB)[number];
+export const DELAIS_STB = CONFIG_ORGANISATION.stb.delais;
+export type DelaiSTB = string;
 
-export const PRIORITES_STB = ["P1", "P2", "P3"] as const;
-export type PrioriteSTB = (typeof PRIORITES_STB)[number];
+export const PRIORITES_STB: readonly string[] = CONFIG_ORGANISATION.stb.priorites.map((p) => p.code);
+export type PrioriteSTB = string;
 
-export const LIBELLE_PRIORITE_STB: Record<PrioriteSTB, string> = {
-  P1: "P1 — Prioritaire / urgent",
-  P2: "P2 — Important",
-  P3: "P3 — Secondaire / confort",
-};
+export const LIBELLE_PRIORITE_STB: Record<string, string> = Object.fromEntries(
+  CONFIG_ORGANISATION.stb.priorites.map((p) => [p.code, p.libelle]),
+);
 
-export const DIVISIONS_STB = [
-  "Vente",
-  "Sécurité",
-  "Nouvelles Recettes",
-  "Filiales",
-  "Formation",
-  "Technique",
-  "Administration",
-] as const;
+export const DIVISIONS_STB = CONFIG_ORGANISATION.stb.divisions;
 
-export const SPECIALITES_STB = [
-  "Pains au chocolat",
-  "Pains au raison",
-  "Chaussons aux pommes",
-  "Viennoise nature",
-  "Viennoise au chocolat",
-  "Tarte a la pomme",
-  "Galette des rois",
-  "Tarte a la fraise",
-  "Baguettes",
-] as const;
+export const SPECIALITES_STB = CONFIG_ORGANISATION.stb.specialites;
 
 export interface DonneesSTB {
   soumis: boolean;
@@ -97,20 +82,24 @@ export interface PhasePlanningCDC {
   description: string;
 }
 
-export const AIDES_REDACTION_CDC = {
-  objet: "Description de l’objet du projet.",
-  documentsReference: "Liste de tous les documents constituants le dossier du projet.",
-  contexteBesoin: "Quel est le contexte qui conduit au développement de ce projet.",
-  rubriquesExigences:
-    "Donnez un titre à chaque rubrique (6.1, 6.2…) et ajoutez autant d'exigences Primordiales (P) ou Souhaitables (S) que nécessaire.",
-} as const;
+export const AIDES_REDACTION_CDC = CONFIG_ORGANISATION.cdc.aidesRedaction;
 
-export const PHASES_PLANNING_CDC_DEFAUT: readonly PhasePlanningCDC[] = [
-  { id: "ph_1", titre: "Phase I", description: "Réunion de lancement, fourniture du poste 1, tests tout au long de la phase." },
-  { id: "ph_2", titre: "Phase II", description: "Réunion de clôture de la première phase, fourniture du poste 2 et tests." },
-  { id: "ph_3", titre: "Phase III", description: "Fourniture du poste 3." },
-  { id: "ph_4", titre: "Phase IV", description: "Fourniture du poste 4." },
-];
+export const PHASES_PLANNING_CDC_DEFAUT = CONFIG_ORGANISATION.cdc.phasesPlanningParDefaut;
+
+export type SignataireCDC = SignataireDocument;
+export const SIGNATAIRES_CDC_DEFAUT: readonly SignataireCDC[] = CONFIG_ORGANISATION.signatairesParDefaut;
+
+/**
+ * Formate le préfixe d'exigence en intégrant le nom de la rubrique (ex. `Exi_Authentification 1_1`).
+ */
+export function formaterCodeExigenceCdc(
+  titreRubrique: string,
+  indexRubrique: number,
+  indexExigence: number,
+): string {
+  const nom = titreRubrique.trim().replace(/\s+/g, " ") || "item";
+  return `Exi_${nom} ${indexRubrique + 1}_${indexExigence + 1}`;
+}
 
 export interface DonneesCDC {
   statut: "NON_DEMARRE" | "EN_COURS" | "FINALISE" | "NON_REQUIS";
@@ -129,6 +118,7 @@ export interface DonneesCDC {
   annexeSchemaImageDataUrl: string | null;
   annexeSchemaImageNom: string | null;
   annexePlanningPhases: PhasePlanningCDC[];
+  signataires: SignataireCDC[];
 }
 
 export interface CommentaireRelectureCCTP {
@@ -288,7 +278,10 @@ export const QUESTIONS_SUBJECTIVES_DEFAUT: QuestionTestSubjectif[] = [
 ];
 
 export function creerDossierParcoursInitial(
-  projet: Pick<Projet, "id" | "nom" | "description" | "objectifs" | "beneficiaires" | "perimetre" | "dateFin" | "budgetTotal">,
+  projet: Pick<
+    Projet,
+    "id" | "nom" | "description" | "objectifs" | "beneficiaires" | "perimetre" | "dateFin" | "budgetTotal"
+  > & { celluleId?: string },
 ): Omit<DossierParcours, "id" | "creeLe" | "modifieLe"> {
   return {
     projetId: projet.id,
@@ -297,8 +290,8 @@ export function creerDossierParcoursInitial(
       soumisParId: null,
       soumisLe: null,
       dateEmission: null,
-      delai: "< 18 mois",
-      priorite: "P2",
+      delai: CONFIG_ORGANISATION.stb.delaiParDefaut,
+      priorite: CONFIG_ORGANISATION.stb.prioriteParDefaut,
       budget: projet.budgetTotal ? `${Math.round(projet.budgetTotal / 100).toLocaleString("fr-FR")} €` : "",
       division: "",
       specialite: "",
@@ -333,6 +326,7 @@ export function creerDossierParcoursInitial(
       annexeSchemaImageDataUrl: null,
       annexeSchemaImageNom: null,
       annexePlanningPhases: PHASES_PLANNING_CDC_DEFAUT.map((p) => ({ ...p })),
+      signataires: clonerSignatairesParDefaut(projet.celluleId),
     },
     statutAdmin: StatutBrancheAdmin.NON_DEMARREE,
     cctp: {

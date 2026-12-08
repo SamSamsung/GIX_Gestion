@@ -15,6 +15,7 @@ import {
   type DonneesCDC,
   type PrioriteSTB,
 } from "@/domain";
+import { clonerSignatairesParDefaut } from "@/config/organisation";
 import {
   construireDocumentCDC,
   construireDocumentFicheDescriptive,
@@ -43,7 +44,7 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
   const [delai, setDelai] = useState<DelaiSTB>(vue.parcours.stb.delai);
   const [priorite, setPriorite] = useState<PrioriteSTB>(vue.parcours.stb.priorite);
   const [budget, setBudget] = useState(vue.parcours.stb.budget);
-  const [division, setDivision] = useState(vue.parcours.stb.division || DIVISIONS_STB[0]);
+  const [division, setDivision] = useState(vue.parcours.stb.division || DIVISIONS_STB[0] || "");
   const [specialite, setSpecialite] = useState(vue.parcours.stb.specialite);
   const [poc, setPoc] = useState(vue.parcours.stb.poc);
   const [casUsage, setCasUsage] = useState(vue.parcours.stb.casUsage);
@@ -65,6 +66,10 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
       vue.parcours.cdc.annexePlanningPhases.length > 0
         ? vue.parcours.cdc.annexePlanningPhases
         : PHASES_PLANNING_CDC_DEFAUT.map((p) => ({ ...p })),
+    signataires:
+      vue.parcours.cdc.signataires && vue.parcours.cdc.signataires.length > 0
+        ? vue.parcours.cdc.signataires
+        : clonerSignatairesParDefaut(vue.projet.celluleId),
   }));
 
   const stbBrouillon = useMemo(
@@ -172,6 +177,7 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
         annexeSchemaImageDataUrl: prochainCdc.annexeSchemaImageDataUrl,
         annexeSchemaImageNom: prochainCdc.annexeSchemaImageNom,
         annexePlanningPhases: prochainCdc.annexePlanningPhases,
+        signataires: prochainCdc.signataires,
       });
       if (res.statut === "succes") {
         setNotice({ type: "ok", texte: res.message ?? "CDC mis à jour." });
@@ -251,6 +257,7 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
                     <div className="flex flex-col gap-1">
                       <Label htmlFor="e-stb-delai">Délai</Label>
                       <Select id="e-stb-delai" value={delai} onChange={(e) => setDelai(e.target.value as DelaiSTB)}>
+                        {delai && !DELAIS_STB.includes(delai) && <option value={delai}>{delai}</option>}
                         {DELAIS_STB.map((d) => (
                           <option key={d} value={d}>
                             {d}
@@ -261,9 +268,12 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
                     <div className="flex flex-col gap-1">
                       <Label htmlFor="e-stb-prio">Priorité</Label>
                       <Select id="e-stb-prio" value={priorite} onChange={(e) => setPriorite(e.target.value as PrioriteSTB)}>
+                        {priorite && !PRIORITES_STB.includes(priorite) && (
+                          <option value={priorite}>{LIBELLE_PRIORITE_STB[priorite] ?? priorite}</option>
+                        )}
                         {PRIORITES_STB.map((p) => (
                           <option key={p} value={p}>
-                            {LIBELLE_PRIORITE_STB[p]}
+                            {LIBELLE_PRIORITE_STB[p] ?? p}
                           </option>
                         ))}
                       </Select>
@@ -274,6 +284,7 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
                     <div className="flex flex-col gap-1">
                       <Label htmlFor="e-stb-div">Division *</Label>
                       <Select id="e-stb-div" value={division} onChange={(e) => setDivision(e.target.value)} required>
+                        {division && !DIVISIONS_STB.includes(division) && <option value={division}>{division}</option>}
                         {DIVISIONS_STB.map((d) => (
                           <option key={d} value={d}>
                             {d}
@@ -285,6 +296,9 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
                       <Label htmlFor="e-stb-spe">Spécialité</Label>
                       <Select id="e-stb-spe" value={specialite} onChange={(e) => setSpecialite(e.target.value)}>
                         <option value="">Aucune / non précisée</option>
+                        {specialite && !SPECIALITES_STB.includes(specialite) && (
+                          <option value={specialite}>{specialite}</option>
+                        )}
                         {SPECIALITES_STB.map((sp) => (
                           <option key={sp} value={sp}>
                             {sp}
@@ -417,7 +431,7 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
                     </Button>
                   </div>
 
-                  {docSTB.stbOfficiel && <FeuilleStbOfficielle stb={docSTB.stbOfficiel} />}
+                  {docSTB.stbOfficiel && <FeuilleStbOfficielle stb={docSTB.stbOfficiel} celluleId={vue.projet.celluleId} />}
                 </>
               ) : (
                 <p className="text-sm text-muted-foreground">
@@ -435,6 +449,7 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
               cdc={cdcDraft}
               statutAffiche={vue.parcours.cdc.statut}
               nomProjet={vue.projet.nom}
+              celluleId={vue.projet.celluleId}
               onChange={setCdcDraft}
               onEnregistrer={sauverCDC}
               enCours={enCours}

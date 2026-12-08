@@ -16,6 +16,7 @@ import {
   type Utilisateur,
 } from "@/domain";
 import type { JeuDeDonnees } from "./repositories-memoire";
+import { CONFIG_ORGANISATION } from "@/config/organisation";
 import { donneesOperationnelles } from "./donnees-operationnelles";
 import { donneesGouvernance } from "./donnees-gouvernance";
 import { donneesParcours } from "./donnees-parcours";
@@ -24,11 +25,13 @@ const T0 = "2026-09-01T08:00:00.000Z";
 const h = { creeLe: T0, modifieLe: T0 };
 
 // --- Référentiels -------------------------------------------------------------
-const cellules = [
-  { id: "cel_dev", code: "DEV", libelle: "Cellule Développement", actif: true, ...h },
-  { id: "cel_infra", code: "INFRA", libelle: "Cellule Infrastructure", actif: true, ...h },
-  { id: "cel_data", code: "DATA", libelle: "Cellule Métier & Données", actif: true, ...h },
-];
+const cellules = CONFIG_ORGANISATION.cellules.map((c) => ({
+  id: c.id,
+  code: c.code,
+  libelle: c.libelle,
+  actif: true,
+  ...h,
+}));
 
 const typesLivrable = [
   ["tyl_opportunite", "OPP", "Fiche d'opportunité", "Justifie l'intérêt du projet.", false],

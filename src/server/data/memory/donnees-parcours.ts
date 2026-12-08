@@ -7,6 +7,7 @@ import {
   AvisRapportEssai,
   PHASES_PLANNING_CDC_DEFAUT,
   QUESTIONS_SUBJECTIVES_DEFAUT,
+  SIGNATAIRES_CDC_DEFAUT,
   StatutBrancheAdmin,
   StatutBrancheEssais,
   StatutTestObjectif,
@@ -103,6 +104,7 @@ export function donneesParcours(maintenant = new Date()): {
         annexeSchemaImageDataUrl: null,
         annexeSchemaImageNom: null,
         annexePlanningPhases: PHASES_PLANNING_CDC_DEFAUT.map((p) => ({ ...p })),
+        signataires: SIGNATAIRES_CDC_DEFAUT.map((s) => ({ ...s })),
       },
       statutAdmin: StatutBrancheAdmin.ACTE_ENGAGEMENT_SIGNE,
       cctp: {
@@ -273,6 +275,7 @@ export function donneesParcours(maintenant = new Date()): {
         annexeSchemaImageDataUrl: null,
         annexeSchemaImageNom: null,
         annexePlanningPhases: PHASES_PLANNING_CDC_DEFAUT.map((p) => ({ ...p })),
+        signataires: SIGNATAIRES_CDC_DEFAUT.map((s) => ({ ...s })),
       },
       statutAdmin: StatutBrancheAdmin.CCTP_VALIDE,
       cctp: {
@@ -420,6 +423,7 @@ export function donneesParcours(maintenant = new Date()): {
         annexeSchemaImageDataUrl: null,
         annexeSchemaImageNom: null,
         annexePlanningPhases: PHASES_PLANNING_CDC_DEFAUT.map((p) => ({ ...p })),
+        signataires: SIGNATAIRES_CDC_DEFAUT.map((s) => ({ ...s })),
       },
       statutAdmin: StatutBrancheAdmin.CCTP_SOUMIS_SA,
       cctp: {
@@ -559,6 +563,7 @@ export function donneesParcours(maintenant = new Date()): {
         annexeSchemaImageDataUrl: null,
         annexeSchemaImageNom: null,
         annexePlanningPhases: PHASES_PLANNING_CDC_DEFAUT.map((p) => ({ ...p })),
+        signataires: SIGNATAIRES_CDC_DEFAUT.map((s) => ({ ...s })),
       },
       statutAdmin: StatutBrancheAdmin.CCTP_MODIFICATIONS_DEMANDEES,
       cctp: {
@@ -707,6 +712,7 @@ export function donneesParcours(maintenant = new Date()): {
         annexeSchemaImageDataUrl: null,
         annexeSchemaImageNom: null,
         annexePlanningPhases: PHASES_PLANNING_CDC_DEFAUT.map((p) => ({ ...p })),
+        signataires: SIGNATAIRES_CDC_DEFAUT.map((s) => ({ ...s })),
       },
       statutAdmin: StatutBrancheAdmin.NON_DEMARREE,
       cctp: {

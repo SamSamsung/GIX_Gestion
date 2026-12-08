@@ -12,6 +12,7 @@ import {
   type DelaiSTB,
   type PrioriteSTB,
 } from "@/domain";
+import { CONFIG_ORGANISATION } from "@/config/organisation";
 import { construireDocumentSTB } from "@/lib/documents/templates";
 import { actionSoumettreBesoinSTB } from "@/app/(app)/projets/parcours-actions";
 import { ApercuDocument } from "./apercu-document";
@@ -44,10 +45,10 @@ export function FormulaireNouveauBesoinSTB({
   const [suiveurId, setSuiveurId] = useState("");
 
   const [dateEmission, setDateEmission] = useState(() => new Date().toISOString().slice(0, 10));
-  const [delai, setDelai] = useState<DelaiSTB>("< 18 mois");
-  const [priorite, setPriorite] = useState<PrioriteSTB>("P2");
+  const [delai, setDelai] = useState<DelaiSTB>(CONFIG_ORGANISATION.stb.delaiParDefaut);
+  const [priorite, setPriorite] = useState<PrioriteSTB>(CONFIG_ORGANISATION.stb.prioriteParDefaut);
   const [budget, setBudget] = useState("");
-  const [division, setDivision] = useState<string>(DIVISIONS_STB[0]);
+  const [division, setDivision] = useState<string>(DIVISIONS_STB[0] ?? "");
   const [specialite, setSpecialite] = useState("");
   const [poc, setPoc] = useState(demandeurNom);
 
@@ -69,6 +70,7 @@ export function FormulaireNouveauBesoinSTB({
         {
           projetCode: "NOUVEAU",
           projetNom: nom.trim() || "NOM DU PROJET",
+          celluleId,
           celluleNom,
           programmeNom: progNom,
           porteurNom: demandeurNom,
@@ -95,6 +97,7 @@ export function FormulaireNouveauBesoinSTB({
     [
       budget,
       casUsage,
+      celluleId,
       celluleNom,
       contraintes,
       dateEmission,
@@ -174,7 +177,7 @@ export function FormulaireNouveauBesoinSTB({
                     minLength={3}
                     value={nom}
                     onChange={(e) => setNom(e.target.value)}
-                    placeholder="Ex. : Nouveau pétrin connecté en boulangerie"
+                    placeholder={CONFIG_ORGANISATION.identite.placeholderNomProjetStb}
                   />
                 </div>
 
@@ -284,7 +287,7 @@ export function FormulaireNouveauBesoinSTB({
                   >
                     {PRIORITES_STB.map((p) => (
                       <option key={p} value={p}>
-                        {LIBELLE_PRIORITE_STB[p]}
+                        {LIBELLE_PRIORITE_STB[p] ?? p}
                       </option>
                     ))}
                   </Select>

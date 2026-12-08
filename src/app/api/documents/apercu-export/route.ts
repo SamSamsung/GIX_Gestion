@@ -83,12 +83,23 @@ const schemaCdcOfficiel = z.object({
       description: z.string(),
     }),
   ),
+  signataires: z
+    .array(
+      z.object({
+        lieuDate: z.string(),
+        titre: z.string(),
+        nom: z.string(),
+        fonction: z.string(),
+      }),
+    )
+    .optional(),
 });
 
 const schemaBody = z.object({
   format: z.enum(["pdf", "odt", "ods"]),
   document: z.object({
     type: z.enum(Object.values(TypeDocumentGenere) as [TypeDocumentGenere, ...TypeDocumentGenere[]]),
+    celluleId: z.string().optional(),
     titre: z.string().min(1),
     sousTitre: z.string(),
     reference: z.string().min(1),
@@ -132,7 +143,7 @@ export async function POST(request: Request) {
     if (!doc.stbOfficiel) {
       return NextResponse.json({ erreur: "L'export LibreOffice (.ods) est réservé au modèle STB." }, { status: 400 });
     }
-    const bytes = genererStbOds(doc.stbOfficiel);
+    const bytes = genererStbOds(doc.stbOfficiel, doc.celluleId);
     const slug = doc.reference.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
     return new NextResponse(Buffer.from(bytes), {
       status: 200,

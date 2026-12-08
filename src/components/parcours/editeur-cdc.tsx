@@ -5,9 +5,11 @@ import { ImagePlus, Info, Plus, Save, Trash2 } from "lucide-react";
 import {
   AIDES_REDACTION_CDC,
   PHASES_PLANNING_CDC_DEFAUT,
+  formaterCodeExigenceCdc,
   type DonneesCDC,
   type PrioriteExigenceCDC,
 } from "@/domain";
+import { clonerSignatairesParDefaut, obtenirConfigCellule } from "@/config/organisation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,9 +23,7 @@ function AideRedaction({ texte }: { texte: string }) {
   return (
     <div className="flex items-start gap-2 rounded-md border border-amber-200/80 bg-amber-50/90 px-2.5 py-1.5 text-xs text-amber-950">
       <Info className="mt-0.5 size-3.5 shrink-0 text-amber-700" aria-hidden />
-      <span>
-        <span className="font-medium">Aide rédaction (n’apparaît pas dans le document final) :</span> {texte}
-      </span>
+      <span>{texte}</span>
     </div>
   );
 }
@@ -63,6 +63,7 @@ export function EditeurCdc({
   cdc,
   statutAffiche,
   nomProjet,
+  celluleId,
   onChange,
   onEnregistrer,
   enCours,
@@ -70,6 +71,7 @@ export function EditeurCdc({
   cdc: DonneesCDC;
   statutAffiche: DonneesCDC["statut"];
   nomProjet: string;
+  celluleId?: string;
   onChange: (next: DonneesCDC) => void;
   onEnregistrer: (statutForce?: "EN_COURS" | "FINALISE" | "NON_REQUIS") => void;
   enCours: boolean;
@@ -77,6 +79,7 @@ export function EditeurCdc({
   const [erreurImage, setErreurImage] = useState<string | null>(null);
   const inputImageRef = useRef<HTMLInputElement | null>(null);
   const nonRequis = cdc.statut === "NON_REQUIS";
+  const cfg = obtenirConfigCellule(celluleId);
 
   const gererUploadSchema = async (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -119,8 +122,7 @@ export function EditeurCdc({
           </Badge>
         </div>
         <p className="text-sm text-muted-foreground">
-          Gabarit officiel Boulangi’X. Les aides sur fond jaune servent uniquement à vous guider pendant la rédaction et
-          n’apparaissent pas dans le document final.
+          Gabarit officiel {cfg.identite.nomMarque} — complétez chaque section pour générer le Cahier des Charges.
         </p>
       </CardHeader>
 
@@ -473,14 +475,16 @@ export function EditeurCdc({
                 </div>
 
                 <div className="flex flex-col gap-2 pl-1 sm:pl-3">
-                  {rub.exigences.map((ex, ei) => (
-                    <div key={ex.id} className="grid gap-2 sm:grid-cols-[125px_1fr_auto] sm:items-start">
+                  {rub.exigences.map((ex, ei) => {
+                    const codeExi = formaterCodeExigenceCdc(rub.titre, ri, ei);
+                    return (
+                    <div key={ex.id} className="grid gap-2 sm:grid-cols-[175px_1fr_auto] sm:items-start">
                       <div className="flex flex-col gap-1">
-                        <span className="font-mono text-[11px] font-medium text-muted-foreground">
-                          Exi_item {ri + 1}_{ei + 1}
+                        <span className="break-words font-mono text-[11px] font-medium text-muted-foreground">
+                          {codeExi}
                         </span>
                         <Select
-                          aria-label={`Priorité Exi_item ${ri + 1}_${ei + 1}`}
+                          aria-label={`Priorité ${codeExi}`}
                           value={ex.priorite}
                           disabled={nonRequis}
                           onChange={(e) => {
@@ -506,7 +510,7 @@ export function EditeurCdc({
                       </div>
                       <Textarea
                         rows={2}
-                        aria-label={`Description Exi_item ${ri + 1}_${ei + 1}`}
+                        aria-label={`Description ${codeExi}`}
                         placeholder="Décrivez l'exigence attendue…"
                         value={ex.description}
                         disabled={nonRequis}
@@ -546,7 +550,8 @@ export function EditeurCdc({
                         <Trash2 className="size-4 text-muted-foreground" aria-hidden />
                       </Button>
                     </div>
-                  ))}
+                    );
+                  })}
 
                   <Button
                     type="button"
@@ -732,6 +737,145 @@ export function EditeurCdc({
               </div>
             ))}
           </div>
+        </section>
+
+        {/* Signataires */}
+        <section className="flex flex-col gap-3 rounded-lg border p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold">Signataires</h3>
+              <p className="text-xs text-muted-foreground">
+                Pré-remplis avec les signataires par défaut et modifiables pour ce projet.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={nonRequis}
+                onClick={() =>
+                  onChange({
+                    ...cdc,
+                    signataires: clonerSignatairesParDefaut(celluleId),
+                  })
+                }
+              >
+                Réinitialiser par défaut
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={nonRequis || (cdc.signataires?.length ?? 0) >= 6}
+                onClick={() =>
+                  onChange({
+                    ...cdc,
+                    signataires: [
+                      ...(cdc.signataires ?? []),
+                      {
+                        id: uid("sig"),
+                        lieuDate: "À ..............., le ..........",
+                        titre: "",
+                        nom: "",
+                        fonction: "",
+                      },
+                    ],
+                  })
+                }
+              >
+                <Plus className="size-3.5" aria-hidden /> Ajouter un signataire
+              </Button>
+            </div>
+          </div>
+
+          {(cdc.signataires?.length ?? 0) === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              Aucun signataire personnalisé (les signataires par défaut seront appliqués à l’export).
+            </p>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2">
+              {(cdc.signataires ?? []).map((sig, idx) => (
+                <div key={sig.id} className="flex flex-col gap-2 rounded-lg border bg-card p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-muted-foreground">Signataire {idx + 1}</span>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      disabled={nonRequis}
+                      aria-label={`Supprimer signataire ${idx + 1}`}
+                      onClick={() =>
+                        onChange({
+                          ...cdc,
+                          signataires: (cdc.signataires ?? []).filter((x) => x.id !== sig.id),
+                        })
+                      }
+                    >
+                      <Trash2 className="size-4 text-muted-foreground" aria-hidden />
+                    </Button>
+                  </div>
+                  <Input
+                    aria-label={`Lieu et date signataire ${idx + 1}`}
+                    placeholder="À ..............., le .........."
+                    value={sig.lieuDate}
+                    disabled={nonRequis}
+                    onChange={(e) =>
+                      onChange({
+                        ...cdc,
+                        signataires: (cdc.signataires ?? []).map((x) =>
+                          x.id === sig.id ? { ...x, lieuDate: e.target.value } : x,
+                        ),
+                      })
+                    }
+                  />
+                  <Input
+                    aria-label={`Titre signataire ${idx + 1}`}
+                    placeholder="Titre / qualité (facultatif)"
+                    value={sig.titre}
+                    disabled={nonRequis}
+                    onChange={(e) =>
+                      onChange({
+                        ...cdc,
+                        signataires: (cdc.signataires ?? []).map((x) =>
+                          x.id === sig.id ? { ...x, titre: e.target.value } : x,
+                        ),
+                      })
+                    }
+                  />
+                  <Input
+                    aria-label={`Nom signataire ${idx + 1}`}
+                    placeholder="Nom du signataire"
+                    value={sig.nom}
+                    disabled={nonRequis}
+                    onChange={(e) =>
+                      onChange({
+                        ...cdc,
+                        signataires: (cdc.signataires ?? []).map((x) =>
+                          x.id === sig.id ? { ...x, nom: e.target.value } : x,
+                        ),
+                      })
+                    }
+                  />
+                  <Textarea
+                    rows={2}
+                    aria-label={`Fonction signataire ${idx + 1}`}
+                    placeholder="Fonction (une ligne par niveau)"
+                    value={sig.fonction}
+                    disabled={nonRequis}
+                    onChange={(e) =>
+                      onChange({
+                        ...cdc,
+                        signataires: (cdc.signataires ?? []).map((x) =>
+                          x.id === sig.id ? { ...x, fonction: e.target.value } : x,
+                        ),
+                      })
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
         <Button type="button" disabled={enCours} onClick={() => onEnregistrer()} className="w-fit">
