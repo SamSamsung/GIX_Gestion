@@ -210,7 +210,11 @@ describe("Programme d'Évaluation (PE) & Fiche d'Évaluation (FE)", () => {
     expect(peContent).toContain("Tableau7");
     expect(peContent).toContain("#5983b0");
     expect(peContent).toContain("#355269");
-    expect(peContent).toContain("#2a6099");
+    expect(peContent).toContain("#eef3f8");
+    expect(peContent).toContain("#94a3b8");
+    expect(peContent).toContain("Tableau10");
+    expect(peContent).toContain("Sigle");
+    expect(peContent).toContain("table:table-header-rows");
     expect(peContent).toContain("right-triangle");
     expect(peContent).toContain("Sommaire");
     expect(peContent).toContain("Essais (méthodologie/description)");

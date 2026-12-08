@@ -441,10 +441,11 @@ export const CONFIG_ORGANISATION = {
     couleurs: {
       bandeau: "#355269",
       accent: "#5983b0",
-      tableauProgramme: "#2a6099",
+      tableauProgramme: "#355269",
       enteteGris: "#999999",
       mentionRouge: "#f10d0c",
       fondTableau: "#eef3f8",
+      bordure: "#94a3b8",
     },
     couvertureEtiquettes: ["LIEU", "GATEAUX", "PERSONNEL", "VIENNOISES"] as const,
     categories: [

@@ -26,7 +26,9 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
 
   const colBandeau = cPe.couleurs.bandeau; // #355269
   const colAccent = cPe.couleurs.accent; // #5983b0
-  const colProgramme = cPe.couleurs.tableauProgramme; // #2a6099
+  const colProgramme = cPe.couleurs.tableauProgramme; // #355269
+  const colFondTableau = cPe.couleurs.fondTableau; // #eef3f8
+  const colBordure = cPe.couleurs.bordure; // #94a3b8
   const colEnteteGris = cPe.couleurs.enteteGris; // #999999
   const colMentionRouge = cPe.couleurs.mentionRouge; // #f10d0c
 
@@ -75,7 +77,7 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
     )
     .join("");
 
-  // Photos produit (côte à côte si >= 2, centrée si 1)
+  // Photos produit (côte à côte si >= 2, centrée si 1) — tableau sans bordure dédié
   let photosXml = "";
   if (photosProd.length === 1) {
     const ph = photosProd[0]!;
@@ -91,7 +93,7 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
           : `<table:table-cell table:style-name="PeCellNone" office:value-type="string"><text:p text:style-name="PeCentre"/></table:table-cell>`;
       paires.push(`<table:table-row>${cellPhoto(a, i + 1)}${cellPhoto(b, i + 2)}</table:table-row>`);
     }
-    photosXml = `<table:table table:name="PePhotos" table:style-name="Tableau10"><table:table-column table:style-name="Tableau10.A"/><table:table-column table:style-name="Tableau10.B"/>${paires.join("")}</table:table>`;
+    photosXml = `<table:table table:name="PePhotos" table:style-name="PeTblPhotos"><table:table-column table:style-name="PePhotoCol"/><table:table-column table:style-name="PePhotoCol"/>${paires.join("")}</table:table>`;
   }
 
   // Table 7 : Métadonnées produit (fond 100 % blanc, encadrement 0.5pt noir)
@@ -133,54 +135,60 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
     )
     .join("");
 
-  // Table 10 : Abréviations (2 colonnes sans bordures ni en-tête)
-  const abrevRows = [...pe.abreviations];
-  while (abrevRows.length < 3) abrevRows.push({ sigle: "", signification: "" });
+  // Table 10 : Abréviations encadré avec en-tête Sigle | Signification
+  const abrevRows =
+    pe.abreviations.length > 0
+      ? pe.abreviations
+      : [
+          { sigle: "", signification: "" },
+          { sigle: "", signification: "" },
+        ];
   const abrevXml = abrevRows
     .map(
       (a) =>
-        `<table:table-row><table:table-cell table:style-name="PeCellNone" office:value-type="string"><text:p text:style-name="PeAbrevTxt">${xmlEscape(a.sigle)}</text:p></table:table-cell><table:table-cell table:style-name="PeCellNone" office:value-type="string"><text:p text:style-name="PeAbrevTxt">${xmlEscape(a.signification)}</text:p></table:table-cell></table:table-row>`,
+        `<table:table-row><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeAbrevSigle">${xmlEscape(a.sigle)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeAbrevSign">${xmlEscape(a.signification)}</text:p></table:table-cell></table:table-row>`,
     )
     .join("");
 
-  // Object 2 : Tableau des configurations centré (~10.5cm, en-tête #2a6099)
-  const cfgRows = [...pe.configurations];
-  while (cfgRows.length < 3) cfgRows.push({ numero: "", produit: "", nom: "" });
+  // Object 2 : Tableau des configurations centré (~14.5cm, en-tête #355269), sans lignes vides superflues
+  const cfgRows =
+    pe.configurations.length > 0 ? pe.configurations : [{ numero: "", produit: "", nom: "" }];
   const configXml = `<table:table table:name="TableauConfig" table:style-name="PeTblConfig">
-    <table:table-column table:style-name="PeColCfg"/><table:table-column table:style-name="PeColCfg"/><table:table-column table:style-name="PeColCfg"/>
-    <table:table-row>
-      <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">N° de configuration</text:p></table:table-cell>
-      <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Produit</text:p></table:table-cell>
-      <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Nom</text:p></table:table-cell>
-    </table:table-row>
+    <table:table-column table:style-name="PeColCfg1"/><table:table-column table:style-name="PeColCfg2"/><table:table-column table:style-name="PeColCfg3"/>
+    <table:table-header-rows>
+      <table:table-row>
+        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">N° de configuration</text:p></table:table-cell>
+        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Produit</text:p></table:table-cell>
+        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Nom</text:p></table:table-cell>
+      </table:table-row>
+    </table:table-header-rows>
     ${cfgRows
       .map(
         (cf) =>
-          `<table:table-row><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cf.numero)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cf.produit)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cf.nom)}</text:p></table:table-cell></table:table-row>`,
+          `<table:table-row><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtCBold">${xmlEscape(cf.numero)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cf.produit)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cf.nom)}</text:p></table:table-cell></table:table-row>`,
       )
       .join("")}
   </table:table>`;
 
-  // Object 1 : Programme détaillé des essais (col 1 blanche, cols 2-5 #2a6099, catégories fusionnées #2a6099)
+  // Object 1 : Programme détaillé harmonisé (#355269 uniforme, catégories #eef3f8 texte #355269, bordures #94a3b8)
   const progRowsXml = pe.criteresParCategorie
     .map((g) => {
       const lignes =
         g.criteres.length > 0
           ? g.criteres
-          : [
-              { intitule: "", methodologie: "", configuration: "", mesures: "", materielNecessaire: "" },
-              { intitule: "", methodologie: "", configuration: "", mesures: "", materielNecessaire: "" },
-            ];
+          : [{ intitule: "", methodologie: "", configuration: "", mesures: "", materielNecessaire: "" }];
       return lignes
         .map((cr, idx) => {
+          const rowStyle = idx < lignes.length - 1 ? "PeProgRowKeepNext" : "PeProgRowKeep";
           const catCell =
             idx === 0
               ? `<table:table-cell table:style-name="PeProgCatCell" table:number-rows-spanned="${lignes.length}" office:value-type="string"><text:p text:style-name="PeProgCatTxt">${xmlEscape(g.libelle)}</text:p></table:table-cell>`
               : `<table:covered-table-cell/>`;
-          const essaiContent = cr.intitule || cr.methodologie
-            ? `${cr.intitule ? `<text:p text:style-name="${cr.methodologie ? "PeProgTxtBold" : "PeProgTxtL"}">${xmlEscape(cr.intitule)}</text:p>` : ""}${cr.methodologie ? `<text:p text:style-name="PeProgTxtL">${xmlEscape(cr.methodologie)}</text:p>` : ""}`
-            : `<text:p text:style-name="PeProgTxtL"/>`;
-          return `<table:table-row>${catCell}<table:table-cell table:style-name="PeProgCell" office:value-type="string">${essaiContent}</table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cr.configuration)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cr.mesures)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cr.materielNecessaire)}</text:p></table:table-cell></table:table-row>`;
+          const essaiContent =
+            cr.intitule || cr.methodologie
+              ? `${cr.intitule ? `<text:p text:style-name="${cr.methodologie ? "PeProgTxtBold" : "PeProgTxtL"}">${xmlEscape(cr.intitule)}</text:p>` : ""}${cr.methodologie ? `<text:p text:style-name="PeProgTxtSec">${xmlEscape(cr.methodologie)}</text:p>` : ""}`
+              : `<text:p text:style-name="PeProgTxtL"/>`;
+          return `<table:table-row table:style-name="${rowStyle}">${catCell}<table:table-cell table:style-name="PeProgCell" office:value-type="string">${essaiContent}</table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cr.configuration)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cr.mesures)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cr.materielNecessaire)}</text:p></table:table-cell></table:table-row>`;
         })
         .join("");
     })
@@ -188,13 +196,15 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
 
   const progTableXml = `<table:table table:name="TableauProgramme" table:style-name="PeTblProg">
     <table:table-column table:style-name="PeColP1"/><table:table-column table:style-name="PeColP2"/><table:table-column table:style-name="PeColP3"/><table:table-column table:style-name="PeColP4"/><table:table-column table:style-name="PeColP5"/>
-    <table:table-row>
-      <table:table-cell table:style-name="PeProgHdrItem" office:value-type="string"><text:p text:style-name="PeProgHdrItemTxt">Item</text:p></table:table-cell>
-      <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Essais (méthodologie/description)</text:p></table:table-cell>
-      <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Configuration</text:p></table:table-cell>
-      <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Mesures/relevés</text:p></table:table-cell>
-      <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Matériel nécessaire</text:p></table:table-cell>
-    </table:table-row>
+    <table:table-header-rows>
+      <table:table-row table:style-name="PeProgRowKeepNext">
+        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Item</text:p></table:table-cell>
+        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Essais (méthodologie/description)</text:p></table:table-cell>
+        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Configuration</text:p></table:table-cell>
+        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Mesures/relevés</text:p></table:table-cell>
+        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Matériel nécessaire</text:p></table:table-cell>
+      </table:table-row>
+    </table:table-header-rows>
     ${progRowsXml}
   </table:table>`;
 
@@ -207,14 +217,14 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
 
   // Couverture : éléments graphiques superposés dans Tableau8.A8 (#5983b0)
   const coverLogoXml = logoCelluleHref
-    ? `<draw:frame draw:style-name="PeImgInline" draw:name="LogoCoverTop" text:anchor-type="as-char" svg:width="4.80cm" svg:height="4.80cm"><draw:image xlink:href="${logoCelluleHref}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="${logoCellule!.mime}"/></draw:frame>`
+    ? `<draw:frame draw:style-name="PeImgInline" draw:name="LogoCoverTop" text:anchor-type="as-char" svg:width="4.40cm" svg:height="4.40cm"><draw:image xlink:href="${logoCelluleHref}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="${logoCellule!.mime}"/></draw:frame>`
     : "";
   const miniLogoXml = logoEntiteHref
-    ? `<draw:frame draw:style-name="PeImgInline" draw:name="LogoEntiteCover" text:anchor-type="as-char" svg:width="1cm" svg:height="1cm"><draw:image xlink:href="${logoEntiteHref}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="${logoEntite!.mime}"/></draw:frame>`
+    ? `<draw:frame draw:style-name="PeImgInline" draw:name="LogoEntiteCover" text:anchor-type="as-char" svg:width="0.95cm" svg:height="0.95cm"><draw:image xlink:href="${logoEntiteHref}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="${logoEntite!.mime}"/></draw:frame>`
     : "";
 
   const formeRectXml = `<draw:rect text:anchor-type="paragraph" draw:z-index="0" draw:name="Forme 3" draw:style-name="PeShapeBandeau" svg:x="-0.10cm" svg:y="8.65cm" svg:width="9.08cm" svg:height="4.85cm"/>`;
-  const formeTriangleXml = `<draw:custom-shape text:anchor-type="paragraph" draw:z-index="1" draw:name="Forme 2" draw:style-name="PeShapeBandeau" svg:x="8.90cm" svg:y="-1.55cm" svg:width="8.10cm" svg:height="5.90cm"><text:p/><draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:mirror-horizontal="true" draw:mirror-vertical="true" draw:glue-points="0 0 0 10800 0 21600 10800 21600 21600 21600 10800 10800" draw:type="right-triangle" draw:enhanced-path="M 0 0 L 21600 21600 0 21600 0 0 Z N"/></draw:custom-shape>`;
+  const formeTriangleXml = `<draw:custom-shape text:anchor-type="paragraph" draw:z-index="1" draw:name="Forme 2" draw:style-name="PeShapeBandeau" svg:x="8.90cm" svg:y="-0.10cm" svg:width="8.10cm" svg:height="5.90cm"><text:p/><draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:mirror-horizontal="true" draw:mirror-vertical="true" draw:glue-points="0 0 0 10800 0 21600 10800 21600 21600 21600 10800 10800" draw:type="right-triangle" draw:enhanced-path="M 0 0 L 21600 21600 0 21600 0 0 Z N"/></draw:custom-shape>`;
   const coverCollageXml = couvHref
     ? `<draw:frame draw:style-name="PeImgOver" draw:name="Image28" text:anchor-type="paragraph" draw:z-index="2" svg:x="2.63cm" svg:y="1.25cm" svg:width="11.74cm" svg:height="10.73cm"><draw:image xlink:href="${couvHref}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="${couvImg!.mime}"/></draw:frame>`
     : "";
@@ -334,19 +344,14 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
       <style:text-properties fo:color="#ffffff" style:font-name="Noto Sans" fo:font-size="10pt" fo:font-weight="bold"/>
     </style:style>
 
-    <!-- Tableau8 : Couverture -->
+    <!-- Tableau8 : Couverture (4 rangées encadrées finement #94a3b8) -->
     <style:style style:name="Tableau8" style:family="table"><style:table-properties style:width="17cm" table:align="margins"/></style:style>
-    <style:style style:name="Tableau8.A" style:family="table-column"><style:table-column-properties style:column-width="0.09cm"/></style:style>
-    <style:style style:name="Tableau8.B" style:family="table-column"><style:table-column-properties style:column-width="1.30cm"/></style:style>
-    <style:style style:name="Tableau8.C" style:family="table-column"><style:table-column-properties style:column-width="4.51cm"/></style:style>
-    <style:style style:name="Tableau8.D" style:family="table-column"><style:table-column-properties style:column-width="5.17cm"/></style:style>
-    <style:style style:name="Tableau8.E" style:family="table-column"><style:table-column-properties style:column-width="5.72cm"/></style:style>
-    <style:style style:name="Tableau8.F" style:family="table-column"><style:table-column-properties style:column-width="0.21cm"/></style:style>
-    <style:style style:name="Tableau8.1" style:family="table-row"><style:table-row-properties style:min-row-height="0.95cm"/></style:style>
+    <style:style style:name="Tableau8.Left" style:family="table-column"><style:table-column-properties style:column-width="5.90cm"/></style:style>
+    <style:style style:name="Tableau8.Right" style:family="table-column"><style:table-column-properties style:column-width="11.10cm"/></style:style>
     <style:style style:name="Tableau8.8" style:family="table-row"><style:table-row-properties style:min-row-height="13.5cm"/></style:style>
-    <style:style style:name="Tableau8.A1" style:family="table-cell"><style:table-cell-properties fo:padding="0.05cm" fo:border="none" style:vertical-align="top"/></style:style>
-    <style:style style:name="Tableau8.D1" style:family="table-cell"><style:table-cell-properties fo:padding="0.05cm" fo:border="none" style:vertical-align="middle"/></style:style>
-    <style:style style:name="Tableau8.A8" style:family="table-cell"><style:table-cell-properties fo:background-color="${colAccent}" fo:padding="0.097cm" fo:border="none"/></style:style>
+    <style:style style:name="Tableau8.A1" style:family="table-cell"><style:table-cell-properties fo:padding="0.18cm" fo:border="0.5pt solid ${colBordure}" style:vertical-align="middle"/></style:style>
+    <style:style style:name="Tableau8.D1" style:family="table-cell"><style:table-cell-properties fo:padding="0.18cm" fo:border="0.5pt solid ${colBordure}" style:vertical-align="middle"/></style:style>
+    <style:style style:name="Tableau8.A8" style:family="table-cell"><style:table-cell-properties fo:background-color="${colAccent}" fo:padding="0.097cm" fo:border="0.5pt solid ${colBordure}"/></style:style>
 
     <!-- Tableau9 : Évolution du document (blanc, traits verticaux internes + sous l'en-tête) -->
     <style:style style:name="Tableau9" style:family="table"><style:table-properties style:width="17cm" table:align="margins"/></style:style>
@@ -367,33 +372,38 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
     <style:style style:name="Tableau7.A2" style:family="table-cell"><style:table-cell-properties fo:padding="0.14cm" fo:border-left="0.5pt solid #000000" fo:border-right="none" fo:border-top="none" fo:border-bottom="0.5pt solid #000000"/></style:style>
     <style:style style:name="Tableau7.B2" style:family="table-cell"><style:table-cell-properties fo:padding="0.14cm" fo:border-left="0.5pt solid #000000" fo:border-right="0.5pt solid #000000" fo:border-top="none" fo:border-bottom="0.5pt solid #000000"/></style:style>
 
-    <!-- Tableau10 : Abréviations & Photos (sans bordure) -->
-    <style:style style:name="Tableau10" style:family="table"><style:table-properties style:width="17cm" table:align="margins" fo:margin-top="0.2cm" fo:margin-bottom="0.25cm"/></style:style>
-    <style:style style:name="Tableau10.A" style:family="table-column"><style:table-column-properties style:column-width="8.5cm"/></style:style>
-    <style:style style:name="Tableau10.B" style:family="table-column"><style:table-column-properties style:column-width="8.5cm"/></style:style>
+    <!-- PeTblPhotos : grille photos sans bordure + Tableau10 : Abréviations encadré -->
+    <style:style style:name="PeTblPhotos" style:family="table"><style:table-properties style:width="17cm" table:align="margins" fo:margin-top="0.2cm" fo:margin-bottom="0.25cm"/></style:style>
+    <style:style style:name="PePhotoCol" style:family="table-column"><style:table-column-properties style:column-width="8.5cm"/></style:style>
     <style:style style:name="PeCellNone" style:family="table-cell"><style:table-cell-properties fo:border="none" fo:padding="0.1cm" style:vertical-align="middle"/></style:style>
+    <style:style style:name="Tableau10" style:family="table"><style:table-properties style:width="17cm" table:align="margins" fo:margin-top="0.15cm" fo:margin-bottom="0.25cm"/></style:style>
+    <style:style style:name="Tableau10.A" style:family="table-column"><style:table-column-properties style:column-width="4.25cm"/></style:style>
+    <style:style style:name="Tableau10.B" style:family="table-column"><style:table-column-properties style:column-width="12.75cm"/></style:style>
 
-    <!-- Tableaux Programme détaillé (Object 1 & Object 2) -->
-    <style:style style:name="PeTblConfig" style:family="table"><style:table-properties style:width="10.5cm" table:align="center" fo:margin-top="0.25cm" fo:margin-bottom="0.35cm"/></style:style>
-    <style:style style:name="PeColCfg" style:family="table-column"><style:table-column-properties style:column-width="3.5cm"/></style:style>
+    <!-- Tableaux Programme détaillé harmonisés (#355269 / #eef3f8 / #94a3b8) -->
+    <style:style style:name="PeTblConfig" style:family="table"><style:table-properties style:width="14.5cm" table:align="center" fo:margin-top="0.25cm" fo:margin-bottom="0.35cm"/></style:style>
+    <style:style style:name="PeColCfg1" style:family="table-column"><style:table-column-properties style:column-width="3.4cm"/></style:style>
+    <style:style style:name="PeColCfg2" style:family="table-column"><style:table-column-properties style:column-width="5.0cm"/></style:style>
+    <style:style style:name="PeColCfg3" style:family="table-column"><style:table-column-properties style:column-width="6.1cm"/></style:style>
     <style:style style:name="PeTblProg" style:family="table"><style:table-properties style:width="17cm" table:align="margins" fo:margin-top="0.2cm" fo:margin-bottom="0.35cm"/></style:style>
-    <style:style style:name="PeColP1" style:family="table-column"><style:table-column-properties style:column-width="2.04cm"/></style:style>
-    <style:style style:name="PeColP2" style:family="table-column"><style:table-column-properties style:column-width="7.48cm"/></style:style>
-    <style:style style:name="PeColP3" style:family="table-column"><style:table-column-properties style:column-width="2.04cm"/></style:style>
-    <style:style style:name="PeColP4" style:family="table-column"><style:table-column-properties style:column-width="2.55cm"/></style:style>
-    <style:style style:name="PeColP5" style:family="table-column"><style:table-column-properties style:column-width="2.89cm"/></style:style>
-    <style:style style:name="PeProgHdrItem" style:family="table-cell"><style:table-cell-properties fo:background-color="#ffffff" fo:border="0.74pt solid #000000" fo:padding="0.1cm" style:vertical-align="middle"/></style:style>
-    <style:style style:name="PeProgHdrBlue" style:family="table-cell"><style:table-cell-properties fo:background-color="${colProgramme}" fo:border="0.74pt solid #000000" fo:padding="0.1cm" style:vertical-align="middle"/></style:style>
-    <style:style style:name="PeProgCatCell" style:family="table-cell"><style:table-cell-properties fo:background-color="${colProgramme}" fo:border="0.74pt solid #000000" fo:padding="0.1cm" style:vertical-align="middle"/></style:style>
-    <style:style style:name="PeProgCell" style:family="table-cell"><style:table-cell-properties fo:background-color="#ffffff" fo:border="0.74pt solid #000000" fo:padding="0.1cm" style:vertical-align="middle"/></style:style>
+    <style:style style:name="PeColP1" style:family="table-column"><style:table-column-properties style:column-width="2.20cm"/></style:style>
+    <style:style style:name="PeColP2" style:family="table-column"><style:table-column-properties style:column-width="7.00cm"/></style:style>
+    <style:style style:name="PeColP3" style:family="table-column"><style:table-column-properties style:column-width="2.20cm"/></style:style>
+    <style:style style:name="PeColP4" style:family="table-column"><style:table-column-properties style:column-width="2.70cm"/></style:style>
+    <style:style style:name="PeColP5" style:family="table-column"><style:table-column-properties style:column-width="2.90cm"/></style:style>
+    <style:style style:name="PeProgRowKeep" style:family="table-row"><style:table-row-properties fo:keep-together="always" style:keep-together="always"/></style:style>
+    <style:style style:name="PeProgRowKeepNext" style:family="table-row"><style:table-row-properties fo:keep-together="always" style:keep-together="always" fo:keep-with-next="always"/></style:style>
+    <style:style style:name="PeProgHdrBlue" style:family="table-cell"><style:table-cell-properties fo:background-color="${colProgramme}" fo:border="0.5pt solid ${colBordure}" fo:padding="0.12cm" style:vertical-align="middle"/></style:style>
+    <style:style style:name="PeProgCatCell" style:family="table-cell"><style:table-cell-properties fo:background-color="${colFondTableau}" fo:border="0.5pt solid ${colBordure}" fo:padding="0.12cm" style:vertical-align="middle"/></style:style>
+    <style:style style:name="PeProgCell" style:family="table-cell"><style:table-cell-properties fo:background-color="#ffffff" fo:border="0.5pt solid ${colBordure}" fo:padding="0.12cm" style:vertical-align="middle"/></style:style>
 
     <!-- Paragraphes -->
-    <style:style style:name="PeCoverInit" style:family="paragraph" style:master-page-name="First_20_Page"><style:paragraph-properties fo:margin-bottom="0cm"/></style:style>
-    <style:style style:name="PeCoverEntite" style:family="paragraph"><style:paragraph-properties fo:text-align="end" fo:margin-bottom="0.06cm"/><style:text-properties fo:font-size="12pt" fo:font-weight="bold" fo:color="#000000"/></style:style>
-    <style:style style:name="PeCoverMain" style:family="paragraph"><style:paragraph-properties fo:text-align="end" fo:margin-top="0.08cm" fo:margin-bottom="0.1cm"/><style:text-properties fo:font-size="22pt" fo:font-weight="bold" fo:color="#000000"/></style:style>
-    <style:style style:name="PeCoverMeta" style:family="paragraph"><style:paragraph-properties fo:text-align="end" fo:margin-bottom="0.08cm"/><style:text-properties fo:font-size="12pt" fo:font-weight="bold" fo:color="#000000"/></style:style>
+    <style:style style:name="PeCoverInit" style:family="paragraph" style:master-page-name="First_20_Page"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0cm"/></style:style>
+    <style:style style:name="PeCoverEntite" style:family="paragraph"><style:paragraph-properties fo:text-align="end" fo:margin-bottom="0.12cm"/><style:text-properties fo:font-size="12pt" fo:font-weight="bold" fo:color="#000000"/></style:style>
+    <style:style style:name="PeCoverMain" style:family="paragraph"><style:paragraph-properties fo:text-align="end" fo:margin-top="0.06cm" fo:margin-bottom="0.14cm"/><style:text-properties fo:font-size="21pt" fo:font-weight="bold" fo:color="#000000"/></style:style>
+    <style:style style:name="PeCoverMeta" style:family="paragraph"><style:paragraph-properties fo:text-align="end" fo:margin-bottom="0.08cm"/><style:text-properties fo:font-size="11pt" fo:font-weight="bold" fo:color="#000000"/></style:style>
     <style:style style:name="PeCoverSlogan" style:family="paragraph"><style:paragraph-properties fo:text-align="start" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="10pt" fo:font-style="italic" fo:color="#000000"/></style:style>
-    <style:style style:name="PeCoverTitreEval" style:family="paragraph"><style:paragraph-properties fo:margin-top="0.6cm" fo:margin-bottom="0.45cm"/><style:text-properties fo:font-size="14pt" fo:font-weight="bold" fo:color="#000000"/></style:style>
+    <style:style style:name="PeCoverTitreEval" style:family="paragraph"><style:paragraph-properties fo:margin-top="0.12cm" fo:margin-bottom="0.12cm"/><style:text-properties fo:font-size="13.5pt" fo:font-weight="bold" fo:color="#000000"/></style:style>
     <style:style style:name="PeCoverBoxP" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0cm"/></style:style>
     <style:style style:name="PeEvolTitle" style:family="paragraph" style:master-page-name="Standard"><style:paragraph-properties fo:break-before="page" fo:text-align="center" fo:margin-top="0.2cm" fo:margin-bottom="0.8cm"/><style:text-properties fo:font-size="16pt" fo:font-weight="bold" fo:color="#000000"/></style:style>
     <style:style style:name="PeT9TxtC" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="11.5pt" fo:color="#000000"/></style:style>
@@ -413,64 +423,47 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
     <style:style style:name="PeBullet" style:family="paragraph"><style:paragraph-properties fo:margin-left="0.7cm" fo:margin-bottom="0.1cm"/><style:text-properties fo:font-size="10.5pt" fo:color="#000000"/></style:style>
     <style:style style:name="PeCentre" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0.15cm"/></style:style>
     <style:style style:name="PeCaption" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0.15cm"/><style:text-properties fo:font-size="9.5pt" fo:font-style="italic" fo:color="#555555"/></style:style>
-    <style:style style:name="PeAbrevTxt" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0.06cm"/><style:text-properties fo:font-size="10.5pt" fo:color="#000000"/></style:style>
-    <style:style style:name="PeProgHdrItemTxt" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="10pt" fo:font-weight="bold" fo:color="#000000"/></style:style>
+    <style:style style:name="PeAbrevSigle" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="10pt" fo:font-weight="bold" fo:color="#0f172a"/></style:style>
+    <style:style style:name="PeAbrevSign" style:family="paragraph"><style:paragraph-properties fo:text-align="start" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="10pt" fo:color="#334155"/></style:style>
     <style:style style:name="PeProgHdrTxt" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="9.5pt" fo:font-weight="bold" fo:color="#ffffff"/></style:style>
-    <style:style style:name="PeProgCatTxt" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="9.5pt" fo:font-weight="bold" fo:color="#ffffff"/></style:style>
-    <style:style style:name="PeProgTxtBold" style:family="paragraph"><style:paragraph-properties fo:text-align="start" fo:margin-bottom="0.04cm"/><style:text-properties fo:font-size="9pt" fo:font-weight="bold" fo:color="#000000"/></style:style>
-    <style:style style:name="PeProgTxtL" style:family="paragraph"><style:paragraph-properties fo:text-align="start" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="9pt" fo:color="#000000"/></style:style>
-    <style:style style:name="PeProgTxtC" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="9pt" fo:color="#000000"/></style:style>
+    <style:style style:name="PeProgHdrTxtL" style:family="paragraph"><style:paragraph-properties fo:text-align="start" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="9.5pt" fo:font-weight="bold" fo:color="#ffffff"/></style:style>
+    <style:style style:name="PeProgCatTxt" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="9.5pt" fo:font-weight="bold" fo:color="${colBandeau}"/></style:style>
+    <style:style style:name="PeProgTxtBold" style:family="paragraph"><style:paragraph-properties fo:text-align="start" fo:margin-bottom="0.05cm"/><style:text-properties fo:font-size="9pt" fo:font-weight="bold" fo:color="#0f172a"/></style:style>
+    <style:style style:name="PeProgTxtL" style:family="paragraph"><style:paragraph-properties fo:text-align="start" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="9pt" fo:color="#0f172a"/></style:style>
+    <style:style style:name="PeProgTxtSec" style:family="paragraph"><style:paragraph-properties fo:text-align="start" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="8.5pt" fo:color="#475569"/></style:style>
+    <style:style style:name="PeProgTxtC" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="9pt" fo:color="#0f172a"/></style:style>
+    <style:style style:name="PeProgTxtCBold" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="9pt" fo:font-weight="bold" fo:color="#0f172a"/></style:style>
     <style:style style:name="PeDefLabel" style:family="paragraph"><style:paragraph-properties fo:margin-top="0.16cm" fo:margin-bottom="0.02cm"/><style:text-properties style:font-name="Arial" fo:font-size="9.5pt" fo:font-style="italic" style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color" fo:color="#666666"/></style:style>
     <style:style style:name="PeDefBody" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0.12cm"/><style:text-properties style:font-name="Arial" fo:font-size="9.5pt" fo:font-style="italic" fo:color="#666666"/></style:style>
   </office:automatic-styles>
   <office:body>
     <office:text>
-      <!-- PAGE 1 : COUVERTURE (Tableau8) -->
+      <!-- PAGE 1 : COUVERTURE (Tableau8 encadré finement) -->
       <table:table table:name="Tableau8" table:style-name="Tableau8">
-        <table:table-column table:style-name="Tableau8.A"/><table:table-column table:style-name="Tableau8.B"/><table:table-column table:style-name="Tableau8.C"/><table:table-column table:style-name="Tableau8.D"/><table:table-column table:style-name="Tableau8.E"/><table:table-column table:style-name="Tableau8.F"/>
-        <table:table-row table:style-name="Tableau8.1">
-          <table:table-cell table:style-name="Tableau8.A1" table:number-columns-spanned="3" table:number-rows-spanned="3" office:value-type="string"><text:p text:style-name="PeCoverInit">${coverLogoXml}</text:p></table:table-cell>
-          <table:covered-table-cell/><table:covered-table-cell/>
-          <table:table-cell table:style-name="Tableau8.D1" table:number-columns-spanned="3" office:value-type="string"><text:p text:style-name="PeCoverEntite">${xmlEscape(cfg.identite.entite)}</text:p></table:table-cell>
-          <table:covered-table-cell/><table:covered-table-cell/>
+        <table:table-column table:style-name="Tableau8.Left"/><table:table-column table:style-name="Tableau8.Right"/>
+        <table:table-row>
+          <table:table-cell table:style-name="Tableau8.A1" office:value-type="string"><text:p text:style-name="PeCoverInit">${coverLogoXml}</text:p></table:table-cell>
+          <table:table-cell table:style-name="Tableau8.D1" office:value-type="string">
+            <text:p text:style-name="PeCoverEntite">${xmlEscape(cfg.identite.entite)}</text:p>
+            <text:p text:style-name="PeCoverMain">${xmlEscape(cPe.titre)}</text:p>
+            <text:p text:style-name="PeCoverMeta">Auteur : ${xmlEscape(pe.auteur || "—")}</text:p>
+          </table:table-cell>
         </table:table-row>
         <table:table-row>
-          <table:covered-table-cell/><table:covered-table-cell/><table:covered-table-cell/>
-          <table:table-cell table:style-name="Tableau8.D1" table:number-columns-spanned="3" office:value-type="string"><text:p text:style-name="PeCoverMain">${xmlEscape(cPe.titre)}</text:p></table:table-cell>
-          <table:covered-table-cell/><table:covered-table-cell/>
+          <table:table-cell table:style-name="Tableau8.A1" office:value-type="string"><text:p text:style-name="PeCoverSlogan">${miniLogoXml} ${xmlEscape(cfg.identite.slogan)}</text:p></table:table-cell>
+          <table:table-cell table:style-name="Tableau8.D1" office:value-type="string">
+            <text:p text:style-name="PeCoverMeta">${xmlEscape(cfg.identite.documentCellule)}</text:p>
+            <text:p text:style-name="PeCoverMeta">N°  ${xmlEscape(pe.numeroDocument || "AAAAMMJJ_RE_NOM")}</text:p>
+            <text:p text:style-name="PeCoverMeta">${xmlEscape(cfg.identite.sigleCellule)}</text:p>
+          </table:table-cell>
         </table:table-row>
         <table:table-row>
-          <table:covered-table-cell/><table:covered-table-cell/><table:covered-table-cell/>
-          <table:table-cell table:style-name="Tableau8.D1" table:number-columns-spanned="3" office:value-type="string"><text:p text:style-name="PeCoverMeta">Auteur : ${xmlEscape(pe.auteur || "—")}</text:p></table:table-cell>
-          <table:covered-table-cell/><table:covered-table-cell/>
-        </table:table-row>
-        <table:table-row>
-          <table:table-cell table:style-name="Tableau8.A1" office:value-type="string"><text:p text:style-name="PeCoverSlogan"/></table:table-cell>
-          <table:table-cell table:style-name="Tableau8.D1" table:number-columns-spanned="2" office:value-type="string"><text:p text:style-name="PeCoverSlogan">${miniLogoXml} ${xmlEscape(cfg.identite.slogan)}</text:p></table:table-cell>
+          <table:table-cell table:style-name="Tableau8.A1" table:number-columns-spanned="2" office:value-type="string"><text:p text:style-name="PeCoverTitreEval">${xmlEscape(pe.titreEvaluation || pe.nomProjet)}</text:p></table:table-cell>
           <table:covered-table-cell/>
-          <table:table-cell table:style-name="Tableau8.D1" table:number-columns-spanned="3" office:value-type="string"><text:p text:style-name="PeCoverMeta">${xmlEscape(cfg.identite.documentCellule)}</text:p></table:table-cell>
-          <table:covered-table-cell/><table:covered-table-cell/>
-        </table:table-row>
-        <table:table-row>
-          <table:table-cell table:style-name="Tableau8.A1" table:number-columns-spanned="3" table:number-rows-spanned="2" office:value-type="string"><text:p text:style-name="PeCoverMeta"/></table:table-cell>
-          <table:covered-table-cell/><table:covered-table-cell/>
-          <table:table-cell table:style-name="Tableau8.D1" office:value-type="string"><text:p text:style-name="PeCoverMeta">N°</text:p></table:table-cell>
-          <table:table-cell table:style-name="Tableau8.D1" table:number-columns-spanned="2" office:value-type="string"><text:p text:style-name="PeCoverMeta">${xmlEscape(pe.numeroDocument || "AAAAMMJJ_RE_NOM")}</text:p></table:table-cell>
-          <table:covered-table-cell/>
-        </table:table-row>
-        <table:table-row>
-          <table:covered-table-cell/><table:covered-table-cell/><table:covered-table-cell/>
-          <table:table-cell table:style-name="Tableau8.D1" office:value-type="string"><text:p text:style-name="PeCoverMeta"/></table:table-cell>
-          <table:table-cell table:style-name="Tableau8.D1" table:number-columns-spanned="2" office:value-type="string"><text:p text:style-name="PeCoverMeta">${xmlEscape(cfg.identite.sigleCellule)}</text:p></table:table-cell>
-          <table:covered-table-cell/>
-        </table:table-row>
-        <table:table-row>
-          <table:table-cell table:style-name="Tableau8.A1" table:number-columns-spanned="6" office:value-type="string"><text:p text:style-name="PeCoverTitreEval">${xmlEscape(pe.titreEvaluation || pe.nomProjet)}</text:p></table:table-cell>
-          <table:covered-table-cell/><table:covered-table-cell/><table:covered-table-cell/><table:covered-table-cell/><table:covered-table-cell/>
         </table:table-row>
         <table:table-row table:style-name="Tableau8.8">
-          <table:table-cell table:style-name="Tableau8.A8" table:number-columns-spanned="6" office:value-type="string"><text:p text:style-name="PeCoverBoxP">${formeRectXml}${formeTriangleXml}${coverCollageXml}${coverCenterLogoXml}${coverLabelsXml}</text:p></table:table-cell>
-          <table:covered-table-cell/><table:covered-table-cell/><table:covered-table-cell/><table:covered-table-cell/><table:covered-table-cell/>
+          <table:table-cell table:style-name="Tableau8.A8" table:number-columns-spanned="2" office:value-type="string"><text:p text:style-name="PeCoverBoxP">${formeRectXml}${formeTriangleXml}${coverCollageXml}${coverCenterLogoXml}${coverLabelsXml}</text:p></table:table-cell>
+          <table:covered-table-cell/>
         </table:table-row>
       </table:table>
 
@@ -511,6 +504,12 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
       <text:h text:style-name="Heading_20_1" text:outline-level="1">3 - Abréviations</text:h>
       <table:table table:name="Tableau10" table:style-name="Tableau10">
         <table:table-column table:style-name="Tableau10.A"/><table:table-column table:style-name="Tableau10.B"/>
+        <table:table-header-rows>
+          <table:table-row>
+            <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Sigle</text:p></table:table-cell>
+            <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxtL">Signification</text:p></table:table-cell>
+          </table:table-row>
+        </table:table-header-rows>
         ${abrevXml}
       </table:table>
 
