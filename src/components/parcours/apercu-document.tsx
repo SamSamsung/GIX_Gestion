@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, FileText } from "lucide-react";
 import { formaterCodeExigenceCdc } from "@/domain";
 import { CONFIG_ORGANISATION, obtenirConfigCellule } from "@/config/organisation";
@@ -401,6 +401,69 @@ export function FeuilleCdcOfficielle({ cdc, celluleId }: { cdc: DonneesDocumentC
 }
 
 /**
+ * Fait suivre la saisie à l'aperçu : à chaque modification du rendu, la zone défile
+ * (sans faire défiler la page) jusqu'au texte modifié, qui est brièvement surligné.
+ */
+function useSuiviSaisie(zoneRef: React.RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const zone = zoneRef.current;
+    if (!zone || typeof MutationObserver === "undefined") return;
+    let cible: Element | null = null;
+    let frame = 0;
+
+    const suivre = () => {
+      frame = 0;
+      const el = cible;
+      cible = null;
+      if (!el || !zone.contains(el)) return;
+      const defilable = zone.scrollHeight > zone.clientHeight + 1;
+      const rz = zone.getBoundingClientRect();
+      const re = el.getBoundingClientRect();
+      if (defilable && (re.top < rz.top + 8 || re.bottom > rz.bottom - 8)) {
+        const centre =
+          zone.scrollTop +
+          (re.top - rz.top) -
+          zone.clientHeight / 2 +
+          re.height / 2;
+        zone.scrollTo({ top: Math.max(0, centre), behavior: "smooth" });
+      }
+      el.animate?.(
+        [
+          { backgroundColor: "rgba(250, 204, 21, 0.45)" },
+          { backgroundColor: "rgba(250, 204, 21, 0)" },
+        ],
+        { duration: 900, easing: "ease-out" },
+      );
+    };
+
+    const observer = new MutationObserver((mutations) => {
+      for (let i = mutations.length - 1; i >= 0; i--) {
+        const m = mutations[i];
+        if (!m) continue;
+        const noeud: Node | undefined =
+          m.type === "childList" && m.addedNodes.length > 0 ? m.addedNodes[0] : m.target;
+        if (!noeud) continue;
+        const el = noeud instanceof Element ? noeud : noeud.parentElement;
+        if (el && el !== zone) {
+          cible = el;
+          break;
+        }
+      }
+      if (cible && !frame) frame = requestAnimationFrame(suivre);
+    });
+    observer.observe(zone, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+    return () => {
+      observer.disconnect();
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [zoneRef]);
+}
+
+/**
  * Aperçu en direct d'un document générable, synchronisé avec les champs saisis.
  * Permet de télécharger la version PDF ou LibreOffice (.ods pour la STB, .odt sinon).
  */
@@ -416,6 +479,8 @@ export function ApercuDocument({
 }) {
   const [telechargement, setTelechargement] = useState<"pdf" | "odt" | "ods" | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const zoneRef = useRef<HTMLDivElement>(null);
+  useSuiviSaisie(zoneRef);
 
   const cfg = obtenirConfigCellule(doc.celluleId);
   const estStbOfficiel = Boolean(doc.stbOfficiel);
@@ -452,7 +517,12 @@ export function ApercuDocument({
   };
 
   return (
-    <div className={cn("flex flex-col gap-3 rounded-xl border bg-muted/25 p-4", className)}>
+    <div
+      className={cn(
+        "flex flex-col gap-3 rounded-xl border bg-muted/25 p-4 xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6rem)] xl:self-start",
+        className,
+      )}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
           <FileText className="size-4 text-primary" aria-hidden /> Aperçu en direct du document
@@ -496,6 +566,7 @@ export function ApercuDocument({
 
       {erreur && <p className="text-xs text-rose-700">{erreur}</p>}
 
+      <div ref={zoneRef} className="min-h-0 xl:overflow-y-auto xl:overscroll-contain">
       {doc.stbOfficiel ? (
         <FeuilleStbOfficielle stb={doc.stbOfficiel} celluleId={doc.celluleId} />
       ) : doc.cdcOfficiel ? (
@@ -596,6 +667,7 @@ export function ApercuDocument({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

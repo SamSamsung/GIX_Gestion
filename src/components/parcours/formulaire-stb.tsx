@@ -437,7 +437,7 @@ export function FormulaireNouveauBesoinSTB({
         </CardContent>
       </Card>
 
-      <ApercuDocument document={documentApercu} className="xl:sticky xl:top-20 xl:self-start" />
+      <ApercuDocument document={documentApercu} />
     </div>
   );
 }
