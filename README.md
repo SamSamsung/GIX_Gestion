@@ -50,7 +50,7 @@ L'écran de connexion simule l'**annuaire de l'entreprise** : on choisit une per
 
 ## Fonctionnalités par rôle
 
-- **Porteur de projet / opérateur (`/porteur`, `/porteur/nouveau`, `/essais`)** : dépose un besoin via le formulaire **STB** (`/porteur/nouveau`, avec aperçu temps réel et export PDF ou LibreOffice `.odt` — crée le projet pour la cellule cible), suit ses projets en **lecture seule** (sans pouvoir d'action sur l'exécution), et participe aux campagnes de **tests subjectifs** ouvertes à tous les opérateurs.
+- **Porteur de projet / opérateur (`/porteur`, `/porteur/nouveau`, `/essais`)** : dépose un besoin via le formulaire **STB** (`/porteur/nouveau`, avec aperçu temps réel et export PDF ou LibreOffice Calc `.ods` — crée le projet pour la cellule cible), suit ses projets en **lecture seule** (sans pouvoir d'action sur l'exécution), et participe aux campagnes de **tests subjectifs** ouvertes à tous les opérateurs.
 - **Membre de cellule (`/projets`, `/cellule`, `/projets/[id]/parcours`, `/marche`, `/essais`)** :
   - `/projets` affiche en priorité **« Mes projets (suiveur) »** puis **« Les projets de la cellule »** en dessous ;
   - droits étendus d'exécution sur tous les projets de la cellule (création de projet/STB dans sa cellule, tâches, temps, blocages, livrables, planning, risques, météo, soumission gates/changements hors budget, consultation seule du budget) ; ne peut **ni modifier le budget** (réservé au suiveur du projet et au chef de cellule), **ni modifier les rôles ou affectations dans l'équipe** (consultation seule sur `/equipe`) ;
@@ -65,7 +65,7 @@ L'écran de connexion simule l'**annuaire de l'entreprise** : on choisit une per
 
 ## Frise chronologique parallèle & génération documentaire
 
-1. **Besoin initial (STB)** : l'opérateur remplit la **STB** sur `/porteur/nouveau` ; un aperçu A4 se met à jour en direct et génère un document téléchargeable en **PDF** ou **LibreOffice Writer (`.odt`)**. La cellule cible est notifiée.
+1. **Besoin initial (STB)** : l'opérateur remplit la **STB** sur `/porteur/nouveau` ; un aperçu A4 se met à jour en direct et génère un document téléchargeable en **PDF** ou **LibreOffice Calc (`.ods`)**. La cellule cible est notifiée.
 2. **Cahier des Charges (CDC — facultatif)** : la cellule peut marquer le CDC *Non requis*, le rédiger avec aperçu temps réel et l'exporter en PDF / `.odt`.
 3. **Division en deux branches parallèles** :
    - **Branche Administrative (Marché)** : rédaction **CCTP** (cellule) → notifications et boucle de relecture **SA ⇄ Cellule** jusqu'à validation → rédaction **CCAP** (SA) → validation du **dépôt du marché** → dépôt du **CCAP signé** (= acte d'engagement, notification cellule et **point de non-retour sur le financement** : suppression logique du projet bloquée et réduction du budget en dessous du montant engagé bloquée côté serveur).

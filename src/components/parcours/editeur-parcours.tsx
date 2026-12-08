@@ -405,8 +405,8 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
                       </a>
                     </Button>
                     <Button asChild variant="outline" size="sm">
-                      <a href={`/api/projets/${vue.projet.id}/documents/STB?format=odt`}>
-                        <Download className="size-3.5" aria-hidden /> LibreOffice (.odt)
+                      <a href={`/api/projets/${vue.projet.id}/documents/STB?format=ods`}>
+                        <Download className="size-3.5" aria-hidden /> LibreOffice (.ods)
                       </a>
                     </Button>
                   </div>

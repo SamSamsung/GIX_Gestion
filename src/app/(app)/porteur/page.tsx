@@ -92,8 +92,8 @@ export default async function PagePorteur() {
                       </a>
                     </Button>
                     <Button asChild variant="outline" size="sm">
-                      <a href={`/api/projets/${p.id}/documents/STB?format=odt`}>
-                        <Download className="size-3.5" aria-hidden /> STB (.odt)
+                      <a href={`/api/projets/${p.id}/documents/STB?format=ods`}>
+                        <Download className="size-3.5" aria-hidden /> STB (.ods)
                       </a>
                     </Button>
                     <Button asChild variant="outline" size="sm">
