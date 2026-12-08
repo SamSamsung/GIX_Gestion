@@ -23,7 +23,7 @@ export function OngletsProjet({ base, onglets }: { base: string; onglets: { href
                 )}
               >
                 {o.libelle}
-                {o.alerte && <span className="size-2 rounded-full bg-red-600" aria-label="(action requise)" />}
+                {o.alerte && <span className="size-2 rounded-full bg-amber-500" aria-label="(action attendue)" />}
               </Link>
             </li>
           );

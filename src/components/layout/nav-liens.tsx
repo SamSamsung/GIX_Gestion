@@ -70,7 +70,7 @@ export function NavLiens({ sections, onNavigate }: { sections: SectionNavigation
     <nav aria-label="Navigation principale" className="flex flex-col gap-6">
       {sections.map((section) => (
         <div key={section.titre}>
-          <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted">
+          <p className="px-3 pb-1.5 text-xs font-medium text-sidebar-muted">
             {section.titre}
           </p>
           <ul className="flex flex-col gap-0.5">
@@ -84,11 +84,11 @@ export function NavLiens({ sections, onNavigate }: { sections: SectionNavigation
                     onClick={onNavigate}
                     aria-current={courant ? "page" : undefined}
                     className={cn(
-                      "flex items-center gap-3 rounded-md px-3 py-2 text-sm text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
-                      courant && "bg-sidebar-accent font-medium text-sidebar-foreground",
+                      "flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                      courant && "bg-card font-medium text-primary shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-border/70",
                     )}
                   >
-                    <Icone className="size-4 shrink-0" aria-hidden />
+                    <Icone className={cn("size-4 shrink-0", courant ? "text-primary" : "text-sidebar-muted")} aria-hidden />
                     {e.libelle}
                   </Link>
                 </li>

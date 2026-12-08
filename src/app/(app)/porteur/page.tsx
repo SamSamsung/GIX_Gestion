@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Diamond, Download, Eye, FilePlus2, FlaskConical } from "lucide-react";
+import { ArrowRight, Diamond, Download, FilePlus2, FlaskConical } from "lucide-react";
 import { exigerPermission } from "@/server/access/session";
 import { listerCampagnesSubjectivesPourParticipant } from "@/server/services/parcours";
 import { obtenirVuePorteur } from "@/server/services/projets";
@@ -14,7 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { formaterDate } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Mes projets demandés" };
+export const metadata: Metadata = { title: "Mes demandes" };
 
 export default async function PagePorteur() {
   const session = await exigerPermission("projet.lire");
@@ -27,8 +27,8 @@ export default async function PagePorteur() {
   return (
     <>
       <PageHeader
-        titre="Vue Porteur de projet"
-        description="Déposez un besoin (STB), suivez l'avancement de vos projets et répondez aux campagnes d'essais subjectifs."
+        titre="Mes demandes"
+        description="Décrivez un nouveau besoin (STB), suivez l'avancement de vos projets et donnez votre avis lors des tests."
         actions={
           <Button asChild>
             <Link href="/projets/nouveau">
@@ -37,12 +37,6 @@ export default async function PagePorteur() {
           </Button>
         }
       />
-      <Alert variant="info" className="mb-4">
-        <Eye className="size-4" aria-hidden />
-        <p>
-          <strong>Vision et expression de besoin :</strong> vous déposez votre STB et suivez l&apos;avancement des réalisations de la cellule sans intervenir sur le pilotage.
-        </p>
-      </Alert>
 
       {testsOuverts.length > 0 && (
         <Alert variant="attention" className="mb-6">
@@ -50,14 +44,14 @@ export default async function PagePorteur() {
           <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
             <div>
               <p className="font-medium">
-                {testsOuverts.length} test(s) subjectif(s) en attente de votre avis d&apos;opérateur
+                {testsOuverts.length} test(s) en attente de votre avis
               </p>
               <p className="text-xs">
                 {testsOuverts.map((t) => `${t.projetCode} (${t.dejaRepondu ? "répondu" : "à compléter"})`).join(" · ")}
               </p>
             </div>
             <Button asChild size="sm" variant="outline">
-              <Link href="/essais">Ouvrir les tests subjectifs</Link>
+              <Link href="/essais">Répondre aux tests</Link>
             </Button>
           </div>
         </Alert>
@@ -66,9 +60,9 @@ export default async function PagePorteur() {
       {projets.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-10 text-center text-sm text-muted-foreground">
-            <p>Aucun projet ne vous est actuellement rattaché en tant que porteur de besoin.</p>
+            <p>Vous n&apos;avez encore créé aucun projet.</p>
             <Button asChild size="sm">
-              <Link href="/projets/nouveau">Créer votre premier projet (STB)</Link>
+              <Link href="/projets/nouveau">Créer un projet (STB)</Link>
             </Button>
           </CardContent>
         </Card>
@@ -79,11 +73,11 @@ export default async function PagePorteur() {
               <CardHeader>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       {p.code} · {p.programme ? p.programme.nom : "Hors programme"} · {p.cellule.libelle}
                     </p>
                     <CardTitle className="mt-1 flex flex-wrap items-center gap-2 text-lg">
-                      <span className="size-3 rounded-sm" style={{ backgroundColor: p.couleur }} aria-hidden />
+                      <span className="size-2.5 rounded-full" style={{ backgroundColor: p.couleur }} aria-hidden />
                       {p.nom}
                       {p.statut === "SUSPENDU" && <Badge variant="warning">Suspendu</Badge>}
                       {p.statut === "ARCHIVE" && <Badge variant="outline">Archivé</Badge>}
@@ -94,17 +88,17 @@ export default async function PagePorteur() {
                     <MeteoBadge meteo={p.meteo} />
                     <Button asChild variant="outline" size="sm">
                       <a href={`/api/projets/${p.id}/documents/STB?format=pdf`}>
-                        <Download className="size-3.5" aria-hidden /> STB PDF
+                        <Download className="size-3.5" aria-hidden /> STB (PDF)
                       </a>
                     </Button>
                     <Button asChild variant="outline" size="sm">
-                      <a href={`/api/projets/${p.id}/documents/STB?format=odt`}>
-                        <Download className="size-3.5" aria-hidden /> STB LibreOffice
+                      <a href={`/api/projets/${p.id}/documents/STB?format=ods`}>
+                        <Download className="size-3.5" aria-hidden /> STB (.ods)
                       </a>
                     </Button>
                     <Button asChild variant="outline" size="sm">
                       <Link href={`/projets/${p.id}`}>
-                        Consulter <ArrowRight className="size-3.5" aria-hidden />
+                        Voir le suivi <ArrowRight className="size-3.5" aria-hidden />
                       </Link>
                     </Button>
                   </div>

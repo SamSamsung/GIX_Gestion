@@ -42,8 +42,8 @@ export default async function PageServiceAdministratif({
   return (
     <>
       <PageHeader
-        titre="Section Administration (SA)"
-        description="Relisez les CCTP, rédigez les CCAP, validez les dépôts de marché / actes d'engagement et visez les pièces administratives."
+        titre="Suivi administratif & marchés"
+        description="Relisez les documents techniques (CCTP), rédigez les contrats (CCAP), validez le dépôt du marché puis enregistrez la signature finale."
       />
 
       {/* Section 1 : Branche Administrative (Marchés) */}
@@ -52,13 +52,13 @@ export default async function PageServiceAdministratif({
         <Kpi libelle="CCAP à rédiger" valeur={cMarche.ccapARediger} alerte={cMarche.ccapARediger > 0} detail="CCTP validés" />
         <Kpi libelle="Marchés à déposer" valeur={cMarche.marcheADeposer} detail="CCAP prêts" />
         <Kpi libelle="CCAP à signer" valeur={cMarche.ccapASigner} detail="attente signature" />
-        <Kpi libelle="Actes engagés" valeur={cMarche.actesSignes} detail="point de non-retour" />
+        <Kpi libelle="Actes engagés" valeur={cMarche.actesSignes} detail="financement validé" />
       </div>
 
       <Card className="mb-8 gap-0 py-0">
         <CardHeader className="border-b py-4">
           <CardTitle className="flex items-center gap-2 text-base">
-            <Landmark className="size-4 text-primary" aria-hidden /> Dossiers Marché (CCTP ⇄ SA → CCAP → Acte d&apos;engagement)
+            <Landmark className="size-4 text-primary" aria-hidden /> Dossiers marché par projet
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">

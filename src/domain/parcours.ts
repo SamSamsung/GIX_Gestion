@@ -11,17 +11,57 @@ import {
   StatutTestObjectif,
 } from "./enums";
 
+export const DELAIS_STB = ["< 18 mois", "> 18 mois"] as const;
+export type DelaiSTB = (typeof DELAIS_STB)[number];
+
+export const PRIORITES_STB = ["P1", "P2", "P3"] as const;
+export type PrioriteSTB = (typeof PRIORITES_STB)[number];
+
+export const LIBELLE_PRIORITE_STB: Record<PrioriteSTB, string> = {
+  P1: "P1 — Prioritaire / urgent",
+  P2: "P2 — Important",
+  P3: "P3 — Secondaire / confort",
+};
+
+export const DIVISIONS_STB = [
+  "Vente",
+  "Sécurité",
+  "Nouvelles Recettes",
+  "Filiales",
+  "Formation",
+  "Technique",
+  "Administration",
+] as const;
+
+export const SPECIALITES_STB = [
+  "Pains au chocolat",
+  "Pains au raison",
+  "Chaussons aux pommes",
+  "Viennoise nature",
+  "Viennoise au chocolat",
+  "Tarte a la pomme",
+  "Galette des rois",
+  "Tarte a la fraise",
+  "Baguettes",
+] as const;
+
 export interface DonneesSTB {
   soumis: boolean;
   soumisParId: Id | null;
   soumisLe: DateHeureISO | null;
-  serviceDemandeur: string;
-  contexte: string;
-  besoinFonctionnel: string;
-  utilisateursCibles: string;
-  contraintesTechniques: string;
-  urgence: "NORMALE" | "PRIORITAIRE" | "CRITIQUE";
-  dateSouhaitee: DateISO | null;
+  dateEmission: DateISO | null;
+  delai: DelaiSTB;
+  priorite: PrioriteSTB;
+  budget: string;
+  division: string;
+  specialite: string;
+  poc: string;
+  casUsage: string;
+  contraintes: string;
+  developpementP1: string;
+  developpementP2: string;
+  developpementP3: string;
+  divers: string;
 }
 
 export interface DonneesCDC {
@@ -199,13 +239,19 @@ export function creerDossierParcoursInitial(
       soumis: false,
       soumisParId: null,
       soumisLe: null,
-      serviceDemandeur: "",
-      contexte: projet.description || "",
-      besoinFonctionnel: projet.objectifs || "",
-      utilisateursCibles: projet.beneficiaires || "",
-      contraintesTechniques: "",
-      urgence: "NORMALE",
-      dateSouhaitee: projet.dateFin ?? null,
+      dateEmission: null,
+      delai: "< 18 mois",
+      priorite: "P2",
+      budget: projet.budgetTotal ? `${Math.round(projet.budgetTotal / 100).toLocaleString("fr-FR")} €` : "",
+      division: "",
+      specialite: "",
+      poc: "",
+      casUsage: projet.objectifs || projet.description || "",
+      contraintes: "",
+      developpementP1: "",
+      developpementP2: "",
+      developpementP3: "",
+      divers: "",
     },
     cdc: {
       statut: "NON_DEMARRE",
@@ -352,7 +398,7 @@ export function calculerCompletionFicheDescriptive(
   details: { libelle: string; complete: boolean }[];
 } {
   const details = [
-    { libelle: "Besoin STB", complete: parcours.stb.soumis || parcours.stb.besoinFonctionnel.trim().length > 0 },
+    { libelle: "Besoin STB", complete: parcours.stb.soumis || parcours.stb.casUsage.trim().length > 0 },
     { libelle: "Cadrage projet", complete: projet.objectifs.trim().length > 0 && projet.perimetre.trim().length > 0 },
     { libelle: "Cahier des charges", complete: parcours.cdc.statut === "FINALISE" || parcours.cdc.statut === "NON_REQUIS" },
     {

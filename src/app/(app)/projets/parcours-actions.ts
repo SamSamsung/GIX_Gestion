@@ -40,19 +40,29 @@ const rafraichirTout = (projetId?: string) => {
   }
 };
 
+const schemaChampsSTB = {
+  dateEmission: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  delai: z.enum(["< 18 mois", "> 18 mois"]).default("< 18 mois"),
+  priorite: z.enum(["P1", "P2", "P3"]).default("P2"),
+  budget: z.string().trim().max(120).default(""),
+  division: z.string().trim().min(2, "Indiquez la division concernée.").max(120),
+  specialite: z.string().trim().max(120).default(""),
+  poc: z.string().trim().max(120).default(""),
+  casUsage: z.string().trim().min(5, "Décrivez le cas d'usage (au moins 5 caractères).").max(6000),
+  contraintes: z.string().trim().max(4000).default(""),
+  developpementP1: z.string().trim().max(4000).default(""),
+  developpementP2: z.string().trim().max(4000).default(""),
+  developpementP3: z.string().trim().max(4000).default(""),
+  divers: z.string().trim().max(4000).default(""),
+};
+
 const schemaNouveauSTB = z.object({
-  nom: z.string().trim().min(3, "Donnez un titre au projet (au moins 3 caractères).").max(200),
+  nom: z.string().trim().min(3, "Donnez un nom au projet (au moins 3 caractères).").max(200),
   celluleId: z.string().min(1, "Choisissez une cellule."),
   programmeId: z.string().nullable().optional(),
   modeleId: z.string().nullable().optional(),
   suiveurId: z.string().nullable().optional(),
-  serviceDemandeur: z.string().trim().min(2, "Indiquez le service demandeur.").max(200),
-  contexte: z.string().trim().max(4000).default(""),
-  besoinFonctionnel: z.string().trim().min(10, "Décrivez le besoin fonctionnel (au moins 10 caractères).").max(6000),
-  utilisateursCibles: z.string().trim().max(2000).default(""),
-  contraintesTechniques: z.string().trim().max(4000).default(""),
-  urgence: z.enum(["NORMALE", "PRIORITAIRE", "CRITIQUE"]).default("NORMALE"),
-  dateSouhaitee: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  ...schemaChampsSTB,
 });
 
 export async function actionSoumettreBesoinSTB(input: z.input<typeof schemaNouveauSTB>): Promise<
@@ -66,10 +76,10 @@ export async function actionSoumettreBesoinSTB(input: z.input<typeof schemaNouve
   try {
     const res = await soumettreNouveauBesoinSTB(s, {
       ...lu.data,
-      dateSouhaitee: lu.data.dateSouhaitee ?? null,
+      dateEmission: lu.data.dateEmission ?? null,
     });
     rafraichirTout(res.projetId);
-    return { statut: "succes", message: "Besoin STB déposé et transmis à la cellule.", projetId: res.projetId };
+    return { statut: "succes", message: "Projet créé et STB transmise à la cellule.", projetId: res.projetId };
   } catch (e) {
     if (e instanceof AccesRefuseError || e instanceof RegleMetierError) {
       return { statut: "erreur", message: e.message };
@@ -79,13 +89,8 @@ export async function actionSoumettreBesoinSTB(input: z.input<typeof schemaNouve
 }
 
 const schemaEditSTB = z.object({
-  serviceDemandeur: z.string().trim().min(2, "Indiquez le service demandeur.").max(200),
-  contexte: z.string().trim().max(4000),
-  besoinFonctionnel: z.string().trim().min(10, "Décrivez le besoin fonctionnel (au moins 10 caractères).").max(6000),
-  utilisateursCibles: z.string().trim().max(2000),
-  contraintesTechniques: z.string().trim().max(4000),
-  urgence: z.enum(["NORMALE", "PRIORITAIRE", "CRITIQUE"]),
-  dateSouhaitee: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  ...schemaChampsSTB,
+  dateEmission: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
 });
 
 export async function actionEnregistrerSTB(projetId: string, input: z.input<typeof schemaEditSTB>): Promise<EtatAction> {

@@ -3,7 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { CheckCircle2, Clock, Download, Save } from "lucide-react";
-import { calculerCompletionFicheDescriptive } from "@/domain";
+import {
+  DELAIS_STB,
+  DIVISIONS_STB,
+  LIBELLE_PRIORITE_STB,
+  PRIORITES_STB,
+  SPECIALITES_STB,
+  calculerCompletionFicheDescriptive,
+  type DelaiSTB,
+  type PrioriteSTB,
+} from "@/domain";
 import {
   construireDocumentCDC,
   construireDocumentFicheDescriptive,
@@ -11,7 +20,7 @@ import {
 } from "@/lib/documents/templates";
 import { actionEnregistrerCDC, actionEnregistrerSTB } from "@/app/(app)/projets/parcours-actions";
 import type { ParcoursProjetVue } from "@/server/services/parcours";
-import { ApercuDocument } from "./apercu-document";
+import { ApercuDocument, FeuilleStbOfficielle } from "./apercu-document";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,14 +35,20 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
   const [notice, setNotice] = useState<{ type: "ok" | "err"; texte: string } | null>(null);
   const [ongletDoc, setOngletDoc] = useState<"stb" | "cdc" | "fiche">("stb");
 
-  // État STB
-  const [serviceDemandeur, setServiceDemandeur] = useState(vue.parcours.stb.serviceDemandeur);
-  const [contexte, setContexte] = useState(vue.parcours.stb.contexte);
-  const [besoinFonctionnel, setBesoinFonctionnel] = useState(vue.parcours.stb.besoinFonctionnel);
-  const [utilisateursCibles, setUtilisateursCibles] = useState(vue.parcours.stb.utilisateursCibles);
-  const [contraintesTechniques, setContraintesTechniques] = useState(vue.parcours.stb.contraintesTechniques);
-  const [urgence, setUrgence] = useState<"NORMALE" | "PRIORITAIRE" | "CRITIQUE">(vue.parcours.stb.urgence);
-  const [dateSouhaitee, setDateSouhaitee] = useState(vue.parcours.stb.dateSouhaitee ?? "");
+  // État STB officiel
+  const [dateEmission, setDateEmission] = useState(vue.parcours.stb.dateEmission ?? "");
+  const [delai, setDelai] = useState<DelaiSTB>(vue.parcours.stb.delai);
+  const [priorite, setPriorite] = useState<PrioriteSTB>(vue.parcours.stb.priorite);
+  const [budget, setBudget] = useState(vue.parcours.stb.budget);
+  const [division, setDivision] = useState(vue.parcours.stb.division || DIVISIONS_STB[0]);
+  const [specialite, setSpecialite] = useState(vue.parcours.stb.specialite);
+  const [poc, setPoc] = useState(vue.parcours.stb.poc);
+  const [casUsage, setCasUsage] = useState(vue.parcours.stb.casUsage);
+  const [contraintes, setContraintes] = useState(vue.parcours.stb.contraintes);
+  const [developpementP1, setDeveloppementP1] = useState(vue.parcours.stb.developpementP1);
+  const [developpementP2, setDeveloppementP2] = useState(vue.parcours.stb.developpementP2);
+  const [developpementP3, setDeveloppementP3] = useState(vue.parcours.stb.developpementP3);
+  const [divers, setDivers] = useState(vue.parcours.stb.divers);
 
   // État CDC (facultatif)
   const [cdcStatut, setCdcStatut] = useState<"EN_COURS" | "FINALISE" | "NON_REQUIS">(
@@ -47,15 +62,36 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
   const stbBrouillon = useMemo(
     () => ({
       ...vue.parcours.stb,
-      serviceDemandeur,
-      contexte,
-      besoinFonctionnel,
-      utilisateursCibles,
-      contraintesTechniques,
-      urgence,
-      dateSouhaitee: dateSouhaitee || null,
+      dateEmission: dateEmission || null,
+      delai,
+      priorite,
+      budget,
+      division,
+      specialite,
+      poc,
+      casUsage,
+      contraintes,
+      developpementP1,
+      developpementP2,
+      developpementP3,
+      divers,
     }),
-    [besoinFonctionnel, contexte, contraintesTechniques, dateSouhaitee, serviceDemandeur, urgence, utilisateursCibles, vue.parcours.stb],
+    [
+      budget,
+      casUsage,
+      contraintes,
+      dateEmission,
+      delai,
+      developpementP1,
+      developpementP2,
+      developpementP3,
+      divers,
+      division,
+      poc,
+      priorite,
+      specialite,
+      vue.parcours.stb,
+    ],
   );
 
   const cdcBrouillon = useMemo(
@@ -96,13 +132,19 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
     setNotice(null);
     startTransition(async () => {
       const res = await actionEnregistrerSTB(vue.projet.id, {
-        serviceDemandeur,
-        contexte,
-        besoinFonctionnel,
-        utilisateursCibles,
-        contraintesTechniques,
-        urgence,
-        dateSouhaitee: dateSouhaitee || null,
+        dateEmission: dateEmission || null,
+        delai,
+        priorite,
+        budget,
+        division,
+        specialite,
+        poc,
+        casUsage,
+        contraintes,
+        developpementP1,
+        developpementP2,
+        developpementP3,
+        divers,
       });
       if (res.statut === "succes") {
         setNotice({ type: "ok", texte: res.message ?? "STB enregistrée." });
@@ -142,13 +184,13 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
         </Alert>
       )}
 
-      {/* Navigation document + Fiche descriptive progressive */}
+      {/* Navigation document + Fiche récapitulative */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           {[
-            { id: "stb" as const, libelle: "1. Besoin opérateur (STB)" },
+            { id: "stb" as const, libelle: "1. Besoin initial (STB)" },
             { id: "cdc" as const, libelle: "2. Cahier des charges (facultatif)" },
-            { id: "fiche" as const, libelle: `Fiche descriptive (${completion.pourcentage} %)` },
+            { id: "fiche" as const, libelle: `Fiche récapitulative (${completion.pourcentage} %)` },
           ].map((t) => (
             <Button
               key={t.id}
@@ -166,12 +208,12 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant="outline" size="sm">
               <a href={`/api/projets/${vue.projet.id}/documents/FICHE_DESCRIPTIVE?format=pdf`}>
-                <Download className="size-3.5" aria-hidden /> Fiche descriptive PDF
+                <Download className="size-3.5" aria-hidden /> Fiche (PDF)
               </a>
             </Button>
             <Button asChild variant="outline" size="sm">
               <a href={`/api/projets/${vue.projet.id}/documents/FICHE_DESCRIPTIVE?format=odt`}>
-                <Download className="size-3.5" aria-hidden /> Fiche LibreOffice (.odt)
+                <Download className="size-3.5" aria-hidden /> Fiche (.odt)
               </a>
             </Button>
           </div>
@@ -183,79 +225,146 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
           <div className="grid gap-6 xl:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle>Spécification Technique de Besoin (STB)</CardTitle>
+                <CardTitle>Besoin initial (STB)</CardTitle>
                 <p className="text-sm text-muted-foreground">
-                  Formulaire d&apos;expression de besoin initial, modifiable uniquement par le porteur de projet (ou le créateur du projet).
+                  Seul le porteur de projet peut modifier cette fiche. Les changements apparaissent en direct à droite.
                 </p>
               </CardHeader>
               <CardContent>
-                <form onSubmit={sauverSTB} className="flex flex-col gap-3.5">
-                  <div className="grid gap-3 sm:grid-cols-2">
+                <form onSubmit={sauverSTB} className="flex flex-col gap-4">
+                  <div className="grid gap-3 sm:grid-cols-3">
                     <div className="flex flex-col gap-1">
-                      <Label htmlFor="e-stb-srv">Service demandeur</Label>
+                      <Label htmlFor="e-stb-date">Date d&apos;émission</Label>
                       <Input
-                        id="e-stb-srv"
-                        value={serviceDemandeur}
-                        onChange={(e) => setServiceDemandeur(e.target.value)}
-                        required
+                        id="e-stb-date"
+                        type="date"
+                        value={dateEmission}
+                        onChange={(e) => setDateEmission(e.target.value)}
                       />
                     </div>
                     <div className="flex flex-col gap-1">
-                      <Label htmlFor="e-stb-urg">Priorité</Label>
-                      <Select
-                        id="e-stb-urg"
-                        value={urgence}
-                        onChange={(e) => setUrgence(e.target.value as "NORMALE" | "PRIORITAIRE" | "CRITIQUE")}
-                      >
-                        <option value="NORMALE">Normale</option>
-                        <option value="PRIORITAIRE">Prioritaire</option>
-                        <option value="CRITIQUE">Critique</option>
+                      <Label htmlFor="e-stb-delai">Délai</Label>
+                      <Select id="e-stb-delai" value={delai} onChange={(e) => setDelai(e.target.value as DelaiSTB)}>
+                        {DELAIS_STB.map((d) => (
+                          <option key={d} value={d}>
+                            {d}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="e-stb-prio">Priorité</Label>
+                      <Select id="e-stb-prio" value={priorite} onChange={(e) => setPriorite(e.target.value as PrioriteSTB)}>
+                        {PRIORITES_STB.map((p) => (
+                          <option key={p} value={p}>
+                            {LIBELLE_PRIORITE_STB[p]}
+                          </option>
+                        ))}
                       </Select>
                     </div>
                   </div>
+
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="e-stb-div">Division *</Label>
+                      <Select id="e-stb-div" value={division} onChange={(e) => setDivision(e.target.value)} required>
+                        {DIVISIONS_STB.map((d) => (
+                          <option key={d} value={d}>
+                            {d}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="e-stb-spe">Spécialité</Label>
+                      <Select id="e-stb-spe" value={specialite} onChange={(e) => setSpecialite(e.target.value)}>
+                        <option value="">Aucune / non précisée</option>
+                        {SPECIALITES_STB.map((sp) => (
+                          <option key={sp} value={sp}>
+                            {sp}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="e-stb-poc">POC (contact)</Label>
+                      <Input id="e-stb-poc" value={poc} onChange={(e) => setPoc(e.target.value)} />
+                    </div>
+                  </div>
+
                   <div className="flex flex-col gap-1">
-                    <Label htmlFor="e-stb-date">Échéance souhaitée</Label>
+                    <Label htmlFor="e-stb-budget">Budget (si connu)</Label>
                     <Input
-                      id="e-stb-date"
-                      type="date"
-                      value={dateSouhaitee}
-                      onChange={(e) => setDateSouhaitee(e.target.value)}
+                      id="e-stb-budget"
+                      value={budget}
+                      onChange={(e) => setBudget(e.target.value)}
+                      placeholder="Ex. : 15 000 €"
                     />
                   </div>
+
                   <div className="flex flex-col gap-1">
-                    <Label htmlFor="e-stb-ctx">Contexte</Label>
+                    <Label htmlFor="e-stb-cas">Cas d&apos;usage *</Label>
                     <Textarea
-                      id="e-stb-ctx"
-                      value={contexte}
-                      onChange={(e) => setContexte(e.target.value)}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="e-stb-bes">Besoin fonctionnel</Label>
-                    <Textarea
-                      id="e-stb-bes"
+                      id="e-stb-cas"
                       className="min-h-24"
-                      value={besoinFonctionnel}
-                      onChange={(e) => setBesoinFonctionnel(e.target.value)}
+                      value={casUsage}
+                      onChange={(e) => setCasUsage(e.target.value)}
                       required
+                      minLength={5}
                     />
                   </div>
+
                   <div className="flex flex-col gap-1">
-                    <Label htmlFor="e-stb-cib">Utilisateurs cibles</Label>
-                    <Input
-                      id="e-stb-cib"
-                      value={utilisateursCibles}
-                      onChange={(e) => setUtilisateursCibles(e.target.value)}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="e-stb-ctr">Contraintes techniques</Label>
+                    <Label htmlFor="e-stb-ctr">Contraintes</Label>
                     <Textarea
                       id="e-stb-ctr"
-                      value={contraintesTechniques}
-                      onChange={(e) => setContraintesTechniques(e.target.value)}
+                      className="min-h-20"
+                      value={contraintes}
+                      onChange={(e) => setContraintes(e.target.value)}
                     />
                   </div>
+
+                  <div className="grid gap-3 rounded-lg border bg-muted/20 p-3">
+                    <p className="text-xs font-medium text-muted-foreground">Développement attendu</p>
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="e-stb-p1">P1 — Indispensable</Label>
+                      <Textarea
+                        id="e-stb-p1"
+                        className="min-h-14"
+                        value={developpementP1}
+                        onChange={(e) => setDeveloppementP1(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="e-stb-p2">P2 — Important</Label>
+                      <Textarea
+                        id="e-stb-p2"
+                        className="min-h-14"
+                        value={developpementP2}
+                        onChange={(e) => setDeveloppementP2(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="e-stb-p3">P3 — Bonus / plus tard</Label>
+                      <Textarea
+                        id="e-stb-p3"
+                        className="min-h-14"
+                        value={developpementP3}
+                        onChange={(e) => setDeveloppementP3(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="e-stb-div2">Divers</Label>
+                    <Textarea
+                      id="e-stb-div2"
+                      className="min-h-16"
+                      value={divers}
+                      onChange={(e) => setDivers(e.target.value)}
+                    />
+                  </div>
+
                   <Button type="submit" disabled={enCours} className="w-fit">
                     <Save className="size-4" aria-hidden />
                     {enCours ? "Enregistrement…" : "Enregistrer la STB"}
@@ -270,7 +379,7 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
           <Card>
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle>Spécification Technique de Besoin (STB)</CardTitle>
+                <CardTitle>Besoin initial (STB)</CardTitle>
                 {vue.parcours.stb.soumis ? (
                   <Badge variant="success" className="gap-1">
                     <CheckCircle2 className="size-3" aria-hidden /> Soumise
@@ -282,94 +391,13 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
                 )}
               </div>
               <p className="text-sm text-muted-foreground">
-                Document rédigé par le porteur de projet (ou le créateur du projet) — consultation et téléchargement seuls.
+                Document rédigé par le porteur de projet — consultation et téléchargement uniquement.
+                {vue.parcours.stb.soumisLe && ` Soumise le ${formaterDate(vue.parcours.stb.soumisLe)}.`}
               </p>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
-              {vue.parcours.stb.soumis || vue.parcours.stb.besoinFonctionnel.trim().length > 0 ? (
+              {vue.parcours.stb.soumis || vue.parcours.stb.casUsage.trim().length > 0 ? (
                 <>
-                  <div className="flex flex-wrap gap-x-6 gap-y-1.5 text-sm text-muted-foreground">
-                    {vue.contexteDoc.porteurNom && (
-                      <span>
-                        Porteur : <span className="font-medium text-foreground">{vue.contexteDoc.porteurNom}</span>
-                      </span>
-                    )}
-                    {vue.parcours.stb.serviceDemandeur && (
-                      <span>
-                        Service demandeur :{" "}
-                        <span className="font-medium text-foreground">{vue.parcours.stb.serviceDemandeur}</span>
-                      </span>
-                    )}
-                    <span>
-                      Priorité :{" "}
-                      <span className="font-medium text-foreground">
-                        {vue.parcours.stb.urgence === "CRITIQUE"
-                          ? "Critique"
-                          : vue.parcours.stb.urgence === "PRIORITAIRE"
-                            ? "Prioritaire"
-                            : "Normale"}
-                      </span>
-                    </span>
-                    {vue.parcours.stb.dateSouhaitee && (
-                      <span>
-                        Échéance souhaitée :{" "}
-                        <span className="font-medium text-foreground">{formaterDate(vue.parcours.stb.dateSouhaitee)}</span>
-                      </span>
-                    )}
-                    {vue.parcours.stb.soumisLe && (
-                      <span>
-                        Soumise le :{" "}
-                        <span className="font-medium text-foreground">{formaterDate(vue.parcours.stb.soumisLe)}</span>
-                      </span>
-                    )}
-                  </div>
-
-                  {(vue.parcours.stb.contexte.trim() ||
-                    vue.parcours.stb.besoinFonctionnel.trim() ||
-                    vue.parcours.stb.utilisateursCibles.trim() ||
-                    vue.parcours.stb.contraintesTechniques.trim()) && (
-                    <dl className="grid gap-3 rounded-lg border bg-muted/20 p-4 text-sm">
-                      {vue.parcours.stb.contexte.trim() && (
-                        <div>
-                          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            Contexte
-                          </dt>
-                          <dd className="mt-0.5 whitespace-pre-line text-foreground">{vue.parcours.stb.contexte}</dd>
-                        </div>
-                      )}
-                      {vue.parcours.stb.besoinFonctionnel.trim() && (
-                        <div>
-                          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            Besoin fonctionnel
-                          </dt>
-                          <dd className="mt-0.5 whitespace-pre-line text-foreground">
-                            {vue.parcours.stb.besoinFonctionnel}
-                          </dd>
-                        </div>
-                      )}
-                      {vue.parcours.stb.utilisateursCibles.trim() && (
-                        <div>
-                          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            Utilisateurs cibles
-                          </dt>
-                          <dd className="mt-0.5 whitespace-pre-line text-foreground">
-                            {vue.parcours.stb.utilisateursCibles}
-                          </dd>
-                        </div>
-                      )}
-                      {vue.parcours.stb.contraintesTechniques.trim() && (
-                        <div>
-                          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            Contraintes techniques
-                          </dt>
-                          <dd className="mt-0.5 whitespace-pre-line text-foreground">
-                            {vue.parcours.stb.contraintesTechniques}
-                          </dd>
-                        </div>
-                      )}
-                    </dl>
-                  )}
-
                   <div className="flex flex-wrap gap-2">
                     <Button asChild variant="outline" size="sm">
                       <a href={`/api/projets/${vue.projet.id}/documents/STB?format=pdf`}>
@@ -377,11 +405,13 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
                       </a>
                     </Button>
                     <Button asChild variant="outline" size="sm">
-                      <a href={`/api/projets/${vue.projet.id}/documents/STB?format=odt`}>
-                        <Download className="size-3.5" aria-hidden /> LibreOffice (.odt)
+                      <a href={`/api/projets/${vue.projet.id}/documents/STB?format=ods`}>
+                        <Download className="size-3.5" aria-hidden /> LibreOffice (.ods)
                       </a>
                     </Button>
                   </div>
+
+                  {docSTB.stbOfficiel && <FeuilleStbOfficielle stb={docSTB.stbOfficiel} />}
                 </>
               ) : (
                 <p className="text-sm text-muted-foreground">
@@ -410,14 +440,14 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
                   </Badge>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Document facultatif rédigé par la cellule à partir de la STB, téléchargeable en LibreOffice (.odt) ou PDF.
+                  Document facultatif rédigé par la cellule si le besoin demande plus de précisions techniques avant de passer commande.
                 </p>
               </CardHeader>
               <CardContent className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-3">
-                  <span className="text-xs font-medium text-muted-foreground">Statut rapide :</span>
+                  <span className="text-xs font-medium text-muted-foreground">Choix rapide :</span>
                   <Button type="button" size="sm" variant="outline" disabled={enCours} onClick={() => sauverCDC("NON_REQUIS")}>
-                    Marquer non requis
+                    Pas besoin de CDC
                   </Button>
                   <Button type="button" size="sm" variant="outline" disabled={enCours} onClick={() => sauverCDC("EN_COURS")}>
                     En cours de rédaction
@@ -428,7 +458,7 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <Label htmlFor="cdc-per">Périmètre fonctionnel détaillé</Label>
+                  <Label htmlFor="cdc-per">Périmètre du projet</Label>
                   <Textarea
                     id="cdc-per"
                     value={perimetreFonctionnel}
@@ -489,7 +519,7 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
                 </Badge>
               </div>
               <p className="text-sm text-muted-foreground">
-                Document facultatif géré par la cellule technique.
+                Document facultatif préparé par la cellule.
               </p>
             </CardHeader>
             <CardContent>
@@ -521,9 +551,9 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
         <div className={vue.droitsParcours.peutTelechargerFicheDescriptive ? "grid gap-6 xl:grid-cols-[0.85fr_1.15fr]" : "grid gap-6"}>
           <Card>
             <CardHeader>
-              <CardTitle>Avancement automatique de la Fiche descriptive</CardTitle>
+              <CardTitle>Avancement automatique de la Fiche récapitulative</CardTitle>
               <p className="text-sm text-muted-foreground">
-                La fiche descriptive se remplit automatiquement dès le début du projet avec chaque étape validée.
+                Cette fiche se complète automatiquement tout au long du projet à chaque étape validée.
               </p>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">

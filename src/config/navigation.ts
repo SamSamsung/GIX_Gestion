@@ -45,9 +45,9 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
     {
       titre: "Vue Porteur",
       entrees: [
-        { href: "/porteur", libelle: "Mes projets demandés", icone: "porteur", permission: "projet.lire" },
+        { href: "/porteur", libelle: "Mes demandes", icone: "porteur", permission: "projet.lire" },
         { href: "/projets/nouveau", libelle: "Nouveau projet (STB)", icone: "besoin", permission: "stb.creer" },
-        { href: "/essais", libelle: "Tests subjectifs", icone: "essais", permission: "essai.repondreSubjectif" },
+        { href: "/essais", libelle: "Tests à remplir", icone: "essais", permission: "essai.repondreSubjectif" },
       ],
     },
   ],
@@ -56,20 +56,20 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
     {
       titre: "Vue Cellule",
       entrees: [
-        { href: "/projets", libelle: "Projets de la cellule", icone: "projets", permission: "projet.lire" },
+        { href: "/projets", libelle: "Projets", icone: "projets", permission: "projet.lire" },
         { href: "/projets/nouveau", libelle: "Nouveau projet (STB)", icone: "nouveau", permission: "stb.creer" },
         { href: "/cellule", libelle: "Mes tâches", icone: "taches", permission: "tache.lire" },
         { href: "/cellule/temps", libelle: "Temps passé", icone: "temps", permission: "temps.saisir" },
-        { href: "/cellule/livrables", libelle: "Livrables", icone: "livrables", permission: "livrable.deposer" },
+        { href: "/cellule/livrables", libelle: "Documents & livrables", icone: "livrables", permission: "livrable.deposer" },
       ],
     },
     {
       // Visible uniquement si le membre est désigné suiveur d'au moins un projet.
       titre: "Suivi de projet",
       entrees: [
-        { href: "/projets/decisions", libelle: "Étapes à valider", icone: "decisions", permission: "gate.valider" },
-        { href: "/projets/validations", libelle: "Livrables à valider", icone: "valider", permission: "livrable.valider" },
-        { href: "/audit", libelle: "Journal d'audit", icone: "audit", permission: "audit.lire" },
+        { href: "/projets/decisions", libelle: "Validations d'étapes", icone: "decisions", permission: "gate.valider" },
+        { href: "/projets/validations", libelle: "Documents à valider", icone: "valider", permission: "livrable.valider" },
+        { href: "/audit", libelle: "Historique", icone: "audit", permission: "audit.lire" },
       ],
     },
   ],
@@ -78,11 +78,11 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
     {
       titre: "Vue Suiveur de projet",
       entrees: [
-        { href: "/projets", libelle: "Projets de la cellule", icone: "projets", permission: "projet.lire" },
+        { href: "/projets", libelle: "Projets", icone: "projets", permission: "projet.lire" },
         { href: "/projets/nouveau", libelle: "Nouveau projet (STB)", icone: "nouveau", permission: "stb.creer" },
-        { href: "/projets/decisions", libelle: "Étapes à valider", icone: "decisions", permission: "gate.valider" },
-        { href: "/projets/validations", libelle: "Livrables à valider", icone: "valider", permission: "livrable.valider" },
-        { href: "/audit", libelle: "Journal d'audit", icone: "audit", permission: "audit.lire" },
+        { href: "/projets/decisions", libelle: "Validations d'étapes", icone: "decisions", permission: "gate.valider" },
+        { href: "/projets/validations", libelle: "Documents à valider", icone: "valider", permission: "livrable.valider" },
+        { href: "/audit", libelle: "Historique", icone: "audit", permission: "audit.lire" },
       ],
     },
     {
@@ -90,7 +90,7 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
       entrees: [
         { href: "/cellule", libelle: "Mes tâches", icone: "taches", permission: "tache.lire" },
         { href: "/cellule/temps", libelle: "Temps passé", icone: "temps", permission: "temps.saisir" },
-        { href: "/cellule/livrables", libelle: "Livrables", icone: "livrables", permission: "livrable.deposer" },
+        { href: "/cellule/livrables", libelle: "Documents & livrables", icone: "livrables", permission: "livrable.deposer" },
       ],
     },
   ],
@@ -99,10 +99,10 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
     {
       titre: "Vue Chef de cellule",
       entrees: [
-        { href: "/projets", libelle: "Projets de la cellule", icone: "projets", permission: "projet.lire" },
-        { href: "/cellule/suiveurs", libelle: "Assigner les suiveurs", icone: "suiveurs", permission: "projet.changerSuiveur" },
+        { href: "/projets", libelle: "Projets", icone: "projets", permission: "projet.lire" },
+        { href: "/cellule/suiveurs", libelle: "Répartir les projets", icone: "suiveurs", permission: "projet.changerSuiveur" },
         { href: "/projets/nouveau", libelle: "Nouveau projet (STB)", icone: "nouveau", permission: "stb.creer" },
-        { href: "/audit", libelle: "Journal d'audit", icone: "audit", permission: "audit.lire" },
+        { href: "/audit", libelle: "Historique", icone: "audit", permission: "audit.lire" },
       ],
     },
     {
@@ -110,15 +110,15 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
       entrees: [
         { href: "/cellule", libelle: "Mes tâches", icone: "taches", permission: "tache.lire" },
         { href: "/cellule/temps", libelle: "Temps passé", icone: "temps", permission: "temps.saisir" },
-        { href: "/cellule/livrables", libelle: "Livrables", icone: "livrables", permission: "livrable.deposer" },
+        { href: "/cellule/livrables", libelle: "Documents & livrables", icone: "livrables", permission: "livrable.deposer" },
       ],
     },
     {
       // Visible uniquement si le chef de cellule est aussi désigné suiveur d'un projet.
       titre: "Suivi de projet",
       entrees: [
-        { href: "/projets/decisions", libelle: "Étapes à valider", icone: "decisions", permission: "gate.valider" },
-        { href: "/projets/validations", libelle: "Livrables à valider", icone: "valider", permission: "livrable.valider" },
+        { href: "/projets/decisions", libelle: "Validations d'étapes", icone: "decisions", permission: "gate.valider" },
+        { href: "/projets/validations", libelle: "Documents à valider", icone: "valider", permission: "livrable.valider" },
       ],
     },
   ],
@@ -127,7 +127,7 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
     {
       titre: "Service administratif",
       entrees: [
-        { href: "/administratif", libelle: "Documents à valider", icone: "administratif", permission: "livrable.validerAdmin" },
+        { href: "/administratif", libelle: "Suivi des marchés", icone: "administratif", permission: "livrable.validerAdmin" },
         { href: "/projets", libelle: "Projets", icone: "projets", permission: "projet.lire" },
       ],
     },
@@ -137,22 +137,22 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
     {
       titre: "Vue Chef de département",
       entrees: [
-        { href: "/macro", libelle: "Tableau de bord", icone: "tableauBord", permission: "tableauBord.lire" },
+        { href: "/macro", libelle: "Vue d'ensemble", icone: "tableauBord", permission: "tableauBord.lire" },
         { href: "/macro/portefeuille", libelle: "Programmes & Projets", icone: "portefeuille", permission: "programme.gerer" },
-        { href: "/macro/kanban", libelle: "Kanban", icone: "kanban", permission: "tache.mettreAJour" },
-        { href: "/macro/roadmap", libelle: "Timeline", icone: "roadmap", permission: "roadmap.lire" },
+        { href: "/macro/kanban", libelle: "Tableau des tâches", icone: "kanban", permission: "tache.mettreAJour" },
+        { href: "/macro/roadmap", libelle: "Calendrier", icone: "roadmap", permission: "roadmap.lire" },
         { href: "/macro/temps-budget", libelle: "Temps & Budget", icone: "tempsBudget", permission: "programme.gerer" },
-        { href: "/macro/decisions", libelle: "Arbitrages", icone: "decisions", permission: "arbitrage.decider" },
-        { href: "/projets", libelle: "Fiches projets", icone: "projets", permission: "projet.lire" },
-        { href: "/audit", libelle: "Journal d'audit", icone: "audit", permission: "audit.lire" },
+        { href: "/macro/decisions", libelle: "Décisions", icone: "decisions", permission: "arbitrage.decider" },
+        { href: "/projets", libelle: "Tous les projets", icone: "projets", permission: "projet.lire" },
+        { href: "/audit", libelle: "Historique", icone: "audit", permission: "audit.lire" },
       ],
     },
     {
       titre: "Administration",
       entrees: [
         { href: "/admin/utilisateurs", libelle: "Utilisateurs", icone: "utilisateurs", permission: "utilisateur.lire" },
-        { href: "/admin/referentiels", libelle: "Référentiels", icone: "referentiels", permission: "referentiel.gerer" },
-        { href: "/admin/modeles", libelle: "Modèles de projet", icone: "modeles", permission: "modele.gerer" },
+        { href: "/admin/referentiels", libelle: "Listes & catégories", icone: "referentiels", permission: "referentiel.gerer" },
+        { href: "/admin/modeles", libelle: "Parcours types", icone: "modeles", permission: "modele.gerer" },
       ],
     },
   ],

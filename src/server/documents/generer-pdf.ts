@@ -89,6 +89,32 @@ function decouperLignes(texte: string, maxCars: number): string[] {
   return lignes;
 }
 
+function largeurApproxWinAnsi(s: string, taille: number): number {
+  let w = 0;
+  for (const ch of normaliserTexte(s)) {
+    if (ch === "i" || ch === "l" || ch === "I" || ch === "." || ch === "," || ch === ":" || ch === " ") {
+      w += 0.28;
+    } else if (ch >= "A" && ch <= "Z") {
+      w += 0.66;
+    } else if (ch === "W" || ch === "M") {
+      w += 0.85;
+    } else {
+      w += 0.51;
+    }
+  }
+  return w * taille;
+}
+
+function formaterPucesStb(texte: string): string[] {
+  const propre = texte.replaceAll("\r\n", "\n").trim();
+  if (!propre) return ["-"];
+  return propre
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => (l.startsWith("-") || l.startsWith("•") ? l : `- ${l}`));
+}
+
 /**
  * Génère un document PDF 1.4 A4 autonome (sans dépendance binaire externe).
  * Polices Helvetica / Helvetica-Bold en WinAnsiEncoding pour le support complet du français.
@@ -111,125 +137,255 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
     if (y - hauteur < M + 28) nouvellePage();
   };
 
-  const texte = (x: number, py: number, s: string, taille = 10, gras = false, rgb = "0.1 0.12 0.16") => {
+  const texte = (x: number, py: number, s: string, taille = 10, gras = false, rgb = "0.12 0.14 0.18") => {
     const police = gras ? "/F2" : "/F1";
     pageCourante().push(`BT ${rgb} rg ${police} ${taille} Tf 1 0 0 1 ${x.toFixed(1)} ${py.toFixed(1)} Tm (${versWinAnsi(s)}) Tj ET`);
   };
+  const texteCentre = (
+    x: number,
+    w: number,
+    py: number,
+    s: string,
+    taille = 10,
+    gras = false,
+    rgb = "0.12 0.14 0.18",
+  ) => {
+    const maxChars = Math.max(8, Math.floor((w - 10) / (taille * 0.52)));
+    const ligne = decouperLignes(s, maxChars)[0] ?? "";
+    const largeur = largeurApproxWinAnsi(ligne, taille);
+    const px = Math.max(x + 4, x + (w - largeur) / 2);
+    texte(px, py, ligne, taille, gras, rgb);
+  };
   const rect = (x: number, py: number, w: number, h: number, fillRgb: string, strokeRgb?: string) => {
     if (strokeRgb) {
-      pageCourante().push(`${fillRgb} rg ${strokeRgb} RG 0.6 w ${x.toFixed(1)} ${py.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re B`);
+      pageCourante().push(`${fillRgb} rg ${strokeRgb} RG 0.65 w ${x.toFixed(1)} ${py.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re B`);
     } else {
       pageCourante().push(`${fillRgb} rg ${x.toFixed(1)} ${py.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f`);
     }
   };
 
-  // En-tête bleu GIX
-  const headerH = 74;
-  rect(M, y - headerH, CONTENT_W, headerH, "0.118 0.227 0.373");
-  texte(M + 14, y - 22, `GIX GESTION  ·  ${doc.reference}`, 8.5, true, "0.78 0.86 0.96");
-  const titres = decouperLignes(doc.titre, 56);
-  texte(M + 14, y - 40, titres[0] ?? doc.titre, 15, true, "1 1 1");
-  texte(M + 14, y - 58, decouperLignes(doc.sousTitre, 78)[0] ?? "", 9.5, false, "0.88 0.92 0.98");
-  y -= headerH + 14;
+  if (doc.stbOfficiel) {
+    const stb = doc.stbOfficiel;
+    const BLEU_STB = "0.165 0.376 0.600"; // #2a6099 exact du modèle ODS
+    const BORD = "0.15 0.18 0.22";
+    const c1W = 166;
+    const c2W = 163;
+    const c3W = CONTENT_W - c1W - c2W;
 
-  // Badge statut + date
-  const metaHeader = [doc.badgeStatut ? `Statut : ${doc.badgeStatut}` : null, `Généré le : ${doc.dateGeneration}`]
-    .filter(Boolean)
-    .join("   |   ");
-  texte(M, y - 2, metaHeader, 8.5, true, "0.28 0.34 0.44");
-  y -= 16;
+    // Ligne 1 : SPECIFICATION TECHNIQUE DU BESOIN
+    rect(M, y - 22, CONTENT_W, 22, BLEU_STB, BORD);
+    texteCentre(M, CONTENT_W, y - 14.5, "SPECIFICATION TECHNIQUE DU BESOIN", 10.5, false, "1 1 1");
+    y -= 22;
 
-  // Avertissement optionnel (ex. point de non-retour)
-  if (doc.avertissement) {
-    const lignesAv = decouperLignes(doc.avertissement.texte, 84);
-    const boxH = 26 + lignesAv.length * 12;
-    assurerEspace(boxH + 8);
-    const coul =
-      doc.avertissement.variante === "danger"
-        ? { fill: "0.99 0.93 0.93", stroke: "0.85 0.25 0.25", text: "0.6 0.1 0.1" }
-        : doc.avertissement.variante === "succes"
-          ? { fill: "0.92 0.98 0.94", stroke: "0.16 0.62 0.38", text: "0.08 0.42 0.22" }
-          : { fill: "0.94 0.96 1", stroke: "0.24 0.45 0.82", text: "0.12 0.24 0.52" };
-    rect(M, y - boxH, CONTENT_W, boxH, coul.fill, coul.stroke);
-    texte(M + 10, y - 15, doc.avertissement.titre, 9.5, true, coul.text);
-    lignesAv.forEach((l, i) => texte(M + 10, y - 29 - i * 12, l, 8.5, false, coul.text));
-    y -= boxH + 12;
-  }
-
-  // Bloc métadonnées 2 colonnes
-  if (doc.metadonnees.length > 0) {
-    const lignesMeta = Math.ceil(doc.metadonnees.length / 2);
-    const boxH = 14 + lignesMeta * 26;
-    assurerEspace(boxH + 10);
-    rect(M, y - boxH, CONTENT_W, boxH, "0.96 0.97 0.985", "0.85 0.88 0.92");
-    doc.metadonnees.forEach((m, idx) => {
-      const col = idx % 2;
-      const row = Math.floor(idx / 2);
-      const px = M + 12 + col * (CONTENT_W / 2);
-      const py = y - 16 - row * 26;
-      texte(px, py, m.label.toUpperCase(), 7.5, true, "0.42 0.48 0.56");
-      texte(px, py - 11, decouperLignes(m.valeur, 42)[0] ?? "—", 9, false, "0.1 0.12 0.16");
-    });
-    y -= boxH + 14;
-  }
-
-  // Sections
-  for (const sec of doc.sections) {
-    assurerEspace(40);
-    rect(M, y - 18, CONTENT_W, 18, "0.92 0.945 0.98");
-    texte(M + 8, y - 13, sec.titre, 10.5, true, "0.118 0.227 0.373");
+    // Ligne 2 : NOM DU PROJET (2 col) + Date d'émission (1 col)
+    rect(M, y - 26, c1W + c2W, 26, BLEU_STB, BORD);
+    texteCentre(M, c1W + c2W, y - 17, stb.nomProjet.trim() || "NOM DU PROJET", 11.5, true, "1 1 1");
+    rect(M + c1W + c2W, y - 26, c3W, 26, BLEU_STB, BORD);
+    texteCentre(M + c1W + c2W, c3W, y - 16.5, `Date d'émission : ${stb.dateEmission || "jj/mm/aaaa"}`, 9, false, "1 1 1");
     y -= 26;
 
-    for (const para of sec.paragraphes ?? []) {
-      const lines = decouperLignes(para, 90);
-      for (const l of lines) {
-        assurerEspace(14);
-        texte(M + 4, y, l, 9.5, false);
-        y -= 13;
+    // Ligne 3 : Délai | Priorité | Budget
+    rect(M, y - 20, c1W, 20, BLEU_STB, BORD);
+    texteCentre(M, c1W, y - 13.5, "Délai", 9.5, false, "1 1 1");
+    rect(M + c1W, y - 20, c2W, 20, BLEU_STB, BORD);
+    texteCentre(M + c1W, c2W, y - 13.5, "Priorité", 9.5, false, "1 1 1");
+    rect(M + c1W + c2W, y - 20, c3W, 20, BLEU_STB, BORD);
+    texteCentre(M + c1W + c2W, c3W, y - 13.5, "Budget", 9.5, false, "1 1 1");
+    y -= 20;
+
+    // Ligne 4 : valeurs Délai | Priorité | Budget
+    rect(M, y - 22, c1W, 22, "1 1 1", BORD);
+    texteCentre(M, c1W, y - 14.5, stb.delai, 9.5, false);
+    rect(M + c1W, y - 22, c2W, 22, "1 1 1", BORD);
+    texteCentre(M + c1W, c2W, y - 14.5, stb.priorite, 9.5, false);
+    rect(M + c1W + c2W, y - 22, c3W, 22, "1 1 1", BORD);
+    if (stb.budget) texteCentre(M + c1W + c2W, c3W, y - 14.5, stb.budget, 9.5, false);
+    y -= 22;
+
+    // Ligne 5 : Division | Spécialité | POC
+    rect(M, y - 20, c1W, 20, BLEU_STB, BORD);
+    texteCentre(M, c1W, y - 13.5, "Division", 9.5, false, "1 1 1");
+    rect(M + c1W, y - 20, c2W, 20, BLEU_STB, BORD);
+    texteCentre(M + c1W, c2W, y - 13.5, "Spécialité", 9.5, false, "1 1 1");
+    rect(M + c1W + c2W, y - 20, c3W, 20, BLEU_STB, BORD);
+    texteCentre(M + c1W + c2W, c3W, y - 13.5, "POC", 9.5, false, "1 1 1");
+    y -= 20;
+
+    // Ligne 6 : valeurs Division | Spécialité | POC
+    rect(M, y - 22, c1W, 22, "1 1 1", BORD);
+    texteCentre(M, c1W, y - 14.5, stb.division, 9.5, false);
+    rect(M + c1W, y - 22, c2W, 22, "1 1 1", BORD);
+    texteCentre(M + c1W, c2W, y - 14.5, stb.specialite, 9.5, false);
+    rect(M + c1W + c2W, y - 22, c3W, 22, "1 1 1", BORD);
+    texteCentre(M + c1W + c2W, c3W, y - 14.5, stb.poc, 9.5, false);
+    y -= 22;
+
+    // Ligne 7 : grand cadre blanc du corps STB (avec pagination propre si texte long)
+    const basCadre = M + 8;
+    const dessinerCadrePage = (hautY: number) => {
+      rect(M, basCadre, CONTENT_W, hautY - basCadre, "1 1 1", BORD);
+    };
+    dessinerCadrePage(y);
+    y -= 18;
+
+    const ecrireLigneCorps = (s: string, italiqueOuTitre: boolean) => {
+      if (y < basCadre + 18) {
+        nouvellePage();
+        dessinerCadrePage(H - M);
+        y = H - M - 18;
+      }
+      texte(
+        M + 10,
+        y,
+        s,
+        9.5,
+        italiqueOuTitre,
+        italiqueOuTitre ? "0.24 0.28 0.34" : "0.14 0.16 0.2",
+      );
+      y -= 14;
+    };
+
+    const ecrireParagrapheWrap = (ligne: string) => {
+      const decoupe = decouperLignes(ligne, 88);
+      for (const l of decoupe) ecrireLigneCorps(l, false);
+    };
+
+    ecrireLigneCorps("CAS USAGE :", true);
+    for (const l of formaterPucesStb(stb.casUsage)) ecrireParagrapheWrap(l);
+    y -= 10;
+
+    ecrireLigneCorps("CONTRAINTES :", true);
+    for (const l of formaterPucesStb(stb.contraintes)) ecrireParagrapheWrap(l);
+    y -= 10;
+
+    ecrireLigneCorps("DEVELOPPEMENT :", true);
+    for (const [tag, val] of [
+      ["P1", stb.developpementP1],
+      ["P2", stb.developpementP2],
+      ["P3", stb.developpementP3],
+    ] as const) {
+      const contenu = val.replaceAll("\r\n", "\n").trim();
+      if (!contenu) {
+        ecrireLigneCorps(`${tag} :`, false);
+      } else {
+        const sousLignes = decouperLignes(`${tag} : ${contenu}`, 88);
+        for (const sl of sousLignes) ecrireLigneCorps(sl, false);
       }
       y -= 4;
-    }
-
-    for (const ch of sec.champs ?? []) {
-      const lines = decouperLignes(ch.valeur, 88);
-      assurerEspace(16 + lines.length * 13);
-      texte(M + 4, y, `${ch.label} :`, 9, true, "0.25 0.31 0.4");
-      y -= 13;
-      for (const l of lines) {
-        assurerEspace(14);
-        texte(M + 10, y, l, 9.5, false);
-        y -= 13;
-      }
-      y -= 4;
-    }
-
-    if (sec.tableau && sec.tableau.entetes.length > 0) {
-      const n = sec.tableau.entetes.length;
-      const colW = CONTENT_W / n;
-      const maxChars = Math.max(10, Math.floor((colW - 8) / 4.8));
-      assurerEspace(26);
-      rect(M, y - 18, CONTENT_W, 18, "0.18 0.27 0.42");
-      sec.tableau.entetes.forEach((ent, ci) => {
-        texte(M + 5 + ci * colW, y - 12, decouperLignes(ent, maxChars)[0] ?? ent, 8, true, "1 1 1");
-      });
-      y -= 18;
-
-      sec.tableau.lignes.forEach((row, ri) => {
-        const wrappedCols = row.map((cell) => decouperLignes(cell ?? "", maxChars).slice(0, 4));
-        const maxLines = Math.max(1, ...wrappedCols.map((c) => c.length));
-        const rowH = 8 + maxLines * 11;
-        assurerEspace(rowH + 4);
-        rect(M, y - rowH, CONTENT_W, rowH, ri % 2 === 0 ? "1 1 1" : "0.97 0.98 0.99", "0.86 0.89 0.93");
-        wrappedCols.forEach((cellLines, ci) => {
-          cellLines.forEach((cl, li) => {
-            texte(M + 5 + ci * colW, y - 11 - li * 11, cl, 8, false, "0.12 0.15 0.2");
-          });
-        });
-        y -= rowH;
-      });
-      y -= 8;
     }
     y -= 6;
+
+    ecrireLigneCorps("DIVERS :", true);
+    for (const l of formaterPucesStb(stb.divers)) ecrireParagrapheWrap(l);
+  } else {
+    // En-tête bleu ardoise sobre GIX
+    const headerH = 74;
+    rect(M, y - headerH, CONTENT_W, headerH, "0.165 0.329 0.510");
+    texte(M + 14, y - 22, `GIX GESTION  ·  ${doc.reference}`, 8.5, true, "0.82 0.88 0.96");
+    const titres = decouperLignes(doc.titre, 56);
+    texte(M + 14, y - 40, titres[0] ?? doc.titre, 15, true, "1 1 1");
+    texte(M + 14, y - 58, decouperLignes(doc.sousTitre, 78)[0] ?? "", 9.5, false, "0.88 0.92 0.98");
+    y -= headerH + 14;
+
+    // Badge statut + date
+    const metaHeader = [doc.badgeStatut ? `Statut : ${doc.badgeStatut}` : null, `Généré le : ${doc.dateGeneration}`]
+      .filter(Boolean)
+      .join("   |   ");
+    texte(M, y - 2, metaHeader, 8.5, true, "0.28 0.34 0.44");
+    y -= 16;
+
+    // Avertissement optionnel (ex. point de non-retour)
+    if (doc.avertissement) {
+      const lignesAv = decouperLignes(doc.avertissement.texte, 84);
+      const boxH = 26 + lignesAv.length * 12;
+      assurerEspace(boxH + 8);
+      const coul =
+        doc.avertissement.variante === "danger"
+          ? { fill: "0.99 0.94 0.94", stroke: "0.78 0.28 0.28", text: "0.55 0.14 0.14" }
+          : doc.avertissement.variante === "succes"
+            ? { fill: "0.93 0.98 0.95", stroke: "0.16 0.56 0.35", text: "0.08 0.40 0.22" }
+            : { fill: "0.94 0.96 0.99", stroke: "0.24 0.42 0.72", text: "0.14 0.24 0.48" };
+      rect(M, y - boxH, CONTENT_W, boxH, coul.fill, coul.stroke);
+      texte(M + 10, y - 15, doc.avertissement.titre, 9.5, true, coul.text);
+      lignesAv.forEach((l, i) => texte(M + 10, y - 29 - i * 12, l, 8.5, false, coul.text));
+      y -= boxH + 12;
+    }
+
+    // Bloc métadonnées 2 colonnes
+    if (doc.metadonnees.length > 0) {
+      const lignesMeta = Math.ceil(doc.metadonnees.length / 2);
+      const boxH = 14 + lignesMeta * 26;
+      assurerEspace(boxH + 10);
+      rect(M, y - boxH, CONTENT_W, boxH, "0.96 0.97 0.985", "0.85 0.88 0.92");
+      doc.metadonnees.forEach((m, idx) => {
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const px = M + 12 + col * (CONTENT_W / 2);
+        const py = y - 16 - row * 26;
+        texte(px, py, m.label.toUpperCase(), 7.5, true, "0.42 0.48 0.56");
+        texte(px, py - 11, decouperLignes(m.valeur, 42)[0] ?? "—", 9, false, "0.1 0.12 0.16");
+      });
+      y -= boxH + 14;
+    }
+
+    // Sections
+    for (const sec of doc.sections) {
+      assurerEspace(40);
+      rect(M, y - 18, CONTENT_W, 18, "0.93 0.95 0.98");
+      texte(M + 8, y - 13, sec.titre, 10.5, true, "0.165 0.329 0.510");
+      y -= 26;
+
+      for (const para of sec.paragraphes ?? []) {
+        const lines = decouperLignes(para, 90);
+        for (const l of lines) {
+          assurerEspace(14);
+          texte(M + 4, y, l, 9.5, false);
+          y -= 13;
+        }
+        y -= 4;
+      }
+
+      for (const ch of sec.champs ?? []) {
+        const lines = decouperLignes(ch.valeur, 88);
+        assurerEspace(16 + lines.length * 13);
+        texte(M + 4, y, `${ch.label} :`, 9, true, "0.25 0.31 0.4");
+        y -= 13;
+        for (const l of lines) {
+          assurerEspace(14);
+          texte(M + 10, y, l, 9.5, false);
+          y -= 13;
+        }
+        y -= 4;
+      }
+
+      if (sec.tableau && sec.tableau.entetes.length > 0) {
+        const n = sec.tableau.entetes.length;
+        const colW = CONTENT_W / n;
+        const maxChars = Math.max(10, Math.floor((colW - 8) / 4.8));
+        assurerEspace(26);
+        rect(M, y - 18, CONTENT_W, 18, "0.20 0.31 0.46");
+        sec.tableau.entetes.forEach((ent, ci) => {
+          texte(M + 5 + ci * colW, y - 12, decouperLignes(ent, maxChars)[0] ?? ent, 8, true, "1 1 1");
+        });
+        y -= 18;
+
+        sec.tableau.lignes.forEach((row, ri) => {
+          const wrappedCols = row.map((cell) => decouperLignes(cell ?? "", maxChars).slice(0, 4));
+          const maxLines = Math.max(1, ...wrappedCols.map((c) => c.length));
+          const rowH = 8 + maxLines * 11;
+          assurerEspace(rowH + 4);
+          rect(M, y - rowH, CONTENT_W, rowH, ri % 2 === 0 ? "1 1 1" : "0.97 0.98 0.99", "0.86 0.89 0.93");
+          wrappedCols.forEach((cellLines, ci) => {
+            cellLines.forEach((cl, li) => {
+              texte(M + 5 + ci * colW, y - 11 - li * 11, cl, 8, false, "0.12 0.15 0.2");
+            });
+          });
+          y -= rowH;
+        });
+        y -= 8;
+      }
+      y -= 6;
+    }
   }
 
   // Pied de page sur chaque page

@@ -88,34 +88,39 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     expect(optsLea.peutChoisirSuiveur).toBe(false);
     expect((await obtenirOptionsSTB(julien)).cellules.map((c) => c.id)).toEqual(["cel_dev"]);
     await expect(obtenirOptionsSTB(sa)).rejects.toThrow(AccesRefuseError);
+    const stbBase = {
+      dateEmission: "2026-12-08" as string | null,
+      delai: "< 18 mois" as const,
+      priorite: "P2" as const,
+      budget: "15 000 €",
+      division: "Technique",
+      specialite: "Baguettes",
+      poc: "L. Garnier",
+      casUsage: "Exécuter la suite de tests automatisés à chaque fusion.",
+      contraintes: "Exécution interne",
+      developpementP1: "Exécution automatique des tests unitaires.",
+      developpementP2: "Rapport de couverture.",
+      developpementP3: "",
+      divers: "",
+    };
+
     await expect(
       soumettreNouveauBesoinSTB(lea, {
+        ...stbBase,
         nom: "Projet hors cellule membre",
         celluleId: "cel_data",
-        serviceDemandeur: "Cellule",
-        contexte: "",
-        besoinFonctionnel: "Un membre ne peut pas créer dans une autre cellule.",
-        utilisateursCibles: "",
-        contraintesTechniques: "",
-        urgence: "NORMALE",
-        dateSouhaitee: null,
+        casUsage: "Un membre ne peut pas créer dans une autre cellule.",
       }),
     ).rejects.toThrow(AccesRefuseError);
 
     // Un membre de cellule peut créer un projet/STB dans sa cellule : il devient porteur et seul éditeur de la STB (même s'il tente de s'auto-désigner suiveur)
     const chefDep = await sessionDe(repos, "usr_chef_dep");
     const { projetId: idMembre } = await soumettreNouveauBesoinSTB(lea, {
+      ...stbBase,
       nom: "Automatisation tests unitaires",
       celluleId: "cel_dev",
       programmeId: "prg_si",
       suiveurId: "usr_mbr_dev1",
-      serviceDemandeur: "Cellule Développement",
-      contexte: "Gain de fiabilité sur les livraisons",
-      besoinFonctionnel: "Exécuter la suite de tests automatisés à chaque fusion.",
-      utilisateursCibles: "Développeurs de la cellule",
-      contraintesTechniques: "Exécution interne",
-      urgence: "NORMALE",
-      dateSouhaitee: null,
     });
     const projMembre = await repos.projets.trouverParId(idMembre);
     expect(projMembre?.porteurId).toBe("usr_mbr_dev1");
@@ -123,25 +128,15 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     const leaApres = await sessionDe(repos, "usr_mbr_dev1");
     expect((await obtenirParcoursProjet(leaApres, idMembre)).droitsParcours.peutEditerSTB).toBe(true);
     await enregistrerSTB(leaApres, idMembre, {
-      serviceDemandeur: "Cellule Développement",
-      contexte: "Précision par Léa (porteur)",
-      besoinFonctionnel: "Exécuter la suite de tests automatisés à chaque fusion.",
-      utilisateursCibles: "Développeurs",
-      contraintesTechniques: "Exécution interne",
-      urgence: "NORMALE",
-      dateSouhaitee: null,
+      ...stbBase,
+      divers: "Précision par Léa (porteur)",
     });
     for (const tiers of [julien, chefDev, sa, chefDep]) {
       expect((await obtenirParcoursProjet(tiers, idMembre)).droitsParcours.peutEditerSTB).toBe(false);
       await expect(
         enregistrerSTB(tiers, idMembre, {
-          serviceDemandeur: "Tiers",
-          contexte: "",
-          besoinFonctionnel: "Tentative non autorisée sur STB de Léa.",
-          utilisateursCibles: "",
-          contraintesTechniques: "",
-          urgence: "NORMALE",
-          dateSouhaitee: null,
+          ...stbBase,
+          casUsage: "Tentative non autorisée sur STB de Léa.",
         }),
       ).rejects.toThrow(AccesRefuseError);
     }
@@ -149,31 +144,22 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     // Le chef de cellule peut désigner un suiveur actif de sa cellule dès la création STB (refus si autre cellule)
     await expect(
       soumettreNouveauBesoinSTB(chefDev, {
+        ...stbBase,
         nom: "Projet suiveur invalide",
         celluleId: "cel_dev",
         suiveurId: "usr_mbr_data",
-        serviceDemandeur: "Cellule Développement",
-        contexte: "",
-        besoinFonctionnel: "Test de contrôle de cellule sur le suiveur choisi.",
-        utilisateursCibles: "",
-        contraintesTechniques: "",
-        urgence: "NORMALE",
-        dateSouhaitee: null,
+        casUsage: "Test de contrôle de cellule sur le suiveur choisi.",
       }),
     ).rejects.toThrow(RegleMetierError);
 
     const { projetId: idChef } = await soumettreNouveauBesoinSTB(chefDev, {
+      ...stbBase,
       nom: "Portail qualité interne",
       celluleId: "cel_dev",
       programmeId: "prg_si",
       suiveurId: "usr_mbr_dev2",
-      serviceDemandeur: "Cellule Développement",
-      contexte: "Suivi qualité",
-      besoinFonctionnel: "Centraliser les revues de code et indicateurs de test.",
-      utilisateursCibles: "Développeurs",
-      contraintesTechniques: "Hébergement interne",
-      urgence: "NORMALE",
-      dateSouhaitee: null,
+      casUsage: "Centraliser les revues de code et indicateurs de test.",
+      contraintes: "Hébergement interne",
     });
     const projChef = await repos.projets.trouverParId(idChef);
     expect(projChef?.porteurId).toBe("usr_chef_dev");
@@ -184,13 +170,19 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
       celluleId: "cel_dev",
       programmeId: "prg_si",
       modeleId: "mod_standard",
-      serviceDemandeur: "Atelier Maintenance",
-      contexte: "Les opérateurs perdent 15 minutes par prise de poste à saisir leurs fiches papier.",
-      besoinFonctionnel: "Déployer une borne tactile de pointage et de remontée d'incidents reliée à l'intranet.",
-      utilisateursCibles: "45 opérateurs d'atelier répartis sur 3 équipes",
-      contraintesTechniques: "Écran utilisable avec gants, hébergement 100% interne.",
-      urgence: "PRIORITAIRE",
-      dateSouhaitee: "2027-06-30",
+      dateEmission: "2026-12-08",
+      delai: "< 18 mois",
+      priorite: "P1",
+      budget: "28 000 €",
+      division: "Administration",
+      specialite: "Pains au raison",
+      poc: "A. Mercier",
+      casUsage: "Déployer une borne tactile de pointage et de remontée d'incidents reliée à l'intranet pour 45 opérateurs.",
+      contraintes: "Écran utilisable avec gants, hébergement 100% interne.",
+      developpementP1: "Pointage opérateur par badge et saisie rapide d'incident.",
+      developpementP2: "Tableau récapitulatif chef d'équipe.",
+      developpementP3: "",
+      divers: "",
     });
 
     const projet = await repos.projets.trouverParId(projetId);
@@ -201,7 +193,7 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     const op1Apres = await sessionDe(repos, "usr_porteur_op1");
     const vue = await obtenirParcoursProjet(op1Apres, projetId);
     expect(vue.parcours.stb.soumis).toBe(true);
-    expect(vue.parcours.stb.serviceDemandeur).toBe("Atelier Maintenance");
+    expect(vue.parcours.stb.division).toBe("Administration");
     expect(vue.droitsParcours.peutEditerSTB).toBe(true);
     expect(vue.droitsParcours.peutEditerCDC).toBe(false);
     expect(vue.droitsParcours.peutTelechargerFicheDescriptive).toBe(false);
@@ -231,13 +223,19 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     const ines = await sessionDe(repos, "usr_mbr_infra");
 
     const stbPayload = {
-      serviceDemandeur: "Maintenance",
-      contexte: "Contexte mis à jour",
-      besoinFonctionnel: "Besoin fonctionnel suffisamment détaillé pour validation.",
-      utilisateursCibles: "Opérateurs terrain",
-      contraintesTechniques: "Hébergement interne",
-      urgence: "PRIORITAIRE" as const,
-      dateSouhaitee: "2027-09-01",
+      dateEmission: "2026-12-08" as string | null,
+      delai: "< 18 mois" as const,
+      priorite: "P1" as const,
+      budget: "22 000 €",
+      division: "Technique",
+      specialite: "Chaussons aux pommes",
+      poc: "A. Mercier",
+      casUsage: "Besoin fonctionnel suffisamment détaillé pour validation.",
+      contraintes: "Hébergement interne",
+      developpementP1: "Socle de traçabilité.",
+      developpementP2: "Exports PDF.",
+      developpementP3: "",
+      divers: "",
     };
 
     // 1 & 2. Sur un projet déposé par op1, seul op1 peut modifier la STB ; tous les autres rôles sont en lecture seule
@@ -249,7 +247,7 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     });
     const op1Apres = await sessionDe(repos, "usr_porteur_op1");
     expect((await obtenirParcoursProjet(op1Apres, idOp)).droitsParcours.peutEditerSTB).toBe(true);
-    await enregistrerSTB(op1Apres, idOp, { ...stbPayload, contexte: "Précision opérateur" });
+    await enregistrerSTB(op1Apres, idOp, { ...stbPayload, divers: "Précision opérateur" });
 
     for (const s of [lea, julien, chefDev, sa, chefDep]) {
       const vue = await obtenirParcoursProjet(s, idOp);
@@ -274,7 +272,7 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     expect((await repos.projets.trouverParId(idChefStb))?.porteurId).toBe("usr_chef_dev");
     const chefApres1 = await sessionDe(repos, "usr_chef_dev");
     expect((await obtenirParcoursProjet(chefApres1, idChefStb)).droitsParcours.peutEditerSTB).toBe(true);
-    await enregistrerSTB(chefApres1, idChefStb, { ...stbPayload, contexte: "Maj chef STB" });
+    await enregistrerSTB(chefApres1, idChefStb, { ...stbPayload, divers: "Maj chef STB" });
     for (const autre of [lea, julien]) {
       expect((await obtenirParcoursProjet(autre, idChefStb)).droitsParcours.peutEditerSTB).toBe(false);
       await expect(enregistrerSTB(autre, idChefStb, stbPayload)).rejects.toThrow(AccesRefuseError);
@@ -357,13 +355,19 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
       nom: "Système d'étiquetage logistique",
       celluleId: "cel_dev",
       programmeId: "prg_si",
-      serviceDemandeur: "Logistique",
-      contexte: "Remplacement des imprimantes thermiques obsolètes.",
-      besoinFonctionnel: "Imprimer les étiquettes de colis avec code-barres 2D depuis l'ERP interne.",
-      utilisateursCibles: "20 préparateurs de commandes",
-      contraintesTechniques: "Résistance humidité entrepôt.",
-      urgence: "NORMALE",
-      dateSouhaitee: "2027-05-01",
+      dateEmission: "2026-12-08",
+      delai: "< 18 mois",
+      priorite: "P2",
+      budget: "",
+      division: "Vente",
+      specialite: "",
+      poc: "A. Mercier",
+      casUsage: "Imprimer les étiquettes de colis avec code-barres 2D depuis l'ERP interne pour 20 préparateurs.",
+      contraintes: "Résistance humidité entrepôt.",
+      developpementP1: "Impression étiquettes 2D depuis l'ERP.",
+      developpementP2: "",
+      developpementP3: "",
+      divers: "",
     });
 
     // La SA ne peut pas rédiger le CCTP ; la cellule ne peut pas valider côté SA
@@ -685,17 +689,48 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     expect(verifierChaineAudit(await repos.audit.listerChronologique())).toMatchObject({ integre: true });
   });
 
-  it("génération documentaire PDF & LibreOffice (.odt) pour les 7 types et RBAC Fiche descriptive", async () => {
+  it("génération documentaire PDF, LibreOffice (.odt / .ods STB) et RBAC Fiche descriptive", async () => {
     const lea = await sessionDe(repos, "usr_mbr_dev1");
     const op1 = await sessionDe(repos, "usr_porteur_op1"); // porteur de prj_portail
     const sa = await sessionDe(repos, "usr_admin_srv");
 
-    // Porteur : peut télécharger la STB de son projet, mais PAS la fiche descriptive cellule
+    // Porteur : peut télécharger la STB de son projet (PDF & ODS), mais PAS la fiche descriptive cellule
     const stbOp = await genererDocumentProjet(op1, "prj_portail", TypeDocumentGenere.STB, "pdf");
-    expect(Buffer.from(stbOp.bytes).subarray(0, 8).toString("ascii")).toBe("%PDF-1.4");
+    const texteStbPdf = Buffer.from(stbOp.bytes).toString("latin1");
+    expect(texteStbPdf.startsWith("%PDF-1.4")).toBe(true);
+    expect(texteStbPdf).toContain("SPECIFICATION TECHNIQUE DU BESOIN");
+    expect(texteStbPdf).toContain("Portail collaborateurs");
+    expect(texteStbPdf).toContain("Administration");
     await expect(
       genererDocumentProjet(op1, "prj_portail", TypeDocumentGenere.FICHE_DESCRIPTIVE, "pdf"),
     ).rejects.toThrow(AccesRefuseError);
+
+    // Export officiel STB en LibreOffice Calc (.ods) basé sur STB_MODELE_BOULANGIX.ods
+    const stbOds = await genererDocumentProjet(op1, "prj_portail", TypeDocumentGenere.STB, "ods");
+    expect(stbOds.mime).toBe("application/vnd.oasis.opendocument.spreadsheet");
+    expect(stbOds.nomFichier).toMatch(/\.ods$/);
+    const entreesOds = lireEntreesZip(stbOds.bytes);
+    expect(entreesOds[0]?.name).toBe("mimetype");
+    expect(entreesOds[0]?.method).toBe(0);
+    expect(entreesOds[0]?.content).toBe("application/vnd.oasis.opendocument.spreadsheet");
+    const nomsOds = entreesOds.map((e) => e.name);
+    expect(nomsOds).toContain("Pictures/1000000100000800000008001C471E31.png");
+    expect(nomsOds).toContain("styles.xml");
+    expect(nomsOds).toContain("META-INF/manifest.xml");
+    const contentOds = entreesOds.find((e) => e.name === "content.xml")!.content;
+    expect(contentOds).toContain("Portail collaborateurs");
+    expect(contentOds).toContain("Administration");
+    expect(contentOds).toContain("A. Mercier");
+    expect(contentOds).toContain("Regrouper 6 intranets");
+    expect(contentOds).toContain("val1");
+    expect(contentOds).toContain("val2");
+    expect(contentOds).toContain("val3");
+    expect(contentOds).toContain("val4");
+
+    // Le format .ods est refusé pour les autres types de documents
+    await expect(
+      genererDocumentProjet(lea, "prj_portail", TypeDocumentGenere.CDC, "ods"),
+    ).rejects.toThrow(RegleMetierError);
 
     // SA et Cellule peuvent télécharger la Fiche descriptive
     const ficheSA = await genererDocumentProjet(sa, "prj_portail", TypeDocumentGenere.FICHE_DESCRIPTIVE, "odt");

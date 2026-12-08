@@ -25,7 +25,7 @@ export function AppShell({ utilisateur, contexte, nonLues, children }: { utilisa
         </div>
       </aside>
       <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b bg-card/95 px-4 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border/70 bg-background/85 px-5 backdrop-blur sm:px-8">
           <div className="flex items-center gap-2">
             <MenuMobile sections={sections} />
             <span className="lg:hidden">
@@ -34,7 +34,7 @@ export function AppShell({ utilisateur, contexte, nonLues, children }: { utilisa
           </div>
           <MenuUtilisateur utilisateur={utilisateur} nonLues={nonLues} />
         </header>
-        <main id="contenu" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:py-8">
+        <main id="contenu" className="mx-auto w-full max-w-6xl flex-1 px-5 py-7 sm:px-8 lg:py-9">
           {children}
         </main>
       </div>

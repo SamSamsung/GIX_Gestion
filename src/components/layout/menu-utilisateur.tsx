@@ -12,7 +12,7 @@ export function MenuUtilisateur({ utilisateur, nonLues }: { utilisateur: Utilisa
         <Link href="/notifications" aria-label={nonLues ? `Notifications : ${nonLues} non lue${nonLues > 1 ? "s" : ""}` : "Notifications"}>
           <Bell />
           {nonLues > 0 && (
-            <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-4 text-white" aria-hidden>
+            <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-foreground" aria-hidden>
               {nonLues > 9 ? "9+" : nonLues}
             </span>
           )}

@@ -38,46 +38,77 @@ export interface ContexteDocument {
   porteurNom?: string | null;
 }
 
+function formaterDateSlash(iso: string | null | undefined): string {
+  if (!iso) return "jj/mm/aaaa";
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return "jj/mm/aaaa";
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
 export function construireDocumentSTB(
   ctx: ContexteDocument,
   stb: DossierParcours["stb"],
 ): DocumentModele {
+  const dateEmission = formaterDateSlash(stb.dateEmission ?? stb.soumisLe ?? aujourdhuiISO());
+  const poc = stb.poc.trim() || ctx.porteurNom?.trim() || "";
+  const devTexte = [
+    `P1 : ${v(stb.developpementP1, "—")}`,
+    `P2 : ${v(stb.developpementP2, "—")}`,
+    `P3 : ${v(stb.developpementP3, "—")}`,
+  ].join("\n");
+
   return {
     type: TypeDocumentGenere.STB,
-    titre: "Spécification Technique de Besoin (STB)",
+    titre: "SPECIFICATION TECHNIQUE DU BESOIN",
     sousTitre: `${ctx.projetCode} — ${ctx.projetNom}`,
     reference: `STB-${ctx.projetCode}`,
     dateGeneration: aujourdhuiISO(),
     badgeStatut: stb.soumis ? "STB soumise" : "Brouillon",
+    stbOfficiel: {
+      nomProjet: ctx.projetNom,
+      dateEmission,
+      delai: stb.delai,
+      priorite: stb.priorite,
+      budget: stb.budget.trim(),
+      division: stb.division.trim(),
+      specialite: stb.specialite.trim(),
+      poc,
+      casUsage: stb.casUsage.trim(),
+      contraintes: stb.contraintes.trim(),
+      developpementP1: stb.developpementP1.trim(),
+      developpementP2: stb.developpementP2.trim(),
+      developpementP3: stb.developpementP3.trim(),
+      divers: stb.divers.trim(),
+    },
     metadonnees: [
-      { label: "Projet", valeur: `${ctx.projetCode} · ${ctx.projetNom}` },
-      { label: "Cellule destinataire", valeur: ctx.celluleNom },
-      { label: "Porteur de projet", valeur: v(ctx.porteurNom, "Non précisé") },
-      { label: "Service demandeur", valeur: v(stb.serviceDemandeur) },
-      { label: "Urgence", valeur: stb.urgence },
-      { label: "Échéance souhaitée", valeur: stb.dateSouhaitee ? formaterDate(stb.dateSouhaitee) : "Non définie" },
+      { label: "Nom du projet", valeur: ctx.projetNom },
+      { label: "Date d'émission", valeur: dateEmission },
+      { label: "Délai", valeur: stb.delai },
+      { label: "Priorité", valeur: stb.priorite },
+      { label: "Budget", valeur: v(stb.budget) },
+      { label: "Division", valeur: v(stb.division) },
+      { label: "Spécialité", valeur: v(stb.specialite) },
+      { label: "POC", valeur: v(poc) },
     ],
     sections: [
       {
-        titre: "1. Contexte et justification de la demande",
-        champs: [
-          { label: "Contexte opérationnel", valeur: v(stb.contexte) },
-          { label: "Utilisateurs cibles", valeur: v(stb.utilisateursCibles) },
-        ],
+        titre: "Cas d'usage",
+        paragraphes: [v(stb.casUsage)],
       },
       {
-        titre: "2. Expression du besoin fonctionnel",
-        paragraphes: [v(stb.besoinFonctionnel)],
+        titre: "Contraintes",
+        paragraphes: [v(stb.contraintes, "Aucune contrainte signalée")],
       },
       {
-        titre: "3. Contraintes et exigences particulières",
-        champs: [
-          { label: "Contraintes techniques / terrain", valeur: v(stb.contraintesTechniques, "Aucune contrainte particulière signalée") },
-          { label: "Date de soumission", valeur: stb.soumisLe ? formaterDate(stb.soumisLe) : "En attente de soumission" },
-        ],
+        titre: "Développement",
+        paragraphes: [devTexte],
+      },
+      {
+        titre: "Divers",
+        paragraphes: [v(stb.divers, "—")],
       },
     ],
-    piedDePage: `GIX Gestion · ${ctx.projetCode} · Spécification Technique de Besoin`,
+    piedDePage: `GIX Gestion · ${ctx.projetCode} · Spécification Technique du Besoin`,
   };
 }
 
@@ -459,9 +490,16 @@ export function construireDocumentFicheDescriptive(
         titre: "1. Identité et besoin initial (STB)",
         champs: [
           { label: "Description", valeur: v(projet.description) },
-          { label: "Service demandeur", valeur: v(parcours.stb.serviceDemandeur) },
-          { label: "Besoin fonctionnel (STB)", valeur: v(parcours.stb.besoinFonctionnel, projet.objectifs) },
-          { label: "Utilisateurs cibles", valeur: v(parcours.stb.utilisateursCibles, projet.beneficiaires) },
+          {
+            label: "Division / Spécialité",
+            valeur: [parcours.stb.division.trim(), parcours.stb.specialite.trim()].filter(Boolean).join(" — ") || "Non renseigné",
+          },
+          {
+            label: "Délai / Priorité / POC",
+            valeur: `${parcours.stb.delai} · ${parcours.stb.priorite}${parcours.stb.poc.trim() ? ` · POC : ${parcours.stb.poc.trim()}` : ""}`,
+          },
+          { label: "Cas d'usage (STB)", valeur: v(parcours.stb.casUsage, projet.objectifs) },
+          { label: "Développement P1", valeur: v(parcours.stb.developpementP1, projet.objectifs) },
         ],
       },
       {

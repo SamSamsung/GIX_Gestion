@@ -20,8 +20,10 @@ import {
   peutExercer,
   type Centimes,
   type CritereTestObjectif,
+  type DelaiSTB,
   type DossierParcours,
   type Id,
+  type PrioriteSTB,
   type Projet,
   type QuestionTestSubjectif,
   type ReponseTestSubjectif,
@@ -42,6 +44,7 @@ import type { DocumentModele } from "@/lib/documents/types";
 import { ressourceProjet } from "@/server/access/perimetre";
 import { AccesRefuseError, verifierAcces, type Session } from "@/server/access/session";
 import { getRepositories } from "@/server/data";
+import { genererStbOds } from "@/server/documents/generer-ods";
 import { genererOdt } from "@/server/documents/generer-odt";
 import { genererPdf } from "@/server/documents/generer-pdf";
 import { journaliser } from "./audit";
@@ -224,22 +227,29 @@ export interface DonneesCreationSTB {
   programmeId?: Id | null;
   modeleId?: Id | null;
   suiveurId?: Id | null;
-  serviceDemandeur: string;
-  contexte: string;
-  besoinFonctionnel: string;
-  utilisateursCibles: string;
-  contraintesTechniques: string;
-  urgence: "NORMALE" | "PRIORITAIRE" | "CRITIQUE";
-  dateSouhaitee: string | null;
+  dateEmission: string | null;
+  delai: DelaiSTB;
+  priorite: PrioriteSTB;
+  budget: string;
+  division: string;
+  specialite: string;
+  poc: string;
+  casUsage: string;
+  contraintes: string;
+  developpementP1: string;
+  developpementP2: string;
+  developpementP3: string;
+  divers: string;
 }
 
 export async function soumettreNouveauBesoinSTB(session: Session, d: DonneesCreationSTB): Promise<{ projetId: Id }> {
   verifierAcces(session, "stb.creer", { celluleId: d.celluleId, programmeId: d.programmeId ?? null });
   const repos = getRepositories();
   const nom = d.nom.trim();
-  if (nom.length < 3) throw new RegleMetierError("Donnez un titre au projet (au moins 3 caractères).");
-  if (d.besoinFonctionnel.trim().length < 10) {
-    throw new RegleMetierError("Décrivez le besoin fonctionnel dans la STB (au moins 10 caractères).");
+  if (nom.length < 3) throw new RegleMetierError("Donnez un nom au projet (au moins 3 caractères).");
+  if (d.division.trim().length < 2) throw new RegleMetierError("Indiquez la division concernée.");
+  if (d.casUsage.trim().length < 5) {
+    throw new RegleMetierError("Décrivez le cas d'usage dans la STB (au moins 5 caractères).");
   }
 
   const [cellule, modeles, existants, membresCellule, types] = await Promise.all([
@@ -287,7 +297,7 @@ export async function soumettreNouveauBesoinSTB(session: Session, d: DonneesCrea
     modeleId: modele.id,
     code: `PRJ-${String(numero).padStart(3, "0")}`,
     nom,
-    description: d.contexte.trim(),
+    description: d.casUsage.trim(),
     suiveurId: suiveur.id,
     porteurId: session.utilisateur.id,
     celluleId: d.celluleId,
@@ -296,13 +306,13 @@ export async function soumettreNouveauBesoinSTB(session: Session, d: DonneesCrea
     couleur: PALETTE_COULEURS[(numero - 1) % PALETTE_COULEURS.length]!,
     url: null,
     ordre,
-    objectifs: d.besoinFonctionnel.trim(),
+    objectifs: d.developpementP1.trim() || d.casUsage.trim(),
     perimetre: "",
     horsPerimetre: "",
-    beneficiaires: d.utilisateursCibles.trim(),
-    hypothesesContraintes: d.contraintesTechniques.trim(),
+    beneficiaires: [d.division.trim(), d.specialite.trim()].filter(Boolean).join(" · "),
+    hypothesesContraintes: d.contraintes.trim(),
     dateDebut: null,
-    dateFin: d.dateSouhaitee || null,
+    dateFin: null,
     budgetTotal: null,
     reference: null,
     checklist: {},
@@ -356,13 +366,19 @@ export async function soumettreNouveauBesoinSTB(session: Session, d: DonneesCrea
       soumis: true,
       soumisParId: session.utilisateur.id,
       soumisLe: maintenant,
-      serviceDemandeur: d.serviceDemandeur.trim(),
-      contexte: d.contexte.trim(),
-      besoinFonctionnel: d.besoinFonctionnel.trim(),
-      utilisateursCibles: d.utilisateursCibles.trim(),
-      contraintesTechniques: d.contraintesTechniques.trim(),
-      urgence: d.urgence,
-      dateSouhaitee: d.dateSouhaitee || null,
+      dateEmission: d.dateEmission || aujourdhuiISO(),
+      delai: d.delai,
+      priorite: d.priorite,
+      budget: d.budget.trim(),
+      division: d.division.trim(),
+      specialite: d.specialite.trim(),
+      poc: d.poc.trim() || nomComplet(session.utilisateur),
+      casUsage: d.casUsage.trim(),
+      contraintes: d.contraintes.trim(),
+      developpementP1: d.developpementP1.trim(),
+      developpementP2: d.developpementP2.trim(),
+      developpementP3: d.developpementP3.trim(),
+      divers: d.divers.trim(),
     },
   });
 
@@ -378,7 +394,7 @@ export async function soumettreNouveauBesoinSTB(session: Session, d: DonneesCrea
     entiteType: TypeEntite.PARCOURS,
     entiteId: parcours.id,
     projet,
-    apres: { serviceDemandeur: d.serviceDemandeur.trim(), urgence: d.urgence },
+    apres: { division: d.division.trim(), priorite: d.priorite, delai: d.delai },
   });
 
   await notifierCellule(
@@ -386,7 +402,7 @@ export async function soumettreNouveauBesoinSTB(session: Session, d: DonneesCrea
     session.utilisateur.id,
     TypeNotification.BESOIN_STB_DEPOSE,
     `Nouveau besoin STB déposé : ${projet.nom}`,
-    `${nomComplet(session.utilisateur)} (${d.serviceDemandeur.trim()}) a soumis la STB du projet ${projet.code}.`,
+    `${nomComplet(session.utilisateur)} (${d.division.trim()}) a soumis la STB du projet ${projet.code}.`,
     `/projets/${projet.id}/parcours`,
   );
 
@@ -397,13 +413,19 @@ export async function enregistrerSTB(
   session: Session,
   projetId: Id,
   d: {
-    serviceDemandeur: string;
-    contexte: string;
-    besoinFonctionnel: string;
-    utilisateursCibles: string;
-    contraintesTechniques: string;
-    urgence: "NORMALE" | "PRIORITAIRE" | "CRITIQUE";
-    dateSouhaitee: string | null;
+    dateEmission: string | null;
+    delai: DelaiSTB;
+    priorite: PrioriteSTB;
+    budget: string;
+    division: string;
+    specialite: string;
+    poc: string;
+    casUsage: string;
+    contraintes: string;
+    developpementP1: string;
+    developpementP2: string;
+    developpementP3: string;
+    divers: string;
   },
 ) {
   const projet = await chargerProjet(projetId);
@@ -414,8 +436,11 @@ export async function enregistrerSTB(
     throw new AccesRefuseError("Seul le porteur de projet (ou le créateur du projet) peut modifier la STB.");
   }
   exigerProjetModifiable(projet);
-  if (d.besoinFonctionnel.trim().length < 10) {
-    throw new RegleMetierError("Décrivez le besoin fonctionnel en au moins 10 caractères.");
+  if (d.division.trim().length < 2) {
+    throw new RegleMetierError("Indiquez la division concernée.");
+  }
+  if (d.casUsage.trim().length < 5) {
+    throw new RegleMetierError("Décrivez le cas d'usage en au moins 5 caractères.");
   }
   const maintenant = new Date().toISOString();
   await getRepositories().parcours.modifier(parcours.id, {
@@ -423,13 +448,19 @@ export async function enregistrerSTB(
       soumis: true,
       soumisParId: parcours.stb.soumisParId ?? session.utilisateur.id,
       soumisLe: parcours.stb.soumisLe ?? maintenant,
-      serviceDemandeur: d.serviceDemandeur.trim(),
-      contexte: d.contexte.trim(),
-      besoinFonctionnel: d.besoinFonctionnel.trim(),
-      utilisateursCibles: d.utilisateursCibles.trim(),
-      contraintesTechniques: d.contraintesTechniques.trim(),
-      urgence: d.urgence,
-      dateSouhaitee: d.dateSouhaitee || null,
+      dateEmission: d.dateEmission || parcours.stb.dateEmission || aujourdhuiISO(),
+      delai: d.delai,
+      priorite: d.priorite,
+      budget: d.budget.trim(),
+      division: d.division.trim(),
+      specialite: d.specialite.trim(),
+      poc: d.poc.trim() || nomComplet(session.utilisateur),
+      casUsage: d.casUsage.trim(),
+      contraintes: d.contraintes.trim(),
+      developpementP1: d.developpementP1.trim(),
+      developpementP2: d.developpementP2.trim(),
+      developpementP3: d.developpementP3.trim(),
+      divers: d.divers.trim(),
     },
   });
   await journaliser(session, {
@@ -437,7 +468,7 @@ export async function enregistrerSTB(
     entiteType: TypeEntite.PARCOURS,
     entiteId: parcours.id,
     projet,
-    apres: { serviceDemandeur: d.serviceDemandeur.trim(), urgence: d.urgence },
+    apres: { division: d.division.trim(), priorite: d.priorite, delai: d.delai },
   });
 }
 
@@ -1234,14 +1265,14 @@ export async function enregistrerRapportEssai(
 }
 
 // -----------------------------------------------------------------------------
-// 4. Génération de documents (PDF & LibreOffice Writer .odt)
+// 4. Génération de documents (PDF, LibreOffice Writer .odt & Calc .ods pour STB)
 // -----------------------------------------------------------------------------
 
 export async function genererDocumentProjet(
   session: Session,
   projetId: Id,
   type: TypeDocumentGenere,
-  format: "pdf" | "odt",
+  format: "pdf" | "odt" | "ods",
 ): Promise<{ bytes: Uint8Array; mime: string; nomFichier: string }> {
   const vue = await obtenirParcoursProjet(session, projetId);
   if (type === TypeDocumentGenere.FICHE_DESCRIPTIVE) {
@@ -1278,10 +1309,22 @@ export async function genererDocumentProjet(
       break;
   }
 
+  const prefix = type.toLowerCase().replaceAll("_", "-");
+  const slug = vue.projet.code.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
+
+  if (format === "ods") {
+    if (type !== TypeDocumentGenere.STB || !doc.stbOfficiel) {
+      throw new RegleMetierError("L'export LibreOffice Calc (.ods) est réservé à la fiche STB.");
+    }
+    return {
+      bytes: genererStbOds(doc.stbOfficiel),
+      mime: "application/vnd.oasis.opendocument.spreadsheet",
+      nomFichier: `${prefix}-${slug}.ods`,
+    };
+  }
+
   const bytes = format === "odt" ? genererOdt(doc) : genererPdf(doc);
   const mime =
     format === "odt" ? "application/vnd.oasis.opendocument.text" : "application/pdf";
-  const prefix = type.toLowerCase().replaceAll("_", "-");
-  const slug = vue.projet.code.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
   return { bytes, mime, nomFichier: `${prefix}-${slug}.${format}` };
 }

@@ -15,19 +15,17 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 export const metadata: Metadata = { title: "Projets" };
 
 function description({ role }: ContexteUtilisateur) {
-  if (role === "CHEF_DEPARTEMENT") return "Tous les projets de l'entreprise.";
-  if (role === "SERVICE_ADMINISTRATIF") return "Projets de l'entreprise (consultation administrative).";
-  if (role === "PORTEUR_PROJET") return "Projets que vous avez demandés (consultation seule).";
-  return "Retrouvez en priorité les projets que vous suivez, puis l'ensemble des projets de votre cellule.";
+  if (role === "CHEF_DEPARTEMENT") return "Vue d'ensemble des projets en cours dans l'entreprise.";
+  if (role === "SERVICE_ADMINISTRATIF") return "Suivi des dossiers administratifs et marchés associés aux projets.";
+  if (role === "PORTEUR_PROJET") return "Les projets que vous avez demandés et leur avancement.";
+  return "Retrouvez en haut les projets que vous suivez, puis tous les projets de votre cellule.";
 }
 
 function TableauProjets({
   projets,
-  estCellule,
   videMessage,
 }: {
   projets: ProjetResume[];
-  estCellule: boolean;
   videMessage: string;
 }) {
   if (projets.length === 0) {
@@ -40,28 +38,29 @@ function TableauProjets({
           <TableHead>Projet</TableHead>
           <TableHead className="hidden md:table-cell">Programme</TableHead>
           <TableHead className="hidden md:table-cell">Suiveur</TableHead>
-          <TableHead>STB / CDC</TableHead>
-          <TableHead className="hidden lg:table-cell">Branches parallèles</TableHead>
-          <TableHead>Météo</TableHead>
+          <TableHead>Besoin &amp; CDC</TableHead>
+          <TableHead className="hidden lg:table-cell">Administratif &amp; Essais</TableHead>
+          <TableHead>État</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {projets.map((p) => (
           <TableRow key={p.id}>
             <TableCell>
-              <Link href={`/projets/${p.id}`} className="font-medium text-primary hover:underline">
+              <Link href={`/projets/${p.id}`} className="font-medium text-foreground hover:text-primary hover:underline">
                 {p.nom}
               </Link>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                 <span>{p.code}</span>
                 <span>· {p.cellule.libelle}</span>
-                {p.estSuiveur && <Badge variant="secondary">Suiveur</Badge>}
-                {!p.estSuiveur && estCellule && <Badge variant="outline">Cellule</Badge>}
-                {p.estPorteur && <Badge variant="outline">Porteur</Badge>}
+                {p.estSuiveur && <Badge variant="secondary">Suivi par vous</Badge>}
+                {p.estPorteur && <Badge variant="outline">Votre demande</Badge>}
               </div>
             </TableCell>
-            <TableCell className="hidden md:table-cell">{p.programme ? p.programme.nom : "Hors programme"}</TableCell>
-            <TableCell className="hidden md:table-cell">{p.suiveur.nom}</TableCell>
+            <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
+              {p.programme ? p.programme.nom : "Hors programme"}
+            </TableCell>
+            <TableCell className="hidden text-sm md:table-cell">{p.suiveur.nom}</TableCell>
             <TableCell>
               <BadgesTroncCommun parcours={p.parcours} />
             </TableCell>
@@ -94,7 +93,7 @@ export default async function PageProjets() {
           role === "CHEF_DEPARTEMENT" || role === "SERVICE_ADMINISTRATIF"
             ? "Tous les projets"
             : estCellule
-              ? "Tableau de bord des projets"
+              ? "Projets"
               : "Mes projets"
         }
         description={description(session.contexte)}
@@ -118,14 +117,13 @@ export default async function PageProjets() {
                 <Badge variant="secondary">{mesProjetsSuivis.length}</Badge>
               </CardTitle>
               <p className="text-xs text-muted-foreground">
-                Projets dont vous êtes le suiveur désigné (validation des étapes, livrables techniques et suivi rapproché).
+                Les projets dont vous êtes le référent principal.
               </p>
             </CardHeader>
             <CardContent className="p-0">
               <TableauProjets
                 projets={mesProjetsSuivis}
-                estCellule={estCellule}
-                videMessage="Vous n'êtes actuellement désigné suiveur d'aucun projet."
+                videMessage="Vous ne suivez aucun projet directement pour le moment."
               />
             </CardContent>
           </Card>
@@ -137,13 +135,12 @@ export default async function PageProjets() {
                 <Badge variant="outline">{projets.length}</Badge>
               </CardTitle>
               <p className="text-xs text-muted-foreground">
-                Ensemble des projets rattachés à votre cellule, sur lesquels vous pouvez collaborer même en l&apos;absence du suiveur.
+                Tous les dossiers suivis par votre cellule.
               </p>
             </CardHeader>
             <CardContent className="p-0">
               <TableauProjets
                 projets={projets}
-                estCellule={estCellule}
                 videMessage="Aucun projet actif dans votre cellule."
               />
             </CardContent>
@@ -153,7 +150,6 @@ export default async function PageProjets() {
         <Card className="py-0">
           <TableauProjets
             projets={projets}
-            estCellule={false}
             videMessage="Aucun projet dans votre périmètre."
           />
         </Card>

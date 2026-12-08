@@ -20,7 +20,8 @@ export async function GET(
     return NextResponse.json({ erreur: "Type de document inconnu." }, { status: 400 });
   }
   const url = new URL(request.url);
-  const format = url.searchParams.get("format") === "odt" ? "odt" : "pdf";
+  const rawFormat = url.searchParams.get("format");
+  const format = rawFormat === "odt" ? "odt" : rawFormat === "ods" ? "ods" : "pdf";
 
   try {
     const { bytes, mime, nomFichier } = await genererDocumentProjet(

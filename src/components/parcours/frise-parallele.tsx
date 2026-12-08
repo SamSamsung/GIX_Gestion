@@ -190,12 +190,14 @@ export function FriseParallele({
     x: string;
     titre: string;
     sousTitre: string;
+    aide: string;
     statut: EtatNoeudStatut;
   }[] = [
     {
       x: "10%",
       titre: "CCTP",
       sousTitre: estModifsAdmin ? "Modifs SA" : "cellule",
+      aide: "Cahier des Clauses Techniques Particulières rédigé par la cellule",
       statut: estModifsAdmin
         ? "alerte"
         : adminEtape >= 2
@@ -209,6 +211,7 @@ export function FriseParallele({
       x: "30%",
       titre: "Relecture",
       sousTitre: "SA",
+      aide: "Validation du document technique par la Section Administration",
       statut:
         adminEtape >= 3
           ? "fait"
@@ -220,6 +223,7 @@ export function FriseParallele({
       x: "50%",
       titre: "CCAP",
       sousTitre: "SA",
+      aide: "Cahier des Clauses Administratives Particulières préparé par l'administration",
       statut:
         adminEtape >= 4
           ? "fait"
@@ -231,6 +235,7 @@ export function FriseParallele({
       x: "70%",
       titre: "Dépôt",
       sousTitre: "marché",
+      aide: "Validation du dépôt du dossier sur l'outil marché",
       statut:
         adminEtape >= 5
           ? "fait"
@@ -242,6 +247,7 @@ export function FriseParallele({
       x: "90%",
       titre: "Acte signé",
       sousTitre: "non-retour",
+      aide: "CCAP signé : engagement financier ferme (point de non-retour)",
       statut: parcours.acteEngagementSigne
         ? "verrou"
         : parcours.statutAdmin === StatutBrancheAdmin.MARCHE_DEPOSE
@@ -255,6 +261,7 @@ export function FriseParallele({
     largeurLabel: string;
     titre: string;
     sousTitre: string;
+    aide: string;
     statut: EtatNoeudStatut;
   }[] = [
     {
@@ -262,6 +269,7 @@ export function FriseParallele({
       largeurLabel: "w-[92px]",
       titre: "Programme",
       sousTitre: "d'essai",
+      aide: "Définition des tests techniques et questions utilisateurs",
       statut:
         essaisEtape >= 1
           ? "fait"
@@ -274,6 +282,7 @@ export function FriseParallele({
       largeurLabel: "w-[160px]",
       titre: "Tests objectifs",
       sousTitre: "& subjectifs",
+      aide: "Mesures techniques de la cellule puis avis terrain des opérateurs",
       statut:
         essaisEtape >= 3
           ? "fait"
@@ -287,6 +296,7 @@ export function FriseParallele({
       largeurLabel: "w-[92px]",
       titre: "Rapport",
       sousTitre: "d'essai",
+      aide: "Bilan final regroupant mesures techniques et avis utilisateurs",
       statut: essaisEtape >= 3 ? "fait" : "attente",
     },
   ];
@@ -298,10 +308,10 @@ export function FriseParallele({
         <NoeudLien
           cliquable={peutCliquer}
           href={`/projets/${projetId}/parcours`}
-          className="relative h-[220px] w-[224px] shrink-0 rounded-xl bg-muted/25 ring-1 ring-inset ring-border"
+          className="relative h-[220px] w-[224px] shrink-0 rounded-xl bg-slate-50/70 ring-1 ring-inset ring-border/80"
         >
-          <span className="absolute top-2.5 left-3.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Tronc commun
+          <span className="absolute top-2.5 left-3.5 text-xs font-medium text-muted-foreground">
+            Départ du projet
           </span>
 
           {/* Rails du tronc commun centrés en y = 114 */}
@@ -323,19 +333,31 @@ export function FriseParallele({
           />
 
           {/* Nœud 1 : STB */}
-          <div className="absolute top-[114px] left-[26%] -translate-x-1/2 -translate-y-1/2">
+          <div
+            className="absolute top-[114px] left-[26%] -translate-x-1/2 -translate-y-1/2"
+            title="Spécification Technique de Besoin : fiche de demande initiale"
+          >
             <EtatNoeud statut={stbStatut} />
           </div>
-          <div className="absolute top-[132px] left-[26%] w-[94px] -translate-x-1/2 text-center text-[11px] leading-[13px]">
+          <div
+            className="absolute top-[132px] left-[26%] w-[94px] -translate-x-1/2 text-center text-[11px] leading-[13px]"
+            title="Spécification Technique de Besoin : fiche de demande initiale"
+          >
             <p className="font-semibold text-foreground">STB</p>
-            <p className="text-muted-foreground">{parcours.stbSoumis ? "Besoin soumis" : "À saisir"}</p>
+            <p className="text-muted-foreground">{parcours.stbSoumis ? "Besoin déposé" : "À saisir"}</p>
           </div>
 
           {/* Nœud 2 : CDC (facultatif) */}
-          <div className="absolute top-[114px] left-[74%] -translate-x-1/2 -translate-y-1/2">
+          <div
+            className="absolute top-[114px] left-[74%] -translate-x-1/2 -translate-y-1/2"
+            title="Cahier des Charges : document facultatif de cadrage détaillé"
+          >
             <EtatNoeud statut={cdcNoeudStatut} />
           </div>
-          <div className="absolute top-[132px] left-[74%] w-[94px] -translate-x-1/2 text-center text-[11px] leading-[13px]">
+          <div
+            className="absolute top-[132px] left-[74%] w-[94px] -translate-x-1/2 text-center text-[11px] leading-[13px]"
+            title="Cahier des Charges : document facultatif de cadrage détaillé"
+          >
             <p className="font-semibold text-foreground">CDC</p>
             <p className="text-muted-foreground">{cdcSousTitre}</p>
           </div>
@@ -360,8 +382,8 @@ export function FriseParallele({
               parcours.acteEngagementSigne
                 ? "bg-emerald-100/80 ring-emerald-500/70"
                 : estModifsAdmin
-                  ? "bg-amber-50/40 ring-amber-300"
-                  : "bg-muted/20 ring-border",
+                  ? "bg-amber-50/50 ring-amber-300/80"
+                  : "bg-slate-50/50 ring-border/80",
             )}
           >
             <div className="flex h-8 items-center justify-between gap-2 px-3.5 pt-2">
@@ -375,8 +397,8 @@ export function FriseParallele({
                   parcours.acteEngagementSigne
                     ? "border-emerald-800/30 bg-emerald-800 text-white"
                     : estModifsAdmin
-                      ? "border-amber-300 bg-amber-100/80 text-amber-900"
-                      : "border-border bg-card text-muted-foreground",
+                      ? "border-amber-200 bg-amber-50 text-amber-900"
+                      : "border-border/80 bg-card text-muted-foreground",
                 )}
               >
                 {LIBELLE_STATUT_ADMIN[parcours.statutAdmin]}
@@ -415,7 +437,7 @@ export function FriseParallele({
             />
 
             {etapesAdmin.map((etape) => (
-              <div key={etape.x}>
+              <div key={etape.x} title={etape.aide}>
                 <div className="absolute top-[56px] -translate-x-1/2 -translate-y-1/2" style={{ left: etape.x }}>
                   <EtatNoeud statut={etape.statut} />
                 </div>
@@ -438,18 +460,18 @@ export function FriseParallele({
               "relative h-[104px] rounded-xl ring-1 ring-inset",
               essaisFini
                 ? "bg-emerald-100/80 ring-emerald-500/70"
-                : "bg-muted/20 ring-border",
+                : "bg-slate-50/50 ring-border/80",
             )}
           >
             <div className="flex h-8 items-center justify-between gap-2 px-3.5 pt-2">
               <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                 <FlaskConical className="size-3.5 text-emerald-600" aria-hidden />
-                Essais (Qualification)
+                Essais (Tests produit)
               </span>
               <div className="flex items-center gap-1.5">
                 {parcours.campagneSubjectiveOuverte && (
-                  <span className="rounded-full border border-emerald-300 bg-emerald-100/80 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
-                    Campagne ouverte
+                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                    Avis opérateurs ouverts
                   </span>
                 )}
                 <span
@@ -457,7 +479,7 @@ export function FriseParallele({
                     "rounded-full border px-2 py-0.5 text-[11px] font-medium",
                     essaisFini
                       ? "border-emerald-600/30 bg-emerald-600 text-white"
-                      : "border-border bg-card text-muted-foreground",
+                      : "border-border/80 bg-card text-muted-foreground",
                   )}
                 >
                   {LIBELLE_STATUT_ESSAIS[parcours.statutEssais]}
@@ -481,7 +503,7 @@ export function FriseParallele({
             />
 
             {etapesEssais.map((etape) => (
-              <div key={etape.x}>
+              <div key={etape.x} title={etape.aide}>
                 <div className="absolute top-[56px] -translate-x-1/2 -translate-y-1/2" style={{ left: etape.x }}>
                   <EtatNoeud statut={etape.statut} />
                 </div>

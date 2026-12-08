@@ -25,7 +25,7 @@ export default async function Page() {
       </Link>
       <PageHeader
         titre="Nouveau projet (STB)"
-        description="Tout projet démarre par sa Spécification Technique de Besoin (STB). En créant ce dossier, vous en devenez le porteur de projet et le seul autorisé à modifier cette STB."
+        description="Décrivez votre besoin en quelques champs : la fiche STB officielle se met en forme automatiquement à droite et reste modifiable par vous seul."
       />
       <FormulaireNouveauBesoinSTB
         cellules={opts.cellules}

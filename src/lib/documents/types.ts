@@ -17,6 +17,23 @@ export interface SectionDocument {
   tableau?: TableauDocument;
 }
 
+export interface DonneesDocumentSTB {
+  nomProjet: string;
+  dateEmission: string;
+  delai: string;
+  priorite: string;
+  budget: string;
+  division: string;
+  specialite: string;
+  poc: string;
+  casUsage: string;
+  contraintes: string;
+  developpementP1: string;
+  developpementP2: string;
+  developpementP3: string;
+  divers: string;
+}
+
 export interface DocumentModele {
   type: TypeDocumentGenere;
   titre: string;
@@ -32,4 +49,5 @@ export interface DocumentModele {
   metadonnees: ChampDocument[];
   sections: SectionDocument[];
   piedDePage: string;
+  stbOfficiel?: DonneesDocumentSTB;
 }

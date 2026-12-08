@@ -17,7 +17,7 @@ export default async function PageConnexion() {
   const methode = await getAuthProvider().getMethodeConnexion();
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-muted/40 p-4">
+    <main className="flex min-h-dvh items-center justify-center bg-background p-4">
       <div className="w-full max-w-2xl">
         <div className="mb-6 flex justify-center">
           <Logo />
@@ -27,7 +27,7 @@ export default async function PageConnexion() {
             <CardTitle className="text-xl">Connexion</CardTitle>
             <CardDescription>
               {methode.type === "selection"
-                ? "Démonstration : choisissez une personne de l'annuaire fictif de l'entreprise, comme si elle venait de s'identifier. Son compte GIX est créé automatiquement à sa première connexion ; son rôle vient de ses groupes dans l'annuaire."
+                ? "Choisissez un profil de démonstration pour découvrir l'application selon votre rôle."
                 : "Connectez-vous avec votre compte d'entreprise."}
             </CardDescription>
           </CardHeader>

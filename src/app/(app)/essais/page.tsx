@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formaterDate } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Tests subjectifs (Opérateurs)" };
+export const metadata: Metadata = { title: "Tests à remplir" };
 
 export default async function PageTestsSubjectifs() {
   const session = await exigerPermission("essai.repondreSubjectif");
@@ -18,15 +18,15 @@ export default async function PageTestsSubjectifs() {
   return (
     <>
       <PageHeader
-        titre="Tests subjectifs"
-        description="Complétez uniquement les critères subjectifs (les tests objectifs sont déjà réalisés par la cellule). Vos notes et avis alimentent le rapport d'essai final."
+        titre="Tests à remplir"
+        description="Donnez votre retour terrain sur les points non couverts par les mesures techniques de la cellule."
       />
 
       {campagnes.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-2 py-10 text-center text-sm text-muted-foreground">
             <FlaskConical className="size-6" aria-hidden />
-            Aucune campagne de test subjectif n&apos;est actuellement ouverte.
+            Aucun test en attente de votre avis pour le moment.
           </CardContent>
         </Card>
       ) : (
@@ -36,7 +36,7 @@ export default async function PageTestsSubjectifs() {
               <CardHeader>
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       {c.projetCode} · {c.celluleNom}
                     </p>
                     <CardTitle className="mt-1 text-base">{c.projetNom}</CardTitle>

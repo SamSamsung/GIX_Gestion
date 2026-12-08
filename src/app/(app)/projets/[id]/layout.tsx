@@ -69,24 +69,24 @@ export default async function LayoutProjet({ children, params }: { children: Rea
   const { gate } = e;
   const lectureSeulePorteur = session.utilisateur.role === Role.PORTEUR_PROJET;
   const onglets = [
-    { href: "", libelle: "Synthèse", ok: true },
-    { href: "/parcours", libelle: "Parcours & Frise", ok: true },
-    { href: "/marche", libelle: "Marché (Admin)", ok: !lectureSeulePorteur, alerte: e.parcours.statutAdmin === "CCTP_MODIFICATIONS_DEMANDEES" || (session.utilisateur.role === Role.SERVICE_ADMINISTRATIF && e.parcours.statutAdmin === "CCTP_SOUMIS_SA") },
-    { href: "/essais", libelle: "Essais", ok: true },
+    { href: "", libelle: "Aperçu", ok: true },
+    { href: "/parcours", libelle: "Besoin & Documents", ok: true },
+    { href: "/marche", libelle: "Administratif & Marché", ok: !lectureSeulePorteur, alerte: e.parcours.statutAdmin === "CCTP_MODIFICATIONS_DEMANDEES" || (session.utilisateur.role === Role.SERVICE_ADMINISTRATIF && e.parcours.statutAdmin === "CCTP_SOUMIS_SA") },
+    { href: "/essais", libelle: "Essais & Tests", ok: true },
     { href: "/planning", libelle: "Planning", ok: droits["planning.lire"] },
     { href: "/equipe", libelle: "Équipe", ok: droits["ressource.lire"] },
     { href: "/budget", libelle: "Budget", ok: droits["budget.lire"] },
-    { href: "/risques", libelle: "Risques et actions", ok: droits["risque.lire"] },
+    { href: "/risques", libelle: "Points d'attention", ok: droits["risque.lire"] },
     { href: "/livrables", libelle: "Livrables", ok: droits["livrable.lire"] },
-    { href: "/gouvernance", libelle: "Gouvernance", ok: !lectureSeulePorteur, alerte: (droits["gate.soumettre"] || droits["gate.valider"]) && gate.pret && !gate.demandeEnAttente },
-    { href: "/meteo", libelle: "Météo", ok: droits["meteo.lire"], alerte: droits["meteo.publier"] && e.etatMeteo === "EN_RETARD" },
+    { href: "/gouvernance", libelle: "Validations", ok: !lectureSeulePorteur, alerte: (droits["gate.soumettre"] || droits["gate.valider"]) && gate.pret && !gate.demandeEnAttente },
+    { href: "/meteo", libelle: "Point d'état", ok: droits["meteo.lire"], alerte: droits["meteo.publier"] && e.etatMeteo === "EN_RETARD" },
   ].filter((o) => o.ok);
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             {projet.code} · {e.programme ? e.programme.nom : "Hors programme"}
           </p>
           <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">
@@ -113,12 +113,12 @@ export default async function LayoutProjet({ children, params }: { children: Rea
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant="outline" size="sm">
               <a href={`/api/projets/${projet.id}/documents/FICHE_DESCRIPTIVE?format=pdf`}>
-                <Download className="size-3.5" aria-hidden /> Fiche descriptive PDF
+                <Download className="size-3.5" aria-hidden /> Fiche projet (PDF)
               </a>
             </Button>
             <Button asChild variant="outline" size="sm">
               <a href={`/api/projets/${projet.id}/documents/FICHE_DESCRIPTIVE?format=odt`}>
-                <Download className="size-3.5" aria-hidden /> Fiche LibreOffice (.odt)
+                <Download className="size-3.5" aria-hidden /> Fiche (.odt)
               </a>
             </Button>
           </div>
@@ -128,20 +128,20 @@ export default async function LayoutProjet({ children, params }: { children: Rea
         <Alert variant="info" className="mb-4">
           <Eye className="size-4" aria-hidden />
           <p>
-            <strong>Vue consultation seule :</strong> vous suivez ce projet en tant que porteur de besoin. Les actions sont gérées par {e.cellule} (suiveur : {e.suiveur}).
+            Vous consultez ce projet en tant que demandeur : votre fiche STB reste modifiable dans l&apos;onglet <strong>Besoin &amp; Documents</strong>, et le reste est suivi par {e.cellule} ({e.suiveur}).
           </p>
         </Alert>
       )}
-      <Card className="mb-4 gap-3 py-4">
+      <Card className="mb-5 gap-3 py-4">
         <CardContent className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <span className="text-xs font-medium text-muted-foreground">
               Avancement du projet
             </span>
             <span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              Météo <MeteoBadge meteo={projet.derniereMeteo} />
+              État <MeteoBadge meteo={projet.derniereMeteo} />
               {e.etatMeteo !== "NON_REQUISE" && (
-                <span className={cn("text-xs", e.etatMeteo === "EN_RETARD" && "font-medium text-red-700")}>
+                <span className={cn("text-xs", e.etatMeteo === "EN_RETARD" && "font-medium text-amber-700")}>
                   {LIBELLE_ETAT_METEO[e.etatMeteo]}
                 </span>
               )}
