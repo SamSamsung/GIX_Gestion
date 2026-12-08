@@ -51,6 +51,8 @@ export default async function PageGouvernance({ params }: { params: Promise<{ id
   const fige = ref !== null;
   const enAttente = g.demandeEnCours !== null;
   const peutFiche = droits["projet.modifier"] && !enAttente;
+  const peutBudget = droits["budget.modifier"];
+  const budgetVerrouille = fige || !peutBudget;
   const actif = projet.statut === "ACTIF";
 
   return (
@@ -184,7 +186,15 @@ export default async function PageGouvernance({ params }: { params: Promise<{ id
         </CardHeader>
         <CardContent>
           {peutFiche ? (
-            <Formulaire action={actionModifierFiche} libelle="Enregistrer la fiche" champsCaches={{ projetId: id, ...(fige ? { perimetre: projet.perimetre, dateDebut: projet.dateDebut ?? "", dateFin: projet.dateFin ?? "", budgetTotal: enEuros(projet.budgetTotal) } : {}) }}>
+            <Formulaire
+              action={actionModifierFiche}
+              libelle="Enregistrer la fiche"
+              champsCaches={{
+                projetId: id,
+                ...(fige ? { perimetre: projet.perimetre, dateDebut: projet.dateDebut ?? "", dateFin: projet.dateFin ?? "" } : {}),
+                ...(budgetVerrouille ? { budgetTotal: enEuros(projet.budgetTotal) } : {}),
+              }}
+            >
               <div className="grid gap-4 md:grid-cols-2">
                 <Champ id="f-nom" libelle="Nom" className="md:col-span-2">
                   <Input id="f-nom" name="nom" defaultValue={projet.nom} required minLength={3} />
@@ -213,8 +223,24 @@ export default async function PageGouvernance({ params }: { params: Promise<{ id
                 <Champ id="f-fin" libelle="Date de fin">
                   <Input id="f-fin" type="date" name={fige ? undefined : "dateFin"} defaultValue={projet.dateFin ?? ""} disabled={fige} />
                 </Champ>
-                <Champ id="f-bud" libelle="Budget total (€)">
-                  <Input id="f-bud" name={fige ? undefined : "budgetTotal"} inputMode="decimal" defaultValue={enEuros(projet.budgetTotal)} disabled={fige} />
+                <Champ
+                  id="f-bud"
+                  libelle="Budget total (€)"
+                  aide={
+                    fige
+                      ? "Figé : demande de changement."
+                      : !peutBudget
+                        ? "Réservé au suiveur du projet et au chef de cellule."
+                        : undefined
+                  }
+                >
+                  <Input
+                    id="f-bud"
+                    name={budgetVerrouille ? undefined : "budgetTotal"}
+                    inputMode="decimal"
+                    defaultValue={enEuros(projet.budgetTotal)}
+                    disabled={budgetVerrouille}
+                  />
                 </Champ>
               </div>
             </Formulaire>
@@ -261,7 +287,7 @@ export default async function PageGouvernance({ params }: { params: Promise<{ id
             )}
 
             {ref && droits["changement.soumettre"] && (
-              <div className="grid gap-3 lg:grid-cols-3">
+              <div className={`grid gap-3 ${peutBudget ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
                 <Repli titre="Changer le périmètre">
                   <Formulaire action={actionSoumettreChangement} libelle="Soumettre" taille="sm" reinitialiser champsCaches={{ projetId: id, type: "PERIMETRE" }}>
                     <ChampsCommunsChangement prefixe="cp" />
@@ -270,14 +296,16 @@ export default async function PageGouvernance({ params }: { params: Promise<{ id
                     </Champ>
                   </Formulaire>
                 </Repli>
-                <Repli titre="Changer le budget">
-                  <Formulaire action={actionSoumettreChangement} libelle="Soumettre" taille="sm" reinitialiser champsCaches={{ projetId: id, type: "BUDGET" }}>
-                    <ChampsCommunsChangement prefixe="cb" />
-                    <Champ id="cb-val" libelle="Nouveau budget total (€)">
-                      <Input id="cb-val" name="budgetTotal" inputMode="decimal" required defaultValue={enEuros(ref.budgetTotal)} />
-                    </Champ>
-                  </Formulaire>
-                </Repli>
+                {peutBudget && (
+                  <Repli titre="Changer le budget">
+                    <Formulaire action={actionSoumettreChangement} libelle="Soumettre" taille="sm" reinitialiser champsCaches={{ projetId: id, type: "BUDGET" }}>
+                      <ChampsCommunsChangement prefixe="cb" />
+                      <Champ id="cb-val" libelle="Nouveau budget total (€)">
+                        <Input id="cb-val" name="budgetTotal" inputMode="decimal" required defaultValue={enEuros(ref.budgetTotal)} />
+                      </Champ>
+                    </Formulaire>
+                  </Repli>
+                )}
                 <Repli titre="Changer une date clé">
                   <Formulaire action={actionSoumettreChangement} libelle="Soumettre" taille="sm" reinitialiser champsCaches={{ projetId: id, type: "DATE_CLE" }}>
                     <ChampsCommunsChangement prefixe="cd" />

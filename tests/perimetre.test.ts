@@ -13,25 +13,29 @@ async function projetsVisibles(utilisateurId: string, permission: Permission = "
 }
 
 describe("filtrage des projets par périmètre (données fictives)", () => {
-  it("membre de cellule : voit et édite tous les projets de sa cellule, sans valider les gates", async () => {
+  it("membre de cellule : voit les projets de sa cellule et lit le budget sans pouvoir le modifier", async () => {
     expect(await projetsVisibles("usr_mbr_dev1")).toEqual(["prj_outillage", "prj_portail"]);
     expect(await projetsVisibles("usr_mbr_dev1", "budget.lire")).toEqual(["prj_outillage", "prj_portail"]);
+    expect(await projetsVisibles("usr_mbr_dev1", "budget.modifier")).toEqual([]);
     expect(await projetsVisibles("usr_mbr_dev1", "gate.valider")).toEqual([]);
   });
 
-  it("membre désigné suiveur d'un projet : valide uniquement sur son projet suivi", async () => {
+  it("membre désigné suiveur d'un projet : valide et gère le budget uniquement sur son projet suivi", async () => {
     expect(await projetsVisibles("usr_mbr_dev2", "projet.lire")).toEqual(["prj_outillage", "prj_portail"]);
+    expect(await projetsVisibles("usr_mbr_dev2", "budget.modifier")).toEqual(["prj_outillage"]);
     expect(await projetsVisibles("usr_mbr_dev2", "gate.valider")).toEqual(["prj_outillage"]);
     expect(await projetsVisibles("usr_mbr_dev2", "livrable.valider")).toEqual(["prj_outillage"]);
   });
 
-  it("suiveur de projet : voit toute la cellule, valide uniquement ses projets suivis", async () => {
+  it("suiveur de projet : voit toute la cellule, valide et gère le budget uniquement sur ses projets suivis", async () => {
     expect(await projetsVisibles("usr_suiv_dev", "projet.lire")).toEqual(["prj_outillage", "prj_portail"]);
+    expect(await projetsVisibles("usr_suiv_dev", "budget.modifier")).toEqual(["prj_portail"]);
     expect(await projetsVisibles("usr_suiv_dev", "gate.valider")).toEqual(["prj_portail"]);
     expect(await projetsVisibles("usr_suiv_data", "gate.valider")).toEqual(["prj_crm", "prj_satisfaction"]);
   });
 
-  it("chef de cellule : assigne les suiveurs et lit l'audit uniquement sur sa cellule", async () => {
+  it("chef de cellule : gère le budget, assigne les suiveurs et lit l'audit uniquement sur sa cellule", async () => {
+    expect(await projetsVisibles("usr_chef_dev", "budget.modifier")).toEqual(["prj_outillage", "prj_portail"]);
     expect(await projetsVisibles("usr_chef_dev", "projet.changerSuiveur")).toEqual(["prj_outillage", "prj_portail"]);
     expect(await projetsVisibles("usr_chef_dev", "audit.lire")).toEqual(["prj_outillage", "prj_portail"]);
   });

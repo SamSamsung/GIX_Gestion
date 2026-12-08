@@ -496,7 +496,17 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     await expect(supprimerProjetRapide(chefDep, "prj_portail")).rejects.toThrow(RegleMetierError);
 
     // prj_portail a 380 000 € engagés (38_000_000) pour un budget initial de 420 000 € : baisser à 300 000 € doit échouer
-    const chgBaisseId = await soumettreChangement(lea, "prj_portail", {
+    const chefDev = await sessionDe(repos, "usr_chef_dev");
+    await expect(
+      soumettreChangement(lea, "prj_portail", {
+        titre: "Tentative budget par membre cellule",
+        justification: "Test de contrôle des droits sur le budget",
+        impacts: "Aucun impact car refusé côté serveur",
+        valeur: { type: "BUDGET", budgetTotal: 43_000_000 },
+      }),
+    ).rejects.toBeInstanceOf(AccesRefuseError);
+
+    const chgBaisseId = await soumettreChangement(chefDev, "prj_portail", {
       titre: "Réduction enveloppe sous le montant signé",
       justification: "Test garde-fou point de non-retour",
       impacts: "Incompatibilité avec le marché signé",
@@ -505,7 +515,7 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     await expect(deciderChangement(julien, chgBaisseId, true, "Tentative")).rejects.toThrow(RegleMetierError);
 
     // En revanche, augmenter le budget au-dessus du montant engagé reste possible
-    const chgHausseId = await soumettreChangement(lea, "prj_portail", {
+    const chgHausseId = await soumettreChangement(chefDev, "prj_portail", {
       titre: "Avenant d'extension",
       justification: "Ajout de connecteurs SSO",
       impacts: "Enveloppe ajustée au-dessus du marché signé",

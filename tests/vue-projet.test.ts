@@ -3,7 +3,7 @@ import { AccesRefuseError } from "@/server/access/session";
 import { verifierChaineAudit } from "@/server/audit/integrite";
 import type { Repositories } from "@/server/data/repositories";
 import { RegleMetierError } from "@/server/services/erreurs";
-import { ajouterLigneBudget, obtenirBudget } from "@/server/services/projet/budget";
+import { ajouterLigneBudget, modifierLigneBudget, obtenirBudget, supprimerLigneBudget } from "@/server/services/projet/budget";
 import { creerProjet, optionsCreation } from "@/server/services/projet/creation";
 import {
   affecterRessource,
@@ -126,18 +126,49 @@ describe("météo", () => {
 });
 
 describe("budget, ressources, suiveurs, risques", () => {
-  it("plafonne le budget prévu au budget de référence et isole le budget au sein de la cellule", async () => {
+  it("plafonne le budget prévu au budget de référence et réserve la modification au suiveur et au chef de cellule", async () => {
     const julien = await sessionDe(repos, "usr_suiv_dev");
-    // Portail : 420 000 € de référence, déjà entièrement ventilés.
+    // Portail : 420 000 € de référence, déjà entièrement ventilés (Julien en est suiveur).
     expect((await obtenirBudget(julien, "prj_portail")).lignes.length).toBe(3);
     await expect(
       ajouterLigneBudget(julien, "prj_portail", { categorieId: "cat_externe", libelle: "Presta", prevu: 100, consomme: 0 }),
     ).rejects.toBeInstanceOf(RegleMetierError);
+    await expect(
+      ajouterLigneBudget(julien, "prj_outillage", { categorieId: "cat_interne", libelle: "Étude", prevu: 100_000, consomme: 0 }),
+    ).rejects.toBeInstanceOf(AccesRefuseError);
 
-    // Un membre de cellule peut gérer le budget des projets de sa cellule, mais pas d'une autre cellule ni d'un porteur opérateur
+    // Un membre de cellule peut consulter le budget de sa cellule, mais pas celui d'une autre cellule ni le modifier
     const lea = await sessionDe(repos, "usr_mbr_dev1");
-    await ajouterLigneBudget(lea, "prj_outillage", { categorieId: "cat_interne", libelle: "Étude", prevu: 1_000_000, consomme: 0 });
+    expect((await obtenirBudget(lea, "prj_outillage")).budgetTotal).toBeNull();
     await expect(obtenirBudget(lea, "prj_crm")).rejects.toBeInstanceOf(AccesRefuseError);
+    await expect(
+      ajouterLigneBudget(lea, "prj_outillage", { categorieId: "cat_interne", libelle: "Étude", prevu: 1_000_000, consomme: 0 }),
+    ).rejects.toBeInstanceOf(AccesRefuseError);
+    const [lignePortail] = (await obtenirBudget(lea, "prj_portail")).lignes;
+    await expect(
+      modifierLigneBudget(lea, lignePortail!.id, { libelle: "Hack", prevu: 100, consomme: 0 }),
+    ).rejects.toBeInstanceOf(AccesRefuseError);
+    await expect(supprimerLigneBudget(lea, lignePortail!.id)).rejects.toBeInstanceOf(AccesRefuseError);
+
+    // Thomas (membre désigné suiveur sur prj_outillage) gère les lignes budgétaires d'Outillage mais pas de Portail
+    const thomas = await sessionDe(repos, "usr_mbr_dev2");
+    await ajouterLigneBudget(thomas, "prj_outillage", { categorieId: "cat_interne", libelle: "Étude", prevu: 1_000_000, consomme: 0 });
+    const [ligneOutillage] = (await obtenirBudget(thomas, "prj_outillage")).lignes;
+    await modifierLigneBudget(thomas, ligneOutillage!.id, { libelle: "Étude ajustée", prevu: 800_000, consomme: 0 });
+    await supprimerLigneBudget(thomas, ligneOutillage!.id);
+    await expect(
+      ajouterLigneBudget(thomas, "prj_portail", { categorieId: "cat_interne", libelle: "Presta", prevu: 100, consomme: 0 }),
+    ).rejects.toBeInstanceOf(AccesRefuseError);
+
+    // Le chef de cellule gère le budget sur les projets de sa cellule, mais pas d'une autre cellule
+    const chefDev = await sessionDe(repos, "usr_chef_dev");
+    await ajouterLigneBudget(chefDev, "prj_outillage", { categorieId: "cat_interne", libelle: "Infra CI", prevu: 500_000, consomme: 0 });
+    const [ligneChef] = (await obtenirBudget(chefDev, "prj_outillage")).lignes;
+    await modifierLigneBudget(chefDev, ligneChef!.id, { libelle: "Infra CI v2", prevu: 600_000, consomme: 0 });
+    await expect(
+      ajouterLigneBudget(chefDev, "prj_crm", { categorieId: "cat_interne", libelle: "Presta", prevu: 100, consomme: 0 }),
+    ).rejects.toBeInstanceOf(AccesRefuseError);
+
     const antoine = await sessionDe(repos, "usr_porteur_op1");
     await expect(obtenirBudget(antoine, "prj_portail")).rejects.toBeInstanceOf(AccesRefuseError);
   });

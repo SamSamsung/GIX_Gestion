@@ -42,15 +42,18 @@ describe("moteur de gate (pur)", () => {
   });
 });
 
-/** Complète le cadrage de prj_outillage via Léa (membre de cel_dev, sans être suiveur). */
+/** Complète le cadrage de prj_outillage : champs fiche par Léa (cellule) et budget par Thomas (suiveur). */
 async function completerCadrageParCellule() {
   const lea = await sessionDe(repos, "usr_mbr_dev1");
+  const thomas = await sessionDe(repos, "usr_mbr_dev2");
   const p = (await repos.projets.trouverParId("prj_outillage"))!;
-  await modifierFiche(lea, "prj_outillage", {
+  const ficheSansBudget = {
     nom: p.nom, description: p.description, objectifs: p.objectifs || "Objectifs détaillés", beneficiaires: p.beneficiaires || "Équipes",
     perimetre: "Chaîne CI/CD des 12 applications", horsPerimetre: "Applications mobiles", hypothesesContraintes: "Budget annuel",
-    dateDebut: "2027-01-04", dateFin: "2027-09-30", budgetTotal: 12_000_000,
-  });
+    dateDebut: "2027-01-04", dateFin: "2027-09-30", budgetTotal: p.budgetTotal,
+  };
+  await modifierFiche(lea, "prj_outillage", ficheSansBudget);
+  await modifierFiche(thomas, "prj_outillage", { ...ficheSansBudget, budgetTotal: 12_000_000 });
   const ev = await evaluerGateProjet((await repos.projets.trouverParId("prj_outillage"))!);
   for (const i of ev.checklist) await cocherChecklist(lea, "prj_outillage", i.id, true);
   for (const l of await repos.livrables.lister({ projetId: "prj_outillage", requisPourPhase: "CADRAGE" })) await repos.livrables.modifier(l.id, { statut: "VALIDE" });
@@ -92,8 +95,10 @@ describe("passage de phase", () => {
     expect(p.phase).toBe("PLANIFICATION");
     expect(p.reference).toEqual({ perimetre: "Chaîne CI/CD des 12 applications", budgetTotal: 12_000_000, dateDebut: "2027-01-04", dateFin: "2027-09-30" });
 
-    // La référence figée verrouille la fiche.
-    await expect(modifierFiche(lea, "prj_outillage", { ...p, budgetTotal: 20_000_000 })).rejects.toThrow(/référence est figée/);
+    // Un membre ne peut modifier le budget, et la référence figée verrouille la fiche pour le suiveur et la cellule.
+    await expect(modifierFiche(lea, "prj_outillage", { ...p, budgetTotal: 20_000_000 })).rejects.toBeInstanceOf(AccesRefuseError);
+    await expect(modifierFiche(thomas, "prj_outillage", { ...p, budgetTotal: 20_000_000 })).rejects.toThrow(/référence est figée/);
+    await expect(modifierFiche(lea, "prj_outillage", { ...p, perimetre: "Autre périmètre" })).rejects.toThrow(/référence est figée/);
     expect(verifierChaineAudit(await repos.audit.listerChronologique()).integre).toBe(true);
   });
 
@@ -115,9 +120,19 @@ describe("passage de phase", () => {
 });
 
 describe("demandes de changement", () => {
-  it("un membre de cellule soumet un changement de budget et le suiveur du projet l'approuve", async () => {
+  it("un membre de cellule ne peut pas soumettre un changement de budget ; le chef de cellule soumet et le suiveur approuve", async () => {
     const lea = await sessionDe(repos, "usr_mbr_dev1");
-    const id = await soumettreChangement(lea, "prj_portail", { titre: "Extension SSO", justification: "Ajout des partenaires externes au SSO", impacts: "+2 mois, +30 k€", valeur: { type: "BUDGET", budgetTotal: 45_000_000 } });
+    await expect(
+      soumettreChangement(lea, "prj_portail", {
+        titre: "Tentative membre",
+        justification: "Justification suffisamment longue",
+        impacts: "Impacts suffisamment décrits",
+        valeur: { type: "BUDGET", budgetTotal: 45_000_000 },
+      }),
+    ).rejects.toBeInstanceOf(AccesRefuseError);
+
+    const chefDev = await sessionDe(repos, "usr_chef_dev");
+    const id = await soumettreChangement(chefDev, "prj_portail", { titre: "Extension SSO", justification: "Ajout des partenaires externes au SSO", impacts: "+2 mois, +30 k€", valeur: { type: "BUDGET", budgetTotal: 45_000_000 } });
     await expect(deciderChangement(await sessionDe(repos, "usr_chef_dep"), id, true, "")).rejects.toBeInstanceOf(AccesRefuseError);
     await deciderChangement(await sessionDe(repos, "usr_suiv_dev"), id, true, "");
     const p = (await repos.projets.trouverParId("prj_portail"))!;

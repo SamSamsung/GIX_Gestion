@@ -42,7 +42,7 @@ export default async function PageBudget({ params }: { params: Promise<{ id: str
         ) : (
           <Alert variant="attention"><CircleAlert aria-hidden /><p>Budget non ventilé : la somme des lignes prévues ({formaterMontant(b.totalPrevu)}) doit égaler le budget total ({formaterMontant(b.budgetTotal)}). C&apos;est exigé pour sortir de la Planification.</p></Alert>
         ))}
-      {peut && (
+      {peut ? (
         <Repli titre={<span className="flex items-center gap-2"><Plus className="size-4" aria-hidden /> Ajouter une ligne</span>}>
           <Formulaire action={actionAjouterLigne} libelle="Ajouter" reinitialiser champsCaches={{ projetId: id }}>
             <div className="grid gap-4 sm:grid-cols-4">
@@ -63,6 +63,12 @@ export default async function PageBudget({ params }: { params: Promise<{ id: str
             </div>
           </Formulaire>
         </Repli>
+      ) : (
+        projet.statut === "ACTIF" && (
+          <p className="text-xs text-muted-foreground">
+            Consultation seule : la modification du budget est réservée au suiveur du projet et au chef de cellule.
+          </p>
+        )
       )}
       <Card className="py-0">
         {b.lignes.length === 0 ? (

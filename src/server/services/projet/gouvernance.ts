@@ -193,6 +193,9 @@ export async function modifierFiche(session: Session, projetId: Id, d: DonneesFi
   }
   const maj: Partial<Projet> = {};
   for (const k of CHAMPS_FICHE) (maj as Record<string, unknown>)[k] = d[k];
+  if (projet.budgetTotal !== d.budgetTotal) {
+    verifierAcces(session, "budget.modifier", ressourceProjet(projet));
+  }
   if (projet.reference) {
     for (const champ of CHAMPS_REFERENCE) {
       if (JSON.stringify(projet[champ]) !== JSON.stringify(d[champ])) {
@@ -431,6 +434,9 @@ export async function soumettreChangement(
   d: { titre: string; justification: string; impacts: string; valeur: DonneesChangement },
 ): Promise<Id> {
   const projet = await projetModifiable(session, projetId, "changement.soumettre");
+  if (d.valeur.type === "BUDGET") {
+    verifierAcces(session, "budget.modifier", ressourceProjet(projet));
+  }
   if (!projet.reference) {
     throw new RegleMetierError("La référence n'est pas encore figée (avant la sortie de Cadrage) : modifiez directement la fiche projet.");
   }

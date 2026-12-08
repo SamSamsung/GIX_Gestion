@@ -403,6 +403,9 @@ export async function creerProjetRapide(
   const actifs = existants.filter((p) => !p.supprimeLe);
   const ordre = Math.max(0, ...actifs.map((p) => p.ordre)) + 1;
   const budgetCentimes: Centimes | null = d.budgetEuros && d.budgetEuros > 0 ? Math.round(d.budgetEuros * 100) : null;
+  if (budgetCentimes !== null) {
+    verifierAcces(session, "budget.modifier", { programmeId: d.programmeId ?? null, celluleId });
+  }
 
   const projet = await repos.projets.creer({
     programmeId: d.programmeId || null,
@@ -475,6 +478,12 @@ export async function modifierProjetRapide(
     maj.programmeId = d.programmeId || null;
   }
 
+  const nouveauBudget =
+    d.budgetEuros !== undefined ? (d.budgetEuros !== null ? Math.round(d.budgetEuros * 100) : null) : undefined;
+  if (nouveauBudget !== undefined && nouveauBudget !== projet.budgetTotal) {
+    verifierAcces(session, "budget.modifier", ressourceProjet(projet));
+  }
+
   const toucheReference = d.dateDebut !== undefined || d.dateFin !== undefined || d.budgetEuros !== undefined;
   if (toucheReference) {
     if (projet.reference) {
@@ -485,7 +494,7 @@ export async function modifierProjetRapide(
     if (deb && fin && fin < deb) fin = deb;
     if (d.dateDebut !== undefined) maj.dateDebut = deb;
     if (d.dateFin !== undefined || (deb && fin !== projet.dateFin)) maj.dateFin = fin;
-    if (d.budgetEuros !== undefined) maj.budgetTotal = d.budgetEuros !== null ? Math.round(d.budgetEuros * 100) : null;
+    if (nouveauBudget !== undefined) maj.budgetTotal = nouveauBudget;
   }
 
   const diff = difference(projet, maj);
@@ -672,6 +681,10 @@ export async function creerTacheRapide(
   let fin = d.dateEcheance || null;
   if (d.estJalon && deb && !fin) fin = deb;
   if (deb && fin && fin < deb) fin = deb;
+  const budgetAlloue = d.budgetAlloueEuros && d.budgetAlloueEuros > 0 ? Math.round(d.budgetAlloueEuros * 100) : null;
+  if (budgetAlloue !== null) {
+    verifierAcces(session, "budget.modifier", ressourceProjet(projet));
+  }
 
   const tache = await repos.taches.creer({
     projetId: d.projetId,
@@ -682,7 +695,7 @@ export async function creerTacheRapide(
     statut: StatutTache.A_FAIRE,
     avancement: 0,
     chargeEstimeeHeures: d.chargeEstimeeHeures ?? null,
-    budgetAlloue: d.budgetAlloueEuros && d.budgetAlloueEuros > 0 ? Math.round(d.budgetAlloueEuros * 100) : null,
+    budgetAlloue,
     dateDebut: deb,
     dateEcheance: fin,
     couleur: d.couleur || null,
@@ -730,12 +743,16 @@ export async function modifierTacheComplete(
   if (d.estJalon && d.dateDebut && !fin) fin = d.dateDebut;
 
   const avancement = d.statut === StatutTache.TERMINEE ? 100 : d.statut === StatutTache.A_FAIRE ? 0 : tache.avancement;
+  const budgetAlloue = d.budgetAlloueEuros && d.budgetAlloueEuros > 0 ? Math.round(d.budgetAlloueEuros * 100) : null;
+  if (budgetAlloue !== tache.budgetAlloue) {
+    verifierAcces(session, "budget.modifier", ressourceProjet(projet));
+  }
   const maj = {
     titre,
     dateDebut: d.dateDebut,
     dateEcheance: fin,
     chargeEstimeeHeures: d.chargeEstimeeHeures,
-    budgetAlloue: d.budgetAlloueEuros && d.budgetAlloueEuros > 0 ? Math.round(d.budgetAlloueEuros * 100) : null,
+    budgetAlloue,
     url: safeUrl(d.url),
     couleur: d.couleur || null,
     lotId: d.lotId || null,

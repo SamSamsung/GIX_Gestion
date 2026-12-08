@@ -75,7 +75,7 @@ describe("frontières d'accès des 6 vues / rôles", () => {
     await expect(creerTacheRapide(antoine, { projetId: "prj_outillage", titre: "Tâche opérateur" })).rejects.toBeInstanceOf(AccesRefuseError);
   });
 
-  it("Vue Cellule : droits étendus sur la cellule sans bloquer si le suiveur est absent, mais sans validations", async () => {
+  it("Vue Cellule : droits étendus sur la cellule (hors budget et rôles d'équipe), sans validations", async () => {
     const lea = await sessionDe(repos, "usr_mbr_dev1");
     const outillageAvant = (await repos.projets.trouverParId("prj_outillage"))!;
     await modifierFiche(lea, "prj_outillage", {
@@ -88,11 +88,25 @@ describe("frontières d'accès des 6 vues / rôles", () => {
       hypothesesContraintes: "",
       dateDebut: "2027-01-05",
       dateFin: "2027-08-30",
-      budgetTotal: 15_000_000,
+      budgetTotal: outillageAvant.budgetTotal,
     });
     expect((await repos.projets.trouverParId("prj_outillage"))!.perimetre).toBe("CI/CD complet");
 
-    await ajouterLigneBudget(lea, "prj_outillage", { categorieId: "cat_interne", libelle: "Dév", prevu: 500_000, consomme: 0 });
+    // Un membre de cellule ne peut pas modifier le budget (fiche, lignes, budget projet rapide ou tâche avec budget)
+    await expect(
+      modifierFiche(lea, "prj_outillage", {
+        ...outillageAvant,
+        budgetTotal: 15_000_000,
+      }),
+    ).rejects.toBeInstanceOf(AccesRefuseError);
+    await expect(
+      ajouterLigneBudget(lea, "prj_outillage", { categorieId: "cat_interne", libelle: "Dév", prevu: 500_000, consomme: 0 }),
+    ).rejects.toBeInstanceOf(AccesRefuseError);
+    await expect(modifierProjetRapide(lea, "prj_outillage", { budgetEuros: 15_000 })).rejects.toBeInstanceOf(AccesRefuseError);
+    await expect(
+      creerTacheRapide(lea, { projetId: "prj_outillage", titre: "Avec budget", budgetAlloueEuros: 500 }),
+    ).rejects.toBeInstanceOf(AccesRefuseError);
+
     await publierMeteo(lea, "prj_outillage", {
       globale: "VERT",
       delai: "VERT",
@@ -112,8 +126,13 @@ describe("frontières d'accès des 6 vues / rôles", () => {
     await expect(creerProgramme(lea, { nom: "Nouveau prog" })).rejects.toBeInstanceOf(AccesRefuseError);
   });
 
-  it("Chef de cellule : assigne le suiveur uniquement dans sa cellule et lit le journal cellule", async () => {
+  it("Chef de cellule : gère le budget, assigne le suiveur uniquement dans sa cellule et lit le journal cellule", async () => {
     const chefDev = await sessionDe(repos, "usr_chef_dev");
+    await ajouterLigneBudget(chefDev, "prj_outillage", { categorieId: "cat_interne", libelle: "Dév", prevu: 500_000, consomme: 0 });
+    await expect(
+      ajouterLigneBudget(chefDev, "prj_cloud", { categorieId: "cat_interne", libelle: "Dév", prevu: 500_000, consomme: 0 }),
+    ).rejects.toBeInstanceOf(AccesRefuseError);
+
     await changerSuiveurProjet(chefDev, "prj_outillage", "usr_mbr_dev1");
     expect((await repos.projets.trouverParId("prj_outillage"))!.suiveurId).toBe("usr_mbr_dev1");
 

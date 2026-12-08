@@ -116,7 +116,7 @@ const {
   GLOBAL,
 } = Perimetre;
 
-/** Socle étendu des membres de cellule : droits d'exécution et création de projets/STB dans leur cellule (sans gestion des rôles d'équipe). */
+/** Socle étendu des membres de cellule : droits d'exécution et création de projets/STB dans leur cellule (sans gestion des rôles d'équipe ni modification du budget). */
 const DROITS_CELLULE: Droits = {
   "projet.lire": CELLULE,
   "projet.creer": CELLULE,
@@ -136,7 +136,6 @@ const DROITS_CELLULE: Droits = {
   "planning.modifier": CELLULE,
   "ressource.lire": CELLULE,
   "budget.lire": CELLULE,
-  "budget.modifier": CELLULE,
   "risque.lire": CELLULE,
   "risque.gerer": CELLULE,
   "meteo.lire": CELLULE,
@@ -173,19 +172,21 @@ export const MATRICE_DROITS: Record<Role, Droits> = {
   // Équipiers de la cellule : peuvent créer un projet/STB (porteurs) et faire avancer tous les projets de leur cellule même en l'absence du suiveur.
   [Role.MEMBRE_CELLULE]: DROITS_CELLULE,
 
-  // Suiveur de projet : droits cellule + affectations d'équipe, validation des étapes, changements et livrables techniques sur ses projets suivis.
+  // Suiveur de projet : droits cellule + gestion du budget, affectations d'équipe, validation des étapes, changements et livrables techniques sur ses projets suivis.
   [Role.SUIVEUR_PROJET]: {
     ...DROITS_CELLULE,
     "ressource.affecter": SUIV,
+    "budget.modifier": SUIV,
     "gate.valider": SUIV,
     "changement.approuver": SUIV,
     "livrable.valider": SUIV,
     "audit.lire": SUIV,
   },
 
-  // Chef de cellule : droits cellule + gestion des équipes, assignation des suiveurs et audit dans sa cellule.
+  // Chef de cellule : droits cellule + gestion du budget, des équipes, assignation des suiveurs et audit dans sa cellule.
   [Role.CHEF_CELLULE]: {
     ...DROITS_CELLULE,
+    "budget.modifier": CELLULE,
     "ressource.affecter": CELLULE,
     "projet.changerSuiveur": CELLULE,
     "audit.lire": CELLULE,
