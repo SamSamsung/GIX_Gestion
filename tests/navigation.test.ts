@@ -20,25 +20,25 @@ describe("navigation par rôle", () => {
     expect(chef.map((s) => s.titre)).toEqual(["Vue Chef de cellule", "Vue Cellule"]);
     const chefHrefs = chef.flatMap((s) => s.entrees).map((e) => e.href);
     expect(chefHrefs).toContain("/projets/nouveau");
-    expect(chefHrefs).not.toContain("/essais");
+    expect(chefHrefs).toContain("/essais");
     const avecSuivi = navigationPour({ role: Role.CHEF_CELLULE, projetsSuivis: new Set(["p1"]), projetsPortes: new Set() });
     expect(avecSuivi.map((s) => s.titre)).toEqual(["Vue Chef de cellule", "Vue Cellule", "Suivi de projet"]);
   });
 
-  it("le suiveur de projet dispose de la Vue Suiveur de projet et de la Vue Cellule avec création de projet, sans tests subjectifs", () => {
+  it("le suiveur de projet dispose de la Vue Suiveur de projet et de la Vue Cellule avec création de projet et onglet Tests", () => {
     const suiveur = navigationPour(Role.SUIVEUR_PROJET);
     expect(suiveur.map((s) => s.titre)).toEqual(["Vue Suiveur de projet", "Vue Cellule"]);
     const suivHrefs = suiveur.flatMap((s) => s.entrees).map((e) => e.href);
     expect(suivHrefs).toContain("/projets/nouveau");
-    expect(suivHrefs).not.toContain("/essais");
+    expect(suivHrefs).toContain("/essais");
   });
 
-  it("le membre ne voit Suivi de projet que s'il est désigné suiveur d'au moins un projet", () => {
+  it("le membre dispose de l'onglet Tests et ne voit Suivi de projet que s'il est désigné suiveur d'au moins un projet", () => {
     const sansSuivi = navigationPour(Role.MEMBRE_CELLULE);
     expect(sansSuivi.map((s) => s.titre)).toEqual(["Vue Cellule"]);
     const hrefs = sansSuivi.flatMap((s) => s.entrees).map((e) => e.href);
     expect(hrefs).toContain("/projets/nouveau");
-    expect(hrefs).not.toContain("/essais");
+    expect(hrefs).toContain("/essais");
 
     const avecSuivi = navigationPour({ role: Role.MEMBRE_CELLULE, projetsSuivis: new Set(["p1"]), projetsPortes: new Set() });
     expect(avecSuivi.map((s) => s.titre)).toEqual(["Vue Cellule", "Suivi de projet"]);

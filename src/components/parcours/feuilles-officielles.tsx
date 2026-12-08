@@ -3,8 +3,15 @@
 import { Star, StarHalf } from "lucide-react";
 import { CONFIG_ORGANISATION, obtenirConfigCellule } from "@/config/organisation";
 import { entreesSommaire } from "@/lib/documents/contractuel";
-import type { BlocContractuel, DonneesDocumentContractuel, DonneesDocumentFDP } from "@/lib/documents/types";
+import type {
+  BlocContractuel,
+  DonneesDocumentContractuel,
+  DonneesDocumentFDP,
+  DonneesDocumentFE,
+  DonneesDocumentPE,
+} from "@/lib/documents/types";
 import { cn } from "@/lib/utils";
+import { PyramideRadar } from "./pyramide-radar";
 
 function Bloc({ bloc }: { bloc: BlocContractuel }) {
   switch (bloc.type) {
@@ -438,3 +445,401 @@ export function FeuilleFdpOfficielle({ fdp }: { fdp: DonneesDocumentFDP }) {
     </div>
   );
 }
+
+/** Aperçu officiel temps réel du Programme d'Évaluation (PE). */
+export function FeuillePeOfficielle({ pe, celluleId }: { pe: DonneesDocumentPE; celluleId?: string }) {
+  const cfg = obtenirConfigCellule(celluleId);
+  const cPe = CONFIG_ORGANISATION.pe;
+  const evolRows = [...pe.evolutions];
+  while (evolRows.length < 3) evolRows.push({ edition: "", date: "", nature: "" });
+  const abrevRows = [...pe.abreviations];
+  while (abrevRows.length < 3) abrevRows.push({ sigle: "", signification: "" });
+
+  return (
+    <div className="mx-auto flex max-w-[740px] flex-col gap-5 text-[11.5px] leading-relaxed text-slate-900">
+      {/* Couverture */}
+      <div className="rounded border border-slate-300 bg-white p-5 shadow-xs">
+        <div className="flex items-start justify-between gap-4">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={cfg.images.logoCelluleWeb} alt="" className="h-24 w-24 object-contain" />
+          <div className="text-right">
+            <p className="text-xs font-bold text-slate-900">{cfg.identite.entite}</p>
+            <p className="mt-2 text-lg font-extrabold tracking-tight" style={{ color: cPe.couleurs.bandeau }}>
+              {cPe.titre}
+            </p>
+            <p className="mt-1 text-[11px] font-semibold text-slate-700">Auteur : {pe.auteur || "—"}</p>
+            <p className="mt-1 text-[11px] font-bold text-slate-900">{cfg.identite.documentCellule}</p>
+            <p className="text-[11px] font-bold text-slate-900">N° {pe.numeroDocument}</p>
+            <p className="text-[11px] font-bold text-slate-900">{cfg.identite.sigleCellule}</p>
+          </div>
+        </div>
+        <div className="mt-2 flex items-center gap-2 text-[10.5px] italic text-slate-600">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={cfg.images.logoEntiteWeb} alt="" className="h-5 w-5 object-contain" />
+          <span>{cfg.identite.slogan}</span>
+        </div>
+        <p className="mt-3 text-sm font-bold text-slate-900">{pe.titreEvaluation || pe.nomProjet}</p>
+        <div
+          className="mt-3 flex items-center justify-center rounded-sm p-4"
+          style={{ background: cPe.couleurs.accent }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={cfg.images.peCouvertureWeb} alt="Illustration Programme d'Évaluation" className="max-h-44 rounded-xs object-contain" />
+        </div>
+      </div>
+
+      {/* Page 2 : Évolution, photos & fiche produit */}
+      <div className="flex flex-col gap-3 rounded border border-slate-300 bg-white p-5 shadow-xs">
+        <p className="text-xs font-bold uppercase tracking-wide" style={{ color: cPe.couleurs.bandeau }}>
+          Évolution du document
+        </p>
+        <table className="w-full border-collapse text-[11px]">
+          <thead>
+            <tr className="text-white" style={{ background: cPe.couleurs.bandeau }}>
+              <th className="w-20 border border-slate-400 px-2 py-1 text-left">Édition</th>
+              <th className="w-28 border border-slate-400 px-2 py-1 text-left">Date</th>
+              <th className="border border-slate-400 px-2 py-1 text-left">Nature de la modification</th>
+            </tr>
+          </thead>
+          <tbody>
+            {evolRows.map((e, i) => (
+              <tr key={i}>
+                <td className="border border-slate-300 px-2 py-1">{e.edition || " "}</td>
+                <td className="border border-slate-300 px-2 py-1">{e.date || " "}</td>
+                <td className="border border-slate-300 px-2 py-1">{e.nature || " "}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <div className="rounded-xs px-3 py-2 text-center text-sm font-bold text-white" style={{ background: cPe.couleurs.bandeau }}>
+          {pe.nomProduit || pe.nomProjet || "NOM DU PRODUIT"}
+        </div>
+
+        {pe.photos.length > 0 && (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {pe.photos.map((ph, i) => (
+              <figure key={`${ph.nom}-${i}`} className="rounded border border-slate-200 p-1.5 text-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={ph.dataUrl} alt={ph.legende || ph.nom} className="mx-auto h-24 w-full object-contain" />
+                <figcaption className="mt-1 text-[10px] italic text-slate-600">
+                  {ph.principale ? "Principale (FDP) · " : `Photo ${i + 1} · `}
+                  {ph.legende || ph.nom}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        )}
+
+        <table className="w-full border-collapse text-[11px]">
+          <tbody>
+            {[
+              ["Fabricant", pe.fabricant || "—"],
+              ["Références", pe.referencesProduit || "—"],
+              ["Version testée", pe.versionTestee || "—"],
+              ["Date des essais", pe.dateEssais || "jj / mm / aaaa"],
+              ["Testeurs", pe.testeurs || "—"],
+              ["Numéro de rapport", pe.numeroDocument || "—"],
+            ].map(([k, v]) => (
+              <tr key={k}>
+                <td className="w-40 border border-slate-300 px-2 py-1 font-bold" style={{ background: cPe.couleurs.fondTableau }}>
+                  {k}
+                </td>
+                <td className="border border-slate-300 px-2 py-1">{v}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Sections 1 à 10 */}
+      <div className="flex flex-col gap-3 rounded border border-slate-300 bg-white p-5 shadow-xs">
+        <section>
+          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
+            1 - Destinataires
+          </h4>
+          <p className="mt-1 text-[11px] font-semibold">Diffusion externe :</p>
+          <p className="pl-3">{pe.destinatairesExternes.length > 0 ? pe.destinatairesExternes.join(" · ") : "—"}</p>
+          <p className="mt-1 text-[11px] font-semibold">Diffusion interne :</p>
+          <p className="pl-3">{pe.destinatairesInternes.length > 0 ? pe.destinatairesInternes.join(" · ") : "—"}</p>
+        </section>
+
+        <section>
+          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
+            2 - Références
+          </h4>
+          {pe.referencesDoc.length > 0 ? (
+            <ul className="pl-4">
+              {pe.referencesDoc.map((r, i) => (
+                <li key={i}>
+                  [{i + 1}] {r}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>—</p>
+          )}
+        </section>
+
+        <section>
+          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
+            3 - Abréviations
+          </h4>
+          <table className="mt-1 w-full border-collapse text-[11px]">
+            <thead>
+              <tr className="text-white" style={{ background: cPe.couleurs.bandeau }}>
+                <th className="w-28 border border-slate-400 px-2 py-1 text-left">Sigle</th>
+                <th className="border border-slate-400 px-2 py-1 text-left">Signification</th>
+              </tr>
+            </thead>
+            <tbody>
+              {abrevRows.map((a, i) => (
+                <tr key={i}>
+                  <td className="border border-slate-300 px-2 py-1 font-semibold">{a.sigle || " "}</td>
+                  <td className="border border-slate-300 px-2 py-1">{a.signification || " "}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        <section>
+          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
+            4 - Contexte général
+          </h4>
+          <p className="whitespace-pre-line">{pe.contexteGeneral || "—"}</p>
+        </section>
+
+        <section>
+          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
+            5 - Description du matériel
+          </h4>
+          <p className="whitespace-pre-line">{pe.descriptionMateriel || "—"}</p>
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
+            6 - Programme détaillé des essais
+          </h4>
+          {pe.objectifGeneral && <p className="whitespace-pre-line">Objectif : {pe.objectifGeneral}</p>}
+          {pe.configurations.length > 0 && (
+            <table className="w-full border-collapse text-[11px]">
+              <thead>
+                <tr className="text-white" style={{ background: cPe.couleurs.bandeau }}>
+                  <th className="border border-slate-400 px-2 py-1 text-left">N° config.</th>
+                  <th className="border border-slate-400 px-2 py-1 text-left">Produit</th>
+                  <th className="border border-slate-400 px-2 py-1 text-left">Nom</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pe.configurations.map((cf, i) => (
+                  <tr key={i}>
+                    <td className="border border-slate-300 px-2 py-1">{cf.numero}</td>
+                    <td className="border border-slate-300 px-2 py-1">{cf.produit}</td>
+                    <td className="border border-slate-300 px-2 py-1">{cf.nom}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <table className="w-full border-collapse text-[10.5px]">
+            <thead>
+              <tr className="text-white" style={{ background: cPe.couleurs.bandeau }}>
+                <th className="w-24 border border-slate-400 px-1.5 py-1 text-left">Item</th>
+                <th className="border border-slate-400 px-1.5 py-1 text-left">Critères / Essais</th>
+                <th className="border border-slate-400 px-1.5 py-1 text-left">Configuration</th>
+                <th className="border border-slate-400 px-1.5 py-1 text-left">Mesures / relevés</th>
+                <th className="border border-slate-400 px-1.5 py-1 text-left">Matériel</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pe.criteresParCategorie.map((g) => {
+                const rows =
+                  g.criteres.length > 0
+                    ? g.criteres
+                    : [{ intitule: "Aucun critère défini", methodologie: "", configuration: "", mesures: "", materielNecessaire: "" }];
+                return rows.map((cr, ri) => (
+                  <tr key={`${g.categorie}-${ri}`}>
+                    {ri === 0 && (
+                      <td
+                        rowSpan={rows.length}
+                        className="border border-slate-300 px-1.5 py-1 align-middle font-bold"
+                        style={{ background: cPe.couleurs.fondTableau }}
+                      >
+                        {g.libelle}
+                      </td>
+                    )}
+                    <td className="border border-slate-300 px-1.5 py-1">
+                      <span className="font-medium">{cr.intitule}</span>
+                      {cr.methodologie && <span className="block text-[10px] text-slate-600">{cr.methodologie}</span>}
+                    </td>
+                    <td className="border border-slate-300 px-1.5 py-1">{cr.configuration}</td>
+                    <td className="border border-slate-300 px-1.5 py-1">{cr.mesures}</td>
+                    <td className="border border-slate-300 px-1.5 py-1">{cr.materielNecessaire}</td>
+                  </tr>
+                ));
+              })}
+            </tbody>
+          </table>
+          <div className="space-y-1 text-[10.5px] text-slate-600">
+            {pe.criteresParCategorie.map((g) => (
+              <p key={g.categorie}>
+                <span className="font-semibold text-slate-800">{g.titrePe} :</span> {g.description}
+              </p>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
+            7 - Objectifs calendaires
+          </h4>
+          <p className="whitespace-pre-line">{pe.objectifsCalendaires || "—"}</p>
+        </section>
+
+        <section>
+          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
+            8 - Contraintes chronologiques des essais
+          </h4>
+          <p className="whitespace-pre-line">{pe.contraintesChronologiques || "—"}</p>
+        </section>
+
+        <section>
+          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
+            9 - Convention de preuve entre les 2 parties
+          </h4>
+          <p className="whitespace-pre-line">{pe.conventionPreuve || "—"}</p>
+        </section>
+
+        <section>
+          <h4 className="font-bold" style={{ color: cPe.couleurs.bandeau }}>
+            10 - Annexes
+          </h4>
+          <p className="whitespace-pre-line">{pe.annexesTexte || "—"}</p>
+        </section>
+
+        <p className="border-t pt-2 text-center text-[10px] font-bold text-rose-700">
+          {cfg.identite.mentionDiffusion}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** Aperçu officiel de la Fiche d'Évaluation (FE) — sans colonne ITEM ni bloc BILAN. */
+export function FeuilleFeOfficielle({ fe, celluleId }: { fe: DonneesDocumentFE; celluleId?: string }) {
+  const cfg = obtenirConfigCellule(celluleId);
+  const cFe = CONFIG_ORGANISATION.fe;
+
+  return (
+    <div className="mx-auto flex max-w-[780px] flex-col gap-3 rounded border border-slate-300 bg-white p-4 text-[11px] text-slate-900 shadow-xs">
+      {/* Bandeau supérieur FE */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xs px-3 py-2 text-white"
+        style={{ background: cFe.couleurs.bandeau }}
+      >
+        <div className="flex items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={cfg.images.logoCelluleWeb} alt="" className="h-11 w-11 rounded-xs bg-white/95 object-contain p-0.5" />
+          <div>
+            <p className="text-sm font-extrabold tracking-wide">{cFe.titre}</p>
+            <p className="text-xs font-medium text-slate-200">{fe.nomProjet || "NOM DU PROJET"}</p>
+          </div>
+        </div>
+        <div className="rounded border border-slate-700 bg-white px-3 py-1 text-center text-slate-900">
+          <p className="text-[9px] font-bold uppercase tracking-wide" style={{ color: cFe.couleurs.bandeau }}>
+            Moyenne générale
+          </p>
+          <p className="text-base font-extrabold">
+            {fe.moyenneGenerale !== null ? `${fe.moyenneGenerale.toFixed(2)} / 5` : "— / 5"}
+          </p>
+        </div>
+      </div>
+
+      {/* Pyramide + Résumé 4 catégories */}
+      <div className="grid gap-3 md:grid-cols-[260px_1fr]">
+        <div className="rounded border border-slate-200 bg-slate-50/60 p-2">
+          <PyramideRadar
+            compact
+            ergonomie={fe.pyramide.ergonomie}
+            performance={fe.pyramide.performance}
+            robustesse={fe.pyramide.robustesse}
+          />
+        </div>
+        <div className="flex flex-col justify-between gap-2 rounded border border-slate-200 p-2.5">
+          <div className="grid gap-1.5 sm:grid-cols-2">
+            {fe.categories.map((cat) => (
+              <div key={cat.categorie} className="flex items-center justify-between rounded bg-slate-50 px-2.5 py-1.5">
+                <span className="font-semibold">{cat.titreFe}</span>
+                <span className="font-bold" style={{ color: cFe.couleurs.bandeau }}>
+                  {cat.moyenne !== null ? `${cat.moyenne.toFixed(2)} / 5` : "—"}
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className="text-[10.5px] text-slate-600">
+            {fe.nbRepondantsOperateurs} avis opérateur(s)
+            {fe.tauxRecommandation !== null ? ` · ${fe.tauxRecommandation} % recommandent` : ""}
+          </p>
+        </div>
+      </div>
+
+      {/* Matrice 4 catégories (SANS colonne ITEM) */}
+      {fe.categories.map((cat) => (
+        <div key={cat.categorie} className="overflow-hidden rounded border border-slate-300">
+          <div
+            className="flex items-center justify-between px-2.5 py-1 text-[11px] font-bold text-white"
+            style={{ background: cFe.couleurs.section }}
+          >
+            <span>{cat.titreFe}</span>
+            <span>Moyenne : {cat.moyenne !== null ? `${cat.moyenne.toFixed(2)} / 5` : "—"}</span>
+          </div>
+          {cat.criteres.length === 0 ? (
+            <p className="px-2.5 py-2 text-[10.5px] italic text-slate-500">Aucun critère défini dans le PE.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-[10.5px]">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-700">
+                    <th className="border-t border-r border-slate-300 px-2 py-1 text-left">Critère</th>
+                    {fe.evaluateurs.map((ev, ei) => (
+                      <th key={ei} className="w-16 border-t border-r border-slate-300 px-1.5 py-1 text-center">
+                        {ev.estCellule ? "CELLULE" : ev.trigramme || ev.onglet}
+                      </th>
+                    ))}
+                    <th className="w-16 border-t border-slate-300 px-1.5 py-1 text-center">Moy.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cat.criteres.map((c) => (
+                    <tr key={c.id}>
+                      <td className="border-t border-r border-slate-200 px-2 py-1">{c.intitule}</td>
+                      {fe.evaluateurs.map((ev, ei) => {
+                        const n = c.notesParEvaluateur[ei] ?? null;
+                        return (
+                          <td
+                            key={ei}
+                            className={cn(
+                              "border-t border-r border-slate-200 px-1.5 py-1 text-center",
+                              ev.estCellule && n !== null && "bg-sky-50 font-semibold text-sky-900",
+                            )}
+                          >
+                            {n !== null ? n : "—"}
+                          </td>
+                        );
+                      })}
+                      <td className="border-t border-slate-200 bg-slate-50 px-1.5 py-1 text-center font-bold">
+                        {c.moyenne !== null ? c.moyenne.toFixed(2) : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+

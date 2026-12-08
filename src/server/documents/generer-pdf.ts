@@ -10,6 +10,8 @@ import type {
   DonneesDocumentSTB,
 } from "@/lib/documents/types";
 import { dessinerFdpPdf } from "./generer-fdp-pdf";
+import { dessinerFePdf } from "./generer-fe-pdf";
+import { dessinerPePdf, type ToilePdfMulti } from "./generer-pe-pdf";
 import { chargerImageConfig, decoderImageDataUrl } from "./assets";
 
 /** Table partielle WinAnsi pour encoder proprement le français et la ponctuation typographique en PDF 1.4. */
@@ -203,6 +205,8 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
   const contractuel = estStb ? null : resoudreContractuelPdf(doc);
   const estCdc = contractuel !== null;
   const estFdp = !estStb && !estCdc && Boolean(doc.fdpOfficiel);
+  const estPe = !estStb && !estCdc && !estFdp && Boolean(doc.peOfficiel);
+  const estFe = !estStb && !estCdc && !estFdp && !estPe && Boolean(doc.feOfficiel);
 
   const imagesPdf: ImagePdf[] = [];
   const enregistrerImagePdf = (nom: string, data: Buffer, width: number, height: number) => {
@@ -827,6 +831,30 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
       doc.fdpOfficiel,
       H,
     );
+  } else if ((estPe && doc.peOfficiel) || (estFe && doc.feOfficiel)) {
+    const toileMulti: ToilePdfMulti = {
+      W,
+      H,
+      pageCouranteIndex: () => pages.length - 1,
+      nouvellePage,
+      texte: (x, py, str, taille = 10, style = "normal", rgb = "0.12 0.14 0.18") =>
+        texte(x, py, str, taille, style, rgb),
+      texteCentre: (x, w, py, str, taille = 10, style = "normal", rgb = "0.12 0.14 0.18") =>
+        texteCentre(x, w, py, str, taille, style, rgb),
+      texteSurPage: (pIdx, x, py, str, taille = 10, style = "normal", rgb = "0.12 0.14 0.18") => {
+        pages[pIdx]?.push(texteCmd(x, py, str, taille, style, rgb));
+      },
+      rect,
+      cmd: (c) => pageCourante().push(c),
+      image: (nom, img) => enregistrerImagePdf(nom, img.data, img.width, img.height),
+      largeur: largeurApproxWinAnsi,
+      decouper: decouperLignes,
+    };
+    if (estPe && doc.peOfficiel) {
+      dessinerPePdf(toileMulti, doc.peOfficiel, doc.celluleId);
+    } else if (estFe && doc.feOfficiel) {
+      dessinerFePdf(toileMulti, doc.feOfficiel, doc.celluleId);
+    }
   } else {
     // En-tête bleu ardoise sobre (autres documents)
     const headerH = 74;
@@ -939,6 +967,19 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
   pages.forEach((cmds, idx) => {
     if (estFdp) {
       // La fiche produit tient sur une page et porte sa propre mention de mise à jour.
+    } else if (estPe) {
+      // Page 1 (couverture) sans en-tête/pied ; pages suivantes alignées sur PE_Modele_BOULANGIX.odt
+      if (idx > 0) {
+        const entetePe = cfg.identite.entetePe;
+        const ew = largeurApproxWinAnsi(entetePe, 8.5);
+        cmds.push(texteCmd(W - M - ew, H - 24, entetePe, 8.5, "gras", "0.169 0.302 0.408"));
+        const mention = cfg.identite.mentionDiffusion;
+        const mW = largeurApproxWinAnsi(mention, 9);
+        cmds.push(texteCmd((W - mW) / 2, 22, mention, 9, "gras", "0.788 0.129 0.118"));
+        const pagPe = `${idx + 1} / ${totalPages}`;
+        const pW = largeurApproxWinAnsi(pagPe, 8.5);
+        cmds.push(texteCmd(W - M - pW, 22, pagPe, 8.5, "normal", "0.22 0.27 0.35"));
+      }
     } else if (estStb) {
       const mention = cfg.identite.mentionDiffusion;
       const mentionW = largeurApproxWinAnsi(mention, 9.5);

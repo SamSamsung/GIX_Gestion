@@ -144,6 +144,7 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
         { href: "/macro/temps-budget", libelle: "Temps & Budget", icone: "tempsBudget", permission: "programme.gerer" },
         { href: "/macro/decisions", libelle: "Décisions", icone: "decisions", permission: "arbitrage.decider" },
         { href: "/projets", libelle: "Tous les projets", icone: "projets", permission: "projet.lire" },
+        { href: "/essais", libelle: "Tests", icone: "essais", permission: "essai.gerer" },
         { href: "/audit", libelle: "Historique", icone: "audit", permission: "audit.lire" },
       ],
     },
@@ -158,6 +159,12 @@ const NAVIGATION: Record<Role, SectionNavigation[]> = {
   ],
 };
 
+const ROLES_ONGLET_TESTS_CELLULE = new Set<Role>([
+  Role.MEMBRE_CELLULE,
+  Role.SUIVEUR_PROJET,
+  Role.CHEF_CELLULE,
+]);
+
 /** Menu du rôle ou du contexte utilisateur, limité aux entrées autorisées par la matrice des droits. */
 export function navigationPour(
   roleOuCtx: Role | Pick<ContexteUtilisateur, "role" | "projetsSuivis" | "projetsPortes">,
@@ -167,7 +174,18 @@ export function navigationPour(
       ? { role: roleOuCtx, projetsSuivis: new Set<string>(), projetsPortes: new Set<string>() }
       : roleOuCtx;
   return NAVIGATION[ctx.role]
-    .map((s) => ({ ...s, entrees: s.entrees.filter((e) => peutExercer(ctx, e.permission)) }))
+    .map((s, idx) => {
+      const entreesBase =
+        idx === 0 &&
+        ROLES_ONGLET_TESTS_CELLULE.has(ctx.role) &&
+        !s.entrees.some((e) => e.href === "/essais")
+          ? [
+              ...s.entrees,
+              { href: "/essais", libelle: "Tests", icone: "essais" as const, permission: "essai.gerer" as const },
+            ]
+          : s.entrees;
+      return { ...s, entrees: entreesBase.filter((e) => peutExercer(ctx, e.permission)) };
+    })
     .filter((s) => s.entrees.length > 0);
 }
 

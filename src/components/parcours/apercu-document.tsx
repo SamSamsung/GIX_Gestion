@@ -7,7 +7,12 @@ import { CONFIG_ORGANISATION, obtenirConfigCellule } from "@/config/organisation
 import type { DocumentModele, DonneesDocumentCDC, DonneesDocumentSTB } from "@/lib/documents/types";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { FeuilleContractuelleOfficielle, FeuilleFdpOfficielle } from "./feuilles-officielles";
+import {
+  FeuilleContractuelleOfficielle,
+  FeuilleFdpOfficielle,
+  FeuilleFeOfficielle,
+  FeuillePeOfficielle,
+} from "./feuilles-officielles";
 
 function lignesPuces(texte: string): string[] {
   const propre = texte.replaceAll("\r\n", "\n").trim();
@@ -483,10 +488,14 @@ export function ApercuDocument({
   useSuiviSaisie(zoneRef);
 
   const cfg = obtenirConfigCellule(doc.celluleId);
-  const estStbOfficiel = Boolean(doc.stbOfficiel);
+  const estOdsOfficiel = Boolean(doc.stbOfficiel) || Boolean(doc.feOfficiel);
   const estOfficiel =
-    estStbOfficiel || Boolean(doc.cdcOfficiel) || Boolean(doc.contractuel) || Boolean(doc.fdpOfficiel);
-  const formatLibreOffice = estStbOfficiel ? "ods" : "odt";
+    estOdsOfficiel ||
+    Boolean(doc.cdcOfficiel) ||
+    Boolean(doc.contractuel) ||
+    Boolean(doc.fdpOfficiel) ||
+    Boolean(doc.peOfficiel);
+  const formatLibreOffice = estOdsOfficiel ? "ods" : "odt";
 
   const telecharger = async (format: "pdf" | "odt" | "ods") => {
     setErreur(null);
@@ -548,7 +557,7 @@ export function ApercuDocument({
             <Download className="size-3.5" aria-hidden />
             {telechargement === formatLibreOffice
               ? "Génération…"
-              : estStbOfficiel
+              : estOdsOfficiel
                 ? "LibreOffice (.ods)"
                 : "LibreOffice (.odt)"}
           </Button>
@@ -575,6 +584,10 @@ export function ApercuDocument({
         <FeuilleContractuelleOfficielle doc={doc.contractuel} celluleId={doc.celluleId} />
       ) : doc.fdpOfficiel ? (
         <FeuilleFdpOfficielle fdp={doc.fdpOfficiel} />
+      ) : doc.peOfficiel ? (
+        <FeuillePeOfficielle pe={doc.peOfficiel} celluleId={doc.celluleId} />
+      ) : doc.feOfficiel ? (
+        <FeuilleFeOfficielle fe={doc.feOfficiel} celluleId={doc.celluleId} />
       ) : (
         <div className="overflow-hidden rounded-lg border bg-white text-slate-900 shadow-xs">
           <div className="bg-[#2a5482] px-5 py-4 text-white">

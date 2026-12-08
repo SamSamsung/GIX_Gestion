@@ -5,6 +5,7 @@ import type { DocumentModele } from "@/lib/documents/types";
 import { getSession } from "@/server/access/session";
 import { genererOdt } from "@/server/documents/generer-odt";
 import { genererStbOds } from "@/server/documents/generer-ods";
+import { genererFeOds } from "@/server/documents/generer-fe-ods";
 import { genererPdf } from "@/server/documents/generer-pdf";
 
 export const dynamic = "force-dynamic";
@@ -178,6 +179,102 @@ const schemaFdp = z.object({
   misAJourLe: z.string(),
 });
 
+const schemaCategorieEval = z.enum(["INSTALLATION", "ERGONOMIE", "PERFORMANCE", "ROBUSTESSE"]);
+
+const schemaPeOfficiel = z.object({
+  numeroDocument: z.string(),
+  titreEvaluation: z.string(),
+  auteur: z.string(),
+  nomProjet: z.string(),
+  nomProduit: z.string(),
+  fabricant: z.string(),
+  referencesProduit: z.string(),
+  versionTestee: z.string(),
+  dateEssais: z.string(),
+  testeurs: z.string(),
+  photos: z.array(
+    z.object({
+      id: z.string().optional(),
+      nom: z.string(),
+      dataUrl: z.string().max(2_500_000),
+      legende: z.string(),
+      principale: z.boolean(),
+    }),
+  ),
+  evolutions: z.array(z.object({ edition: z.string(), date: z.string(), nature: z.string() })),
+  destinatairesExternes: z.array(z.string()),
+  destinatairesInternes: z.array(z.string()),
+  referencesDoc: z.array(z.string()),
+  abreviations: z.array(z.object({ sigle: z.string(), signification: z.string() })),
+  contexteGeneral: z.string(),
+  descriptionMateriel: z.string(),
+  configurations: z.array(z.object({ numero: z.string(), produit: z.string(), nom: z.string() })),
+  objectifGeneral: z.string(),
+  criteresParCategorie: z.array(
+    z.object({
+      categorie: schemaCategorieEval,
+      libelle: z.string(),
+      titrePe: z.string(),
+      description: z.string(),
+      criteres: z.array(
+        z.object({
+          intitule: z.string(),
+          methodologie: z.string(),
+          configuration: z.string(),
+          mesures: z.string(),
+          materielNecessaire: z.string(),
+        }),
+      ),
+    }),
+  ),
+  objectifsCalendaires: z.string(),
+  contraintesChronologiques: z.string(),
+  conventionPreuve: z.string(),
+  annexesTexte: z.string(),
+});
+
+const schemaFeOfficiel = z.object({
+  nomProjet: z.string(),
+  nomProduit: z.string(),
+  numeroDocument: z.string(),
+  dateGeneration: z.string(),
+  nbRepondantsOperateurs: z.number(),
+  tauxRecommandation: z.number().nullable(),
+  moyenneGenerale: z.number().nullable(),
+  pyramide: z.object({
+    ergonomie: z.number().nullable(),
+    performance: z.number().nullable(),
+    robustesse: z.number().nullable(),
+  }),
+  evaluateurs: z.array(
+    z.object({
+      cle: z.string(),
+      estCellule: z.boolean(),
+      onglet: z.string(),
+      trigramme: z.string(),
+      nom: z.string(),
+      remarquesParCategorie: z.record(z.string(), z.string()).default({}),
+    }),
+  ),
+  categories: z.array(
+    z.object({
+      categorie: schemaCategorieEval,
+      titreFe: z.string(),
+      moyenne: z.number().nullable(),
+      criteres: z.array(
+        z.object({
+          id: z.string(),
+          intitule: z.string(),
+          noteCellule: z.number().nullable(),
+          notesParEvaluateur: z.array(z.number().nullable()),
+          observationsParEvaluateur: z.array(z.string()),
+          moyenne: z.number().nullable(),
+        }),
+      ),
+    }),
+  ),
+});
+
 const schemaBody = z.object({
   format: z.enum(["pdf", "odt", "ods"]),
   document: z.object({
@@ -202,6 +299,8 @@ const schemaBody = z.object({
     cdcOfficiel: schemaCdcOfficiel.optional(),
     contractuel: schemaContractuel.optional(),
     fdpOfficiel: schemaFdp.optional(),
+    peOfficiel: schemaPeOfficiel.optional(),
+    feOfficiel: schemaFeOfficiel.optional(),
   }),
 });
 
@@ -225,10 +324,15 @@ export async function POST(request: Request) {
   const doc = document as DocumentModele;
 
   if (format === "ods") {
-    if (!doc.stbOfficiel) {
-      return NextResponse.json({ erreur: "L'export LibreOffice (.ods) est réservé au modèle STB." }, { status: 400 });
+    if (!doc.stbOfficiel && !doc.feOfficiel) {
+      return NextResponse.json(
+        { erreur: "L'export LibreOffice (.ods) est réservé au STB et à la Fiche d'Évaluation." },
+        { status: 400 },
+      );
     }
-    const bytes = genererStbOds(doc.stbOfficiel, doc.celluleId);
+    const bytes = doc.feOfficiel
+      ? genererFeOds(doc.feOfficiel, doc.celluleId)
+      : genererStbOds(doc.stbOfficiel!, doc.celluleId);
     const slug = doc.reference.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
     return new NextResponse(Buffer.from(bytes), {
       status: 200,

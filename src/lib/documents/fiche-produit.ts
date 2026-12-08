@@ -14,6 +14,9 @@ import {
   StatutBrancheEssais,
   StatutTestObjectif,
   calculerSyntheseEssais,
+  calculerSyntheseFE,
+  obtenirPhotoPrincipalePE,
+  type CategorieEvaluation,
   type DonneesFicheDescriptive,
   type DossierParcours,
   type Projet,
@@ -93,23 +96,33 @@ export function resoudreFicheProduit(
   const { stb, cdc, cctp, ccap, marche, programmeEssai, rapportEssai } = parcours;
   const cfgFdp = CONFIG_ORGANISATION.fdp;
   const synthese = calculerSyntheseEssais(programmeEssai, reponses);
+  const utiliseCriteresFE = (programmeEssai.criteres?.length ?? 0) > 0;
+  const syntheseFE = utiliseCriteresFE ? calculerSyntheseFE(programmeEssai, reponses) : null;
   const cdcUtilisable = cdc.statut !== "NON_REQUIS";
+  const photoPrincipalePE = obtenirPhotoPrincipalePE(programmeEssai);
 
   // 1. Identification & statut
   const statut: StatutFicheProduit =
     manuel.statut || (rapportEssai.finalise ? STATUT_DEPUIS_AVIS[rapportEssai.recommandation] : "EN_EVALUATION");
   const identification = {
-    nomMateriel: t(manuel.nomMateriel) || projet.nom,
-    reference: t(manuel.reference) || t(marche.referenceMarche) || projet.code,
-    version: t(manuel.version) || (cctp.version > 0 ? `CCTP v${cctp.version}` : ""),
+    nomMateriel: t(manuel.nomMateriel) || t(programmeEssai.nomProduit) || projet.nom,
+    reference:
+      t(manuel.reference) ||
+      t(programmeEssai.referencesProduit) ||
+      t(marche.referenceMarche) ||
+      projet.code,
+    version:
+      t(manuel.version) ||
+      t(programmeEssai.versionTestee) ||
+      (cctp.version > 0 ? `CCTP v${cctp.version}` : ""),
     categorie: t(manuel.categorie) || [t(stb.division), t(stb.specialite)].filter(Boolean).join(" / "),
-    numeroRapport: rapportEssai.finalise ? `RE-${projet.code}` : "",
+    numeroRapport: t(programmeEssai.numeroDocument) || (rapportEssai.finalise ? `RE-${projet.code}` : ""),
   };
 
-  // 2. Fabricant & 3. Point de contact (titulaire du marché décrit dans le CCTP)
+  // 2. Fabricant & 3. Point de contact (PE + titulaire du marché décrit dans le CCTP)
   const garantieCctp = t(cctp.garantie) === CONFIG_ORGANISATION.cctp.garantieParDefaut ? "" : t(cctp.garantie);
   const fabricant = {
-    nom: t(manuel.fabricantNom) || t(cctp.titulaireSociete),
+    nom: t(manuel.fabricantNom) || t(programmeEssai.fabricant) || t(cctp.titulaireSociete),
     pays: t(manuel.fabricantPays),
     site: t(manuel.fabricantSite),
     garantie: t(manuel.fabricantGarantie) || t(ccap.garantiesAssurances) || garantieCctp,
@@ -132,6 +145,7 @@ export function resoudreFicheProduit(
   );
   const presentation =
     t(manuel.presentation) ||
+    t(programmeEssai.descriptionMateriel) ||
     (cdcUtilisable ? t(cdc.objet) : "") ||
     t(cctp.objet) ||
     t(projet.description) ||
@@ -146,7 +160,7 @@ export function resoudreFicheProduit(
     exigencesCctp.length > 0 ? exigencesCctp : cdcUtilisable ? exigencesP(cdc.rubriquesExigences) : [],
   );
 
-  // 7. Résultats de l'évaluation (opérateurs + tests objectifs)
+  // 7. Résultats de l'évaluation (FE unifiée si critères PE définis, sinon questions historiques + tests objectifs)
   const moyenneQuestions = (ids: readonly string[]) => {
     const notes = synthese.subjectifs.parQuestion
       .filter((q) => ids.includes(q.id) && q.moyenne !== null)
@@ -158,7 +172,32 @@ export function resoudreFicheProduit(
   const texteTests = nbEvalues > 0 ? `${synthese.objectifs.conformes}/${nbEvalues} tests objectifs conformes` : "";
   const nbAvis = synthese.subjectifs.nbRepondants;
 
-  const evaluer = (
+  const evaluerDepuisFE = (
+    critereLibelle: string,
+    categorie: CategorieEvaluation,
+    m: DonneesFicheDescriptive["ergonomie"],
+  ): EvaluationFdp => {
+    const catFE = syntheseFE?.categories.find((c) => c.categorie === categorie);
+    const noteAuto = catFE?.moyenne ?? null;
+    const sources: string[] = [];
+    if (catFE && catFE.nbNotesCellule > 0) sources.push("cellule");
+    if (nbAvis > 0 && catFE && catFE.nbCriteresNotes > 0) {
+      sources.push(`${nbAvis} avis opérateur${nbAvis > 1 ? "s" : ""}`);
+    }
+    const commentaireAuto =
+      noteAuto !== null && catFE
+        ? `Note FE ${formaterNote(noteAuto)}/5 · ${catFE.nbCriteresNotes}/${catFE.nbCriteres} critère${
+            catFE.nbCriteres > 1 ? "s" : ""
+          } noté${catFE.nbCriteresNotes > 1 ? "s" : ""}${sources.length > 0 ? ` (${sources.join(" + ")})` : ""}`
+        : "";
+    return {
+      critere: critereLibelle,
+      note: m.note !== null ? arrondiDemi(m.note) : noteAuto !== null ? arrondiDemi(noteAuto) : null,
+      commentaire: t(m.commentaire) || commentaireAuto,
+    };
+  };
+
+  const evaluerLegacy = (
     critere: string,
     m: DonneesFicheDescriptive["ergonomie"],
     moyenne: number | null,
@@ -179,17 +218,24 @@ export function resoudreFicheProduit(
       commentaire: t(m.commentaire) || commentaireAuto,
     };
   };
-  const evaluations: EvaluationFdp[] = [
-    evaluer("ERGONOMIE", manuel.ergonomie, moyenneQuestions(cfgFdp.questionsEvaluation.ergonomie), false, ""),
-    evaluer("ROBUSTESSE", manuel.robustesse, moyenneQuestions(cfgFdp.questionsEvaluation.robustesse), true, texteTests),
-    evaluer(
-      "PERFORMANCES",
-      manuel.performances,
-      moyenneQuestions(cfgFdp.questionsEvaluation.performances),
-      true,
-      tauxConformite !== null ? `Conformité ${tauxConformite} %` : "",
-    ),
-  ];
+
+  const evaluations: EvaluationFdp[] = syntheseFE
+    ? [
+        evaluerDepuisFE("ERGONOMIE", "ERGONOMIE", manuel.ergonomie),
+        evaluerDepuisFE("ROBUSTESSE", "ROBUSTESSE", manuel.robustesse),
+        evaluerDepuisFE("PERFORMANCES", "PERFORMANCE", manuel.performances),
+      ]
+    : [
+        evaluerLegacy("ERGONOMIE", manuel.ergonomie, moyenneQuestions(cfgFdp.questionsEvaluation.ergonomie), false, ""),
+        evaluerLegacy("ROBUSTESSE", manuel.robustesse, moyenneQuestions(cfgFdp.questionsEvaluation.robustesse), true, texteTests),
+        evaluerLegacy(
+          "PERFORMANCES",
+          manuel.performances,
+          moyenneQuestions(cfgFdp.questionsEvaluation.performances),
+          true,
+          tauxConformite !== null ? `Conformité ${tauxConformite} %` : "",
+        ),
+      ];
 
   const montantAuto =
     marche.montantEngageCentimes !== null
@@ -229,6 +275,7 @@ export function resoudreFicheProduit(
   const conditionsEmploi = fusionnerListes(manuel.conditionsEmploi, [
     ...lignes(stb.contraintes),
     ...lignes(programmeEssai.conditionsEssai),
+    ...lignes(programmeEssai.contraintesChronologiques),
   ]);
 
   // 11. Retour d'expérience des opérateurs
@@ -237,11 +284,12 @@ export function resoudreFicheProduit(
     .filter(Boolean)
     .slice(0, 2)
     .map((a) => `« ${a} »`);
+  const moyenneRetour = syntheseFE ? syntheseFE.moyenneGenerale : synthese.subjectifs.moyenneGlobale;
   const retourAuto =
     nbAvis > 0
       ? [
           `${nbAvis} opérateur${nbAvis > 1 ? "s" : ""} · note moyenne ${
-            synthese.subjectifs.moyenneGlobale !== null ? `${formaterNote(synthese.subjectifs.moyenneGlobale)}/5` : "—"
+            moyenneRetour !== null ? `${formaterNote(moyenneRetour)}/5` : "—"
           } · ${synthese.subjectifs.tauxRecommandation ?? 0} % recommandent le produit.`,
           ...extraits,
         ].join("\n")
@@ -257,17 +305,23 @@ export function resoudreFicheProduit(
       : "");
 
   // 13. Documents associés
+  const feRenseignee = Boolean(syntheseFE && syntheseFE.categories.some((c) => c.nbCriteresNotes > 0));
   const autresAuto = [
     stb.soumis ? "STB" : "",
     cdc.statut === "FINALISE" ? "CDC" : "",
     cctp.version > 0 ? `CCTP v${cctp.version}` : "",
     ccap.redigeLe ? "CCAP" : "",
     marche.acteEngagementSigne ? "Acte d’engagement" : "",
-    programmeEssai.redigeLe ? "Programme d’essai" : "",
+    utiliseCriteresFE || programmeEssai.redigeLe
+      ? utiliseCriteresFE
+        ? "Programme d’évaluation (PE)"
+        : "Programme d’essai"
+      : "",
+    feRenseignee ? "Fiche d’évaluation (FE)" : "",
   ].filter(Boolean);
 
   return {
-    photoDataUrl: manuel.photoDataUrl,
+    photoDataUrl: manuel.photoDataUrl || photoPrincipalePE?.dataUrl || null,
     identification,
     statut,
     fabricant,

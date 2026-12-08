@@ -5,15 +5,20 @@
  * TODO: adapter les libellés et la structure exacte dès réception des templates officiels.
  */
 import {
+  CATEGORIES_EVALUATION,
   LIBELLE_AVIS_RAPPORT,
   LIBELLE_STATUT_ADMIN,
   LIBELLE_STATUT_TEST_OBJECTIF,
   TypeDocumentGenere,
   calculerCompletionFicheDescriptive,
   calculerSyntheseEssais,
+  calculerSyntheseFE,
+  creerEvaluationCelluleVide,
   creerFicheDescriptiveVide,
   estPointNonRetourFinancement,
   formaterCodeExigenceCdc,
+  genererTrigramme,
+  type CategorieEvaluation,
   type DossierParcours,
   type Projet,
   type ReponseTestSubjectif,
@@ -23,7 +28,7 @@ import { aujourdhuiISO } from "@/lib/dates";
 import { formaterDate, formaterMontant } from "@/lib/utils";
 import { contractuelDepuisCctp } from "./contractuel";
 import { LIBELLE_STATUT_FDP, compterCadresRenseignes, resoudreFicheProduit } from "./fiche-produit";
-import type { BlocContractuel, DocumentModele } from "./types";
+import type { BlocContractuel, DocumentModele, DonneesDocumentFE, DonneesDocumentPE } from "./types";
 
 const v = (s: string | null | undefined, defaut = "Non renseigné") => (s && s.trim() ? s.trim() : defaut);
 const LIBELLE_CDC: Record<DossierParcours["cdc"]["statut"], string> = {
@@ -363,62 +368,262 @@ export function construireDocumentProgrammeEssai(
   programme: DossierParcours["programmeEssai"],
 ): DocumentModele {
   const cfg = obtenirConfigCellule(ctx.celluleId);
+  const splitLignes = (s: string | null | undefined) =>
+    (s ?? "")
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+  const evolutions = (programme.evolutions ?? [])
+    .filter((e) => e.edition.trim() || e.date.trim() || e.nature.trim())
+    .map((e) => ({ edition: e.edition.trim(), date: e.date.trim(), nature: e.nature.trim() }));
+
+  const photos = (programme.photos ?? [])
+    .filter((p) => p.dataUrl.trim().length > 0)
+    .map((p, idx, arr) => ({
+      dataUrl: p.dataUrl,
+      nom: p.nom.trim() || `Photo ${idx + 1}`,
+      legende: p.legende.trim(),
+      principale: arr.some((x) => x.principale) ? p.principale : idx === 0,
+    }));
+
+  const abreviations = (programme.abreviations ?? [])
+    .filter((a) => a.sigle.trim() || a.signification.trim())
+    .map((a) => ({ sigle: a.sigle.trim(), signification: a.signification.trim() }));
+
+  const configurations = (programme.configurations ?? [])
+    .filter((c) => c.numero.trim() || c.produit.trim() || c.nom.trim())
+    .map((c) => ({ numero: c.numero.trim(), produit: c.produit.trim(), nom: c.nom.trim() }));
+
+  const criteresParCategorie = CATEGORIES_EVALUATION.map((cat) => ({
+    categorie: cat.id as CategorieEvaluation,
+    libelle: cat.libelle,
+    titrePe: cat.titrePe,
+    description: cat.description,
+    criteres: (programme.criteres ?? [])
+      .filter((c) => c.categorie === cat.id && c.intitule.trim().length > 0)
+      .map((c) => ({
+        intitule: c.intitule.trim(),
+        methodologie: c.methodologie.trim(),
+        configuration: c.configuration.trim(),
+        mesures: c.mesures.trim(),
+        materielNecessaire: c.materielNecessaire.trim(),
+      })),
+  }));
+
+  const peOfficiel: DonneesDocumentPE = {
+    nomProjet: ctx.projetNom,
+    auteur: (programme.auteur || ctx.suiveurNom || "").trim(),
+    numeroDocument: (programme.numeroDocument || `PE-${ctx.projetCode}`).trim(),
+    titreEvaluation: (programme.titreEvaluation || programme.objectifGeneral || ctx.projetNom).trim(),
+    evolutions: evolutions.length > 0 ? evolutions : [{ edition: "01", date: "", nature: "Édition originale" }],
+    nomProduit: (programme.nomProduit || ctx.projetNom).trim(),
+    photos,
+    fabricant: (programme.fabricant || "").trim(),
+    referencesProduit: (programme.referencesProduit || "").trim(),
+    versionTestee: (programme.versionTestee || "").trim(),
+    dateEssais: (programme.dateEssais || "").trim(),
+    testeurs: (programme.testeurs || "").trim(),
+    destinatairesExternes: splitLignes(programme.destinatairesExternes),
+    destinatairesInternes: splitLignes(programme.destinatairesInternes),
+    referencesDoc: splitLignes(programme.referencesDoc),
+    abreviations,
+    contexteGeneral: (programme.contexteGeneral || "").trim(),
+    descriptionMateriel: (programme.descriptionMateriel || "").trim(),
+    objectifGeneral: (programme.objectifGeneral || programme.titreEvaluation || "").trim(),
+    configurations,
+    criteresParCategorie,
+    objectifsCalendaires: (programme.objectifsCalendaires || "").trim(),
+    contraintesChronologiques: (programme.contraintesChronologiques || programme.conditionsEssai || "").trim(),
+    conventionPreuve: (programme.conventionPreuve || "").trim(),
+    annexesTexte: (programme.annexesTexte || "").trim(),
+  };
+
+  const totalCriteres = criteresParCategorie.reduce((n, g) => n + g.criteres.length, 0);
+
   return {
     type: TypeDocumentGenere.PROGRAMME_ESSAI,
     celluleId: ctx.celluleId,
-    titre: "Programme d'Essai",
+    titre: CONFIG_ORGANISATION.pe.titre,
     sousTitre: `${ctx.projetCode} — ${ctx.projetNom}`,
     reference: `PE-${ctx.projetCode}`,
     dateGeneration: aujourdhuiISO(),
     badgeStatut:
       programme.campagneSubjectiveStatut === "OUVERTE"
-        ? "Campagne subjective ouverte"
+        ? "Campagne ouverte aux opérateurs"
         : programme.campagneSubjectiveStatut === "CLOTUREE"
           ? "Campagne clôturée"
           : "En préparation",
+    peOfficiel,
     metadonnees: [
       { label: "Projet", valeur: `${ctx.projetCode} · ${ctx.projetNom}` },
+      { label: "Produit évalué", valeur: peOfficiel.nomProduit },
       { label: "Cellule pilote", valeur: ctx.celluleNom },
-      { label: "Suiveur de projet", valeur: v(ctx.suiveurNom, "—") },
-      { label: "Tests objectifs définis", valeur: `${programme.testsObjectifs.length} critère(s)` },
-      { label: "Questions subjectives", valeur: `${programme.questionsSubjectives.length} critère(s)` },
+      { label: "Auteur", valeur: v(peOfficiel.auteur, v(ctx.suiveurNom, "—")) },
+      { label: "Critères d'évaluation définis", valeur: `${totalCriteres} critère(s) sur 4 catégories` },
+      { label: "Tests objectifs (legacy)", valeur: `${programme.testsObjectifs.length} critère(s)` },
     ],
     sections: [
       {
-        titre: "1. Objectif général et protocole",
+        titre: "1. Destinataires & Références",
         champs: [
-          { label: "Objectif du programme d'essai", valeur: v(programme.objectifGeneral) },
-          { label: "Protocole d'essai", valeur: v(programme.protocole) },
-          { label: "Conditions matérielles / environnement", valeur: v(programme.conditionsEssai) },
+          { label: "Diffusion externe", valeur: peOfficiel.destinatairesExternes.join(", ") || "—" },
+          { label: "Diffusion interne", valeur: peOfficiel.destinatairesInternes.join(", ") || "—" },
+          { label: "Références", valeur: peOfficiel.referencesDoc.join("\n") || "—" },
         ],
       },
       {
-        titre: "2. Grille des tests objectifs (réalisés par la cellule)",
-        ...(programme.testsObjectifs.length > 0
+        titre: "4 & 5. Contexte général & Description du matériel",
+        champs: [
+          { label: "Contexte général", valeur: v(peOfficiel.contexteGeneral, "—") },
+          { label: "Description du matériel", valeur: v(peOfficiel.descriptionMateriel, "—") },
+          { label: "Objectif général", valeur: v(peOfficiel.objectifGeneral, "—") },
+        ],
+      },
+      {
+        titre: "6. Programme détaillé des essais (4 catégories)",
+        ...(totalCriteres > 0
           ? {
               tableau: {
-                entetes: ["Code", "Critère technique", "Méthode", "Cible", "Résultat", "Statut"],
-                lignes: programme.testsObjectifs.map((t) => [
-                  t.code,
-                  t.intitule,
-                  v(t.methode, "—"),
-                  v(t.cibleAttendue, "—"),
-                  v(t.resultatMesure, "En attente"),
-                  LIBELLE_STATUT_TEST_OBJECTIF[t.statut],
+                entetes: ["Catégorie", "Critère", "Méthodologie", "Configuration", "Mesures"],
+                lignes: criteresParCategorie.flatMap((g) =>
+                  g.criteres.map((c) => [g.libelle, c.intitule, v(c.methodologie, "—"), v(c.configuration, "—"), v(c.mesures, "—")]),
+                ),
+              },
+            }
+          : programme.testsObjectifs.length > 0
+            ? {
+                tableau: {
+                  entetes: ["Code", "Critère technique", "Méthode", "Cible", "Résultat", "Statut"],
+                  lignes: programme.testsObjectifs.map((t) => [
+                    t.code,
+                    t.intitule,
+                    v(t.methode, "—"),
+                    v(t.cibleAttendue, "—"),
+                    v(t.resultatMesure, "En attente"),
+                    LIBELLE_STATUT_TEST_OBJECTIF[t.statut],
+                  ]),
+                },
+              }
+            : { paragraphes: ["Aucun critère d'évaluation défini pour le moment."] }),
+      },
+      {
+        titre: "7 à 9. Calendrier et convention de preuve",
+        champs: [
+          { label: "Objectifs calendaires", valeur: v(peOfficiel.objectifsCalendaires, "—") },
+          { label: "Contraintes chronologiques", valeur: v(peOfficiel.contraintesChronologiques, "—") },
+          { label: "Convention de preuve", valeur: v(peOfficiel.conventionPreuve, "—") },
+        ],
+      },
+    ],
+    piedDePage: `${cfg.identite.entetePe} · ${ctx.projetCode} · Programme d'Évaluation`,
+  };
+}
+
+export function construireDocumentFicheEvaluation(
+  ctx: ContexteDocument,
+  programme: DossierParcours["programmeEssai"],
+  reponses: readonly ReponseTestSubjectif[],
+  nomsParticipants: ReadonlyMap<string, string> = new Map(),
+): DocumentModele {
+  const cfg = obtenirConfigCellule(ctx.celluleId);
+  const synthese = calculerSyntheseFE(programme, reponses, nomsParticipants);
+  const evalCellule = programme.evaluationCellule ?? creerEvaluationCelluleVide();
+  const noteFmt = (n: number | null) => (n !== null ? `${n.toFixed(2)} / 5` : "—");
+
+  const evaluateurs: DonneesDocumentFE["evaluateurs"] = [
+    {
+      cle: "CELLULE",
+      onglet: "CELLULE",
+      trigramme: evalCellule.trigramme?.trim() || "CEL",
+      nom: "Cellule",
+      estCellule: true,
+      remarquesParCategorie: evalCellule.remarquesParCategorie ?? {},
+    },
+    ...reponses.map((r, idx) => {
+      const nom = nomsParticipants.get(r.participantId) ?? r.participantId;
+      return {
+        cle: r.participantId,
+        onglet: `TEST ${String(idx + 1).padStart(2, "0")}`,
+        trigramme: r.trigramme?.trim() || genererTrigramme(nom),
+        nom,
+        estCellule: false,
+        remarquesParCategorie: r.remarquesParCategorie ?? {},
+      };
+    }),
+  ];
+
+  const categories: DonneesDocumentFE["categories"] = synthese.categories.map((cat) => ({
+    categorie: cat.categorie,
+    titreFe: cat.titreFe,
+    moyenne: cat.moyenne,
+    criteres: cat.criteres.map((c) => ({
+      id: c.id,
+      intitule: c.intitule,
+      noteCellule: c.noteCellule,
+      notesParEvaluateur: [c.noteCellule, ...c.notesOperateurs.map((o) => o.note)],
+      observationsParEvaluateur: [c.observationCellule, ...c.notesOperateurs.map((o) => o.observation)],
+      moyenne: c.moyenne,
+    })),
+  }));
+
+  const feOfficiel: DonneesDocumentFE = {
+    nomProjet: ctx.projetNom,
+    nomProduit: (programme.nomProduit || ctx.projetNom).trim(),
+    numeroDocument: (programme.numeroDocument || `FE-${ctx.projetCode}`).trim(),
+    dateGeneration: aujourdhuiISO(),
+    evaluateurs,
+    categories,
+    moyenneGenerale: synthese.moyenneGenerale,
+    pyramide: synthese.pyramide,
+    nbRepondantsOperateurs: synthese.nbRepondantsOperateurs,
+    tauxRecommandation: synthese.tauxRecommandation,
+  };
+
+  return {
+    type: TypeDocumentGenere.FICHE_EVALUATION,
+    celluleId: ctx.celluleId,
+    titre: CONFIG_ORGANISATION.fe.titre,
+    sousTitre: `${ctx.projetCode} — ${ctx.projetNom}`,
+    reference: `FE-${ctx.projetCode}`,
+    dateGeneration: aujourdhuiISO(),
+    badgeStatut:
+      synthese.moyenneGenerale !== null
+        ? `Moyenne générale ${synthese.moyenneGenerale.toFixed(2)} / 5`
+        : "En cours d'évaluation",
+    feOfficiel,
+    metadonnees: [
+      { label: "Projet", valeur: `${ctx.projetCode} · ${ctx.projetNom}` },
+      { label: "Critères évalués (cellule)", valeur: `${synthese.nbCriteresNotesCellule} / ${synthese.nbCriteresTotal}` },
+      { label: "Avis opérateurs", valeur: `${synthese.nbRepondantsOperateurs}` },
+      { label: "Moyenne générale", valeur: noteFmt(synthese.moyenneGenerale) },
+    ],
+    sections: [
+      {
+        titre: "Pyramide des statistiques (3 axes)",
+        champs: [
+          { label: "Ergonomie", valeur: noteFmt(synthese.pyramide.ergonomie) },
+          { label: "Performance", valeur: noteFmt(synthese.pyramide.performance) },
+          { label: "Robustesse", valeur: noteFmt(synthese.pyramide.robustesse) },
+        ],
+      },
+      ...categories.map((cat) => ({
+        titre: `${cat.titreFe} (${noteFmt(cat.moyenne)})`,
+        ...(cat.criteres.length > 0
+          ? {
+              tableau: {
+                entetes: ["Critère", ...evaluateurs.map((e) => `${e.onglet} (${e.trigramme})`), "Moyenne"],
+                lignes: cat.criteres.map((c) => [
+                  c.intitule,
+                  ...c.notesParEvaluateur.map((n) => (n !== null ? `${n}/5` : "—")),
+                  noteFmt(c.moyenne),
                 ]),
               },
             }
-          : { paragraphes: ["Aucun test objectif défini pour le moment."] }),
-      },
-      {
-        titre: "3. Questionnaire du test subjectif (opérateurs)",
-        tableau: {
-          entetes: ["Catégorie", "Question d'évaluation (note de 1 à 5)"],
-          lignes: programme.questionsSubjectives.map((q) => [q.categorie, q.intitule]),
-        },
-      },
+          : { paragraphes: ["Aucun critère défini dans cette catégorie."] }),
+      })),
     ],
-    piedDePage: `${cfg.identite.nomApplication} · ${ctx.projetCode} · Programme d'Essai`,
+    piedDePage: `${cfg.identite.nomApplication} · ${ctx.projetCode} · Fiche d'Évaluation`,
   };
 }
 
@@ -430,6 +635,11 @@ export function construireDocumentRapportEssai(
 ): DocumentModele {
   const cfg = obtenirConfigCellule(ctx.celluleId);
   const synthese = calculerSyntheseEssais(parcours.programmeEssai, reponses);
+  const utiliseCriteresFE = (parcours.programmeEssai.criteres?.length ?? 0) > 0;
+  const syntheseFE = utiliseCriteresFE
+    ? calculerSyntheseFE(parcours.programmeEssai, reponses, nomsParticipants)
+    : null;
+
   return {
     type: TypeDocumentGenere.RAPPORT_ESSAI,
     celluleId: ctx.celluleId,
@@ -440,60 +650,110 @@ export function construireDocumentRapportEssai(
     badgeStatut: parcours.rapportEssai.finalise
       ? `Finalisé · ${LIBELLE_AVIS_RAPPORT[parcours.rapportEssai.recommandation]}`
       : `Synthèse provisoire (${LIBELLE_AVIS_RAPPORT[parcours.rapportEssai.recommandation]})`,
-    metadonnees: [
-      { label: "Projet", valeur: `${ctx.projetCode} · ${ctx.projetNom}` },
-      { label: "Cellule", valeur: ctx.celluleNom },
-      {
-        label: "Tests objectifs conformes",
-        valeur:
-          synthese.objectifs.tauxConformite !== null
-            ? `${synthese.objectifs.conformes}/${synthese.objectifs.conformes + synthese.objectifs.nonConformes} (${synthese.objectifs.tauxConformite} %)`
-            : `${synthese.objectifs.total} défini(s), en attente de résultat`,
-      },
-      {
-        label: "Réponses tests subjectifs",
-        valeur: `${synthese.subjectifs.nbRepondants} participant(s)`,
-      },
-      {
-        label: "Moyenne globale subjective",
-        valeur: synthese.subjectifs.moyenneGlobale !== null ? `${synthese.subjectifs.moyenneGlobale} / 5` : "En attente",
-      },
-      {
-        label: "Taux de recommandation",
-        valeur: synthese.subjectifs.tauxRecommandation !== null ? `${synthese.subjectifs.tauxRecommandation} %` : "—",
-      },
-    ],
+    metadonnees: syntheseFE
+      ? [
+          { label: "Projet", valeur: `${ctx.projetCode} · ${ctx.projetNom}` },
+          { label: "Cellule", valeur: ctx.celluleNom },
+          {
+            label: "Critères notés par la cellule",
+            valeur: `${syntheseFE.nbCriteresNotesCellule} / ${syntheseFE.nbCriteresTotal}`,
+          },
+          { label: "Avis opérateurs", valeur: `${syntheseFE.nbRepondantsOperateurs} participant(s)` },
+          {
+            label: "Moyenne générale (FE)",
+            valeur: syntheseFE.moyenneGenerale !== null ? `${syntheseFE.moyenneGenerale.toFixed(2)} / 5` : "En attente",
+          },
+          {
+            label: "Taux de recommandation",
+            valeur: syntheseFE.tauxRecommandation !== null ? `${syntheseFE.tauxRecommandation} %` : "—",
+          },
+        ]
+      : [
+          { label: "Projet", valeur: `${ctx.projetCode} · ${ctx.projetNom}` },
+          { label: "Cellule", valeur: ctx.celluleNom },
+          {
+            label: "Tests objectifs conformes",
+            valeur:
+              synthese.objectifs.tauxConformite !== null
+                ? `${synthese.objectifs.conformes}/${synthese.objectifs.conformes + synthese.objectifs.nonConformes} (${synthese.objectifs.tauxConformite} %)`
+                : `${synthese.objectifs.total} défini(s), en attente de résultat`,
+          },
+          {
+            label: "Réponses tests subjectifs",
+            valeur: `${synthese.subjectifs.nbRepondants} participant(s)`,
+          },
+          {
+            label: "Moyenne globale subjective",
+            valeur: synthese.subjectifs.moyenneGlobale !== null ? `${synthese.subjectifs.moyenneGlobale} / 5` : "En attente",
+          },
+          {
+            label: "Taux de recommandation",
+            valeur: synthese.subjectifs.tauxRecommandation !== null ? `${synthese.subjectifs.tauxRecommandation} %` : "—",
+          },
+        ],
     sections: [
-      {
-        titre: "1. Bilan des tests objectifs (cellule)",
-        ...(parcours.programmeEssai.testsObjectifs.length > 0
-          ? {
+      ...(syntheseFE
+        ? [
+            {
+              titre: "1. Synthèse par catégorie et pyramide des statistiques (FE)",
               tableau: {
-                entetes: ["Code", "Critère", "Attendu", "Mesuré", "Statut", "Commentaire"],
-                lignes: parcours.programmeEssai.testsObjectifs.map((t) => [
-                  t.code,
-                  t.intitule,
-                  v(t.cibleAttendue, "—"),
-                  v(t.resultatMesure, "—"),
-                  LIBELLE_STATUT_TEST_OBJECTIF[t.statut],
-                  v(t.commentaire, "—"),
+                entetes: ["Catégorie", "Critères notés", "Dont cellule", "Moyenne / 5"],
+                lignes: syntheseFE.categories.map((cat) => [
+                  cat.libelle,
+                  `${cat.nbCriteresNotes} / ${cat.nbCriteres}`,
+                  String(cat.nbNotesCellule),
+                  cat.moyenne !== null ? `${cat.moyenne.toFixed(2)} / 5` : "—",
                 ]),
               },
-            }
-          : { paragraphes: ["Aucun test objectif enregistré."] }),
-      },
-      {
-        titre: "2. Moyennes par critère du test subjectif (tous opérateurs)",
-        tableau: {
-          entetes: ["Catégorie", "Critère évalué", "Nb avis", "Moyenne / 5"],
-          lignes: synthese.subjectifs.parQuestion.map((q) => [
-            q.categorie,
-            q.intitule,
-            String(q.nbNotes),
-            q.moyenne !== null ? `${q.moyenne.toFixed(2)} / 5` : "—",
+            },
+            {
+              titre: "2. Détail des critères évalués (Cellule & Opérateurs)",
+              tableau: {
+                entetes: ["Catégorie", "Critère", "Cellule", "Nb notes", "Moyenne / 5"],
+                lignes: syntheseFE.categories.flatMap((cat) =>
+                  cat.criteres.map((c) => [
+                    cat.libelle,
+                    c.intitule,
+                    c.noteCellule !== null ? `${c.noteCellule}/5` : "Opérateurs",
+                    String(c.nbNotes),
+                    c.moyenne !== null ? `${c.moyenne.toFixed(2)} / 5` : "—",
+                  ]),
+                ),
+              },
+            },
+          ]
+        : [
+            {
+              titre: "1. Bilan des tests objectifs (cellule)",
+              ...(parcours.programmeEssai.testsObjectifs.length > 0
+                ? {
+                    tableau: {
+                      entetes: ["Code", "Critère", "Attendu", "Mesuré", "Statut", "Commentaire"],
+                      lignes: parcours.programmeEssai.testsObjectifs.map((t) => [
+                        t.code,
+                        t.intitule,
+                        v(t.cibleAttendue, "—"),
+                        v(t.resultatMesure, "—"),
+                        LIBELLE_STATUT_TEST_OBJECTIF[t.statut],
+                        v(t.commentaire, "—"),
+                      ]),
+                    },
+                  }
+                : { paragraphes: ["Aucun test objectif enregistré."] }),
+            },
+            {
+              titre: "2. Moyennes par critère du test subjectif (tous opérateurs)",
+              tableau: {
+                entetes: ["Catégorie", "Critère évalué", "Nb avis", "Moyenne / 5"],
+                lignes: synthese.subjectifs.parQuestion.map((q) => [
+                  q.categorie,
+                  q.intitule,
+                  String(q.nbNotes),
+                  q.moyenne !== null ? `${q.moyenne.toFixed(2)} / 5` : "—",
+                ]),
+              },
+            },
           ]),
-        },
-      },
       ...(reponses.length > 0
         ? [
             {

@@ -56,6 +56,22 @@ import { chargerProjet, exigerProjetModifiable, nomComplet } from "./commun";
 import { RegleMetierError } from "./erreurs";
 import { notifier } from "./notifications";
 import { avancementPondere } from "./projet/synthese";
+import {
+  CATEGORIES_EVALUATION,
+  calculerSyntheseFE,
+  criteresPourOperateurs,
+  genererTrigramme,
+  type CategorieEvaluation,
+  type ConfigurationPE,
+  type CritereEvaluation,
+  type EvaluationCellule,
+  type EvolutionPE,
+  type PhotoProduitPE,
+  type SigleCDC,
+  type SyntheseFE,
+} from "@/domain";
+import { construireDocumentFicheEvaluation } from "@/lib/documents/templates";
+import { genererFeOds } from "../documents/generer-fe-ods";
 
 const ROLES_CELLULE: Role[] = [Role.MEMBRE_CELLULE, Role.SUIVEUR_PROJET, Role.CHEF_CELLULE];
 const PALETTE_COULEURS = ["#4f6df5", "#10b981", "#f59e0b", "#8b5cf6", "#06b6d4", "#ef4444"];
@@ -114,6 +130,7 @@ export interface ParcoursProjetVue {
   projet: Projet;
   parcours: DossierParcours;
   syntheseEssais: SyntheseEssais;
+  syntheseFE: SyntheseFE;
   reponsesSubjectives: (ReponseTestSubjectif & { participantNom: string })[];
   completionFiche: ReturnType<typeof calculerCompletionFicheDescriptive>;
   pointNonRetour: boolean;
@@ -143,6 +160,7 @@ export async function obtenirParcoursProjet(session: Session, projetId: Id): Pro
 
   const userMap = new Map(utilisateurs.map((u) => [u.id, nomComplet(u)]));
   const syntheseEssais = calculerSyntheseEssais(parcours.programmeEssai, reponses);
+  const syntheseFE = calculerSyntheseFE(parcours.programmeEssai, reponses, userMap);
   const completionFiche = calculerCompletionFicheDescriptive(projet, parcours);
   const pointNonRetour = estPointNonRetourFinancement(parcours);
   const modifiable = projet.statut === StatutProjet.ACTIF && !projet.supprimeLe;
@@ -151,6 +169,7 @@ export async function obtenirParcoursProjet(session: Session, projetId: Id): Pro
     projet,
     parcours,
     syntheseEssais,
+    syntheseFE,
     reponsesSubjectives: reponses.map((r) => ({
       ...r,
       participantNom: userMap.get(r.participantId) ?? "Opérateur",
@@ -1048,45 +1067,189 @@ export async function enregistrerProgrammeEssai(
   session: Session,
   projetId: Id,
   d: {
-    objectifGeneral: string;
-    protocole: string;
-    conditionsEssai: string;
-    testsObjectifs: { id?: Id; code: string; intitule: string; methode: string; cibleAttendue: string }[];
-    questionsSubjectives: QuestionTestSubjectif[];
+    auteur?: string;
+    numeroDocument?: string;
+    titreEvaluation?: string;
+    nomProduit?: string;
+    fabricant?: string;
+    referencesProduit?: string;
+    versionTestee?: string;
+    dateEssais?: string;
+    testeurs?: string;
+    evolutions?: EvolutionPE[];
+    photos?: PhotoProduitPE[];
+    destinatairesExternes?: string;
+    destinatairesInternes?: string;
+    referencesDoc?: string;
+    abreviations?: SigleCDC[];
+    contexteGeneral?: string;
+    descriptionMateriel?: string;
+    configurations?: ConfigurationPE[];
+    objectifGeneral?: string;
+    protocole?: string;
+    conditionsEssai?: string;
+    criteres?: {
+      id?: Id;
+      categorie: CategorieEvaluation;
+      intitule: string;
+      methodologie?: string;
+      configuration?: string;
+      mesures?: string;
+      materielNecessaire?: string;
+    }[];
+    objectifsCalendaires?: string;
+    contraintesChronologiques?: string;
+    conventionPreuve?: string;
+    annexesTexte?: string;
+    testsObjectifs?: { id?: Id; code: string; intitule: string; methode: string; cibleAttendue: string }[];
+    questionsSubjectives?: QuestionTestSubjectif[];
   },
 ) {
   const projet = await chargerProjet(projetId);
   verifierAcces(session, "essai.gerer", ressourceProjet(projet));
   exigerProjetModifiable(projet);
   const parcours = await assurerDossierParcours(projet);
+  const prev = parcours.programmeEssai;
 
-  if (d.objectifGeneral.trim().length < 5) {
-    throw new RegleMetierError("Renseignez l'objectif général du programme d'essai.");
+  const objectifGeneral = (d.objectifGeneral ?? prev.objectifGeneral).trim();
+  const titreEvaluation = (d.titreEvaluation ?? prev.titreEvaluation ?? "").trim();
+
+  const criteres: CritereEvaluation[] =
+    d.criteres !== undefined
+      ? d.criteres
+          .filter((c) => c.intitule.trim().length > 0)
+          .map((c, i) => ({
+            id: c.id?.trim() || `crit_${Date.now()}_${i}`,
+            categorie: c.categorie,
+            intitule: c.intitule.trim(),
+            methodologie: (c.methodologie ?? "").trim(),
+            configuration: (c.configuration ?? "").trim(),
+            mesures: (c.mesures ?? "").trim(),
+            materielNecessaire: (c.materielNecessaire ?? "").trim(),
+          }))
+      : (prev.criteres ?? []);
+
+  if (
+    criteres.length === 0 &&
+    objectifGeneral.length < 5 &&
+    (d.titreEvaluation === undefined || d.titreEvaluation.trim().length < 3)
+  ) {
+    throw new RegleMetierError(
+      "Renseignez l'intitulé du programme, l'objectif général ou au moins un critère d'évaluation.",
+    );
   }
 
-  const existants = new Map(parcours.programmeEssai.testsObjectifs.map((t) => [t.id, t]));
-  const tests: CritereTestObjectif[] = d.testsObjectifs
-    .filter((t) => t.intitule.trim().length > 0)
-    .map((t, i) => {
-      const prev = t.id ? existants.get(t.id) : undefined;
+  let photos: PhotoProduitPE[] = prev.photos ?? [];
+  if (d.photos !== undefined) {
+    if (d.photos.length > 6) {
+      throw new RegleMetierError("Maximum 6 photos produit autorisées dans le Programme d'Évaluation.");
+    }
+    const valides: PhotoProduitPE[] = d.photos.map((p, i) => {
+      const okFormat =
+        p.dataUrl.startsWith("data:image/jpeg;base64,") || p.dataUrl.startsWith("data:image/png;base64,");
+      if (!okFormat || p.dataUrl.length > 2_500_000) {
+        throw new RegleMetierError("Photo invalide : utilisez une image JPEG ou PNG (2,5 Mo maximum).");
+      }
       return {
-        id: prev?.id ?? `to_${Date.now()}_${i}`,
-        code: t.code.trim() || `OBJ-${String(i + 1).padStart(2, "0")}`,
-        intitule: t.intitule.trim(),
-        methode: t.methode.trim(),
-        cibleAttendue: t.cibleAttendue.trim(),
-        resultatMesure: prev?.resultatMesure ?? "",
-        statut: prev?.statut ?? StatutTestObjectif.NON_TESTE,
-        commentaire: prev?.commentaire ?? "",
-        testeParId: prev?.testeParId ?? null,
-        testeLe: prev?.testeLe ?? null,
+        id: p.id?.trim() || `ph_${Date.now()}_${i}`,
+        nom: p.nom.trim() || `photo-${i + 1}.jpg`,
+        dataUrl: p.dataUrl,
+        legende: p.legende.trim(),
+        principale: Boolean(p.principale),
       };
     });
+    let aPrincipale = false;
+    photos = valides.map((p) => {
+      if (p.principale && !aPrincipale) {
+        aPrincipale = true;
+        return p;
+      }
+      return { ...p, principale: false };
+    });
+    if (!aPrincipale && photos.length > 0) {
+      photos[0] = { ...photos[0]!, principale: true };
+    }
+  }
 
+  const existants = new Map(prev.testsObjectifs.map((t) => [t.id, t]));
+  const tests: CritereTestObjectif[] =
+    d.testsObjectifs !== undefined
+      ? d.testsObjectifs
+          .filter((t) => t.intitule.trim().length > 0)
+          .map((t, i) => {
+            const pOld = t.id ? existants.get(t.id) : undefined;
+            return {
+              id: pOld?.id ?? `to_${Date.now()}_${i}`,
+              code: t.code.trim() || `OBJ-${String(i + 1).padStart(2, "0")}`,
+              intitule: t.intitule.trim(),
+              methode: t.methode.trim(),
+              cibleAttendue: t.cibleAttendue.trim(),
+              resultatMesure: pOld?.resultatMesure ?? "",
+              statut: pOld?.statut ?? StatutTestObjectif.NON_TESTE,
+              commentaire: pOld?.commentaire ?? "",
+              testeParId: pOld?.testeParId ?? null,
+              testeLe: pOld?.testeLe ?? null,
+            };
+          })
+      : prev.testsObjectifs;
+
+  const questionsFiltrees = d.questionsSubjectives?.filter((q) => q.intitule.trim().length > 0);
   const questions =
-    d.questionsSubjectives.filter((q) => q.intitule.trim().length > 0).length > 0
-      ? d.questionsSubjectives.filter((q) => q.intitule.trim().length > 0)
-      : parcours.programmeEssai.questionsSubjectives;
+    questionsFiltrees && questionsFiltrees.length > 0 ? questionsFiltrees : prev.questionsSubjectives;
+
+  // Nettoyer les notes/observations de critères supprimés dans l'évaluation cellule
+  const idsCriteres = new Set(criteres.map((c) => c.id));
+  const prevEvalCellule: EvaluationCellule = prev.evaluationCellule ?? {
+    notes: {},
+    observations: {},
+    remarquesParCategorie: {},
+    trigramme: "CEL",
+    modifieParId: null,
+    modifieLe: null,
+  };
+  const notesCelluleNettoyees: Record<Id, number> = {};
+  for (const [k, v] of Object.entries(prevEvalCellule.notes ?? {})) {
+    if (idsCriteres.has(k)) notesCelluleNettoyees[k] = v;
+  }
+  const obsCelluleNettoyees: Record<Id, string> = {};
+  for (const [k, v] of Object.entries(prevEvalCellule.observations ?? {})) {
+    if (idsCriteres.has(k)) obsCelluleNettoyees[k] = v;
+  }
+
+  const evolutions: EvolutionPE[] =
+    d.evolutions !== undefined
+      ? d.evolutions
+          .filter((e) => e.edition.trim() || e.date.trim() || e.nature.trim())
+          .map((e, i) => ({
+            id: e.id?.trim() || `ev_${Date.now()}_${i}`,
+            edition: e.edition.trim(),
+            date: e.date.trim(),
+            nature: e.nature.trim(),
+          }))
+      : (prev.evolutions ?? []);
+
+  const abreviations: SigleCDC[] =
+    d.abreviations !== undefined
+      ? d.abreviations
+          .filter((a) => a.sigle.trim() || a.signification.trim())
+          .map((a, i) => ({
+            id: a.id?.trim() || `abr_${Date.now()}_${i}`,
+            sigle: a.sigle.trim(),
+            signification: a.signification.trim(),
+          }))
+      : (prev.abreviations ?? []);
+
+  const configurations: ConfigurationPE[] =
+    d.configurations !== undefined
+      ? d.configurations
+          .filter((c) => c.numero.trim() || c.produit.trim() || c.nom.trim())
+          .map((c, i) => ({
+            id: c.id?.trim() || `cfg_${Date.now()}_${i}`,
+            numero: c.numero.trim(),
+            produit: c.produit.trim(),
+            nom: c.nom.trim(),
+          }))
+      : (prev.configurations ?? []);
 
   const nouveauStatut =
     parcours.statutEssais === StatutBrancheEssais.NON_DEMARREE
@@ -1096,14 +1259,50 @@ export async function enregistrerProgrammeEssai(
   await getRepositories().parcours.modifier(parcours.id, {
     statutEssais: nouveauStatut,
     programmeEssai: {
-      ...parcours.programmeEssai,
+      ...prev,
       redigeParId: session.utilisateur.id,
       redigeLe: new Date().toISOString(),
-      objectifGeneral: d.objectifGeneral.trim(),
-      protocole: d.protocole.trim(),
-      conditionsEssai: d.conditionsEssai.trim(),
+      auteur: d.auteur !== undefined ? d.auteur.trim() : prev.auteur,
+      numeroDocument: d.numeroDocument !== undefined ? d.numeroDocument.trim() : prev.numeroDocument,
+      titreEvaluation,
+      nomProduit: d.nomProduit !== undefined ? d.nomProduit.trim() : prev.nomProduit,
+      fabricant: d.fabricant !== undefined ? d.fabricant.trim() : prev.fabricant,
+      referencesProduit:
+        d.referencesProduit !== undefined ? d.referencesProduit.trim() : prev.referencesProduit,
+      versionTestee: d.versionTestee !== undefined ? d.versionTestee.trim() : prev.versionTestee,
+      dateEssais: d.dateEssais !== undefined ? d.dateEssais.trim() : prev.dateEssais,
+      testeurs: d.testeurs !== undefined ? d.testeurs.trim() : prev.testeurs,
+      evolutions,
+      photos,
+      destinatairesExternes:
+        d.destinatairesExternes !== undefined ? d.destinatairesExternes.trim() : prev.destinatairesExternes,
+      destinatairesInternes:
+        d.destinatairesInternes !== undefined ? d.destinatairesInternes.trim() : prev.destinatairesInternes,
+      referencesDoc: d.referencesDoc !== undefined ? d.referencesDoc.trim() : prev.referencesDoc,
+      abreviations,
+      contexteGeneral: d.contexteGeneral !== undefined ? d.contexteGeneral.trim() : prev.contexteGeneral,
+      descriptionMateriel:
+        d.descriptionMateriel !== undefined ? d.descriptionMateriel.trim() : prev.descriptionMateriel,
+      configurations,
+      objectifGeneral,
+      protocole: d.protocole !== undefined ? d.protocole.trim() : prev.protocole,
+      conditionsEssai: d.conditionsEssai !== undefined ? d.conditionsEssai.trim() : prev.conditionsEssai,
+      criteres,
+      objectifsCalendaires:
+        d.objectifsCalendaires !== undefined ? d.objectifsCalendaires.trim() : prev.objectifsCalendaires,
+      contraintesChronologiques:
+        d.contraintesChronologiques !== undefined
+          ? d.contraintesChronologiques.trim()
+          : prev.contraintesChronologiques,
+      conventionPreuve: d.conventionPreuve !== undefined ? d.conventionPreuve.trim() : prev.conventionPreuve,
+      annexesTexte: d.annexesTexte !== undefined ? d.annexesTexte.trim() : prev.annexesTexte,
       testsObjectifs: tests,
       questionsSubjectives: questions,
+      evaluationCellule: {
+        ...prevEvalCellule,
+        notes: notesCelluleNettoyees,
+        observations: obsCelluleNettoyees,
+      },
     },
   });
 
@@ -1113,7 +1312,12 @@ export async function enregistrerProgrammeEssai(
     entiteId: parcours.id,
     projet,
     avant: { statutEssais: parcours.statutEssais },
-    apres: { statutEssais: nouveauStatut, testsObjectifs: tests.length, questionsSubjectives: questions.length },
+    apres: {
+      statutEssais: nouveauStatut,
+      criteres: criteres.length,
+      photos: photos.length,
+      testsObjectifs: tests.length,
+    },
   });
 }
 
@@ -1169,8 +1373,10 @@ export async function ouvrirCampagneTestsSubjectifs(session: Session, projetId: 
   exigerProjetModifiable(projet);
   const parcours = await assurerDossierParcours(projet);
 
-  if (parcours.programmeEssai.questionsSubjectives.length === 0) {
-    throw new RegleMetierError("Définissez au moins une question dans le questionnaire subjectif avant d'ouvrir la campagne.");
+  if (parcours.programmeEssai.criteres.length === 0 && parcours.programmeEssai.questionsSubjectives.length === 0) {
+    throw new RegleMetierError(
+      "Définissez au moins un critère dans le Programme d'Évaluation (PE) avant d'ouvrir la campagne.",
+    );
   }
 
   const maintenant = new Date().toISOString();
@@ -1203,7 +1409,7 @@ export async function ouvrirCampagneTestsSubjectifs(session: Session, projetId: 
     await notifier({
       destinataireId: op.id,
       type: TypeNotification.TEST_SUBJECTIF_A_REPONDRE,
-      titre: `Test subjectif à compléter : ${projet.nom}`,
+      titre: `Tests à compléter : ${projet.nom}`,
       message: `La cellule invite les opérateurs à évaluer ${projet.code} (${projet.nom}).`,
       lien: `/essais/${projet.id}`,
     });
@@ -1231,9 +1437,183 @@ export async function cloturerCampagneTestsSubjectifs(session: Session, projetId
   });
 }
 
+export async function listerTestsCellule(session: Session) {
+  if (!peutExercer(session.contexte, "essai.gerer")) {
+    throw new AccesRefuseError("Votre rôle ne permet pas d'accéder aux évaluations de la cellule.");
+  }
+  const repos = getRepositories();
+  const [projets, tousParcours, cellules, reponses, utilisateurs] = await Promise.all([
+    repos.projets.lister({ supprimeLe: null }, { trierPar: "code" }),
+    repos.parcours.lister(),
+    repos.cellules.lister(),
+    repos.reponsesTestSubjectif.lister(),
+    repos.utilisateurs.lister(),
+  ]);
+  const parMap = new Map(tousParcours.map((p) => [p.projetId, p]));
+  const celMap = new Map(cellules.map((c) => [c.id, c.libelle]));
+  const userMap = new Map(utilisateurs.map((u) => [u.id, nomComplet(u)]));
+  const repParProjet = new Map<Id, ReponseTestSubjectif[]>();
+  for (const r of reponses) {
+    const arr = repParProjet.get(r.projetId) ?? [];
+    arr.push(r);
+    repParProjet.set(r.projetId, arr);
+  }
+
+  return projets.flatMap((p) => {
+    if (!autoriser(session.contexte, "essai.gerer", ressourceProjet(p)).autorise) return [];
+    const parc = parMap.get(p.id);
+    const pe = parc?.programmeEssai ?? null;
+    const reps = repParProjet.get(p.id) ?? [];
+    const syntheseFE = pe ? calculerSyntheseFE(pe, reps, userMap) : null;
+    const split = pe ? criteresPourOperateurs(pe) : { dejaEvaluesCellule: [], aEvaluerOperateurs: [] };
+    return [
+      {
+        projetId: p.id,
+        projetCode: p.code,
+        projetNom: p.nom,
+        projetStatut: p.statut,
+        celluleNom: celMap.get(p.celluleId) ?? "—",
+        nomProduit: pe?.nomProduit || p.nom,
+        statutEssais: parc?.statutEssais ?? StatutBrancheEssais.NON_DEMARREE,
+        statutCampagne: pe?.campagneSubjectiveStatut ?? ("NON_OUVERTE" as const),
+        nbCriteres: pe?.criteres.length ?? 0,
+        nbCriteresEvaluesCellule: split.dejaEvaluesCellule.length,
+        nbCriteresRestantsOperateurs: split.aEvaluerOperateurs.length,
+        nbRepondantsOperateurs: reps.length,
+        moyenneGenerale: syntheseFE?.moyenneGenerale ?? null,
+      },
+    ];
+  });
+}
+
+export async function obtenirEvaluationCellule(session: Session, projetId: Id) {
+  const projet = await chargerProjet(projetId);
+  verifierAcces(session, "essai.gerer", ressourceProjet(projet));
+  const repos = getRepositories();
+  const parcours = await assurerDossierParcours(projet);
+  const [cellule, suiveur, reponses, utilisateurs] = await Promise.all([
+    repos.cellules.trouverParId(projet.celluleId),
+    repos.utilisateurs.trouverParId(projet.suiveurId),
+    repos.reponsesTestSubjectif.lister({ projetId }),
+    repos.utilisateurs.lister(),
+  ]);
+  const nomsParticipants = new Map(utilisateurs.map((u) => [u.id, nomComplet(u)]));
+  const syntheseFE = calculerSyntheseFE(parcours.programmeEssai, reponses, nomsParticipants);
+  const modifiable = (() => {
+    try {
+      exigerProjetModifiable(projet);
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+
+  return {
+    projet: { id: projet.id, code: projet.code, nom: projet.nom, statut: projet.statut },
+    celluleId: projet.celluleId,
+    celluleNom: cellule?.libelle ?? "—",
+    suiveurNom: nomComplet(suiveur),
+    modifiable,
+    statutEssais: parcours.statutEssais,
+    statutCampagne: parcours.programmeEssai.campagneSubjectiveStatut,
+    nomProduit: parcours.programmeEssai.nomProduit || projet.nom,
+    objectifGeneral: parcours.programmeEssai.objectifGeneral,
+    criteres: parcours.programmeEssai.criteres,
+    evaluationCellule: parcours.programmeEssai.evaluationCellule,
+    trigrammeDefaut:
+      parcours.programmeEssai.evaluationCellule?.trigramme || genererTrigramme(nomComplet(session.utilisateur)),
+    syntheseFE,
+  };
+}
+
+export async function enregistrerEvaluationCellule(
+  session: Session,
+  projetId: Id,
+  d: {
+    trigramme?: string;
+    notes: Record<Id, number | null>;
+    observations?: Record<Id, string>;
+    remarquesParCategorie?: Partial<Record<CategorieEvaluation, string>>;
+  },
+) {
+  const projet = await chargerProjet(projetId);
+  verifierAcces(session, "essai.gerer", ressourceProjet(projet));
+  exigerProjetModifiable(projet);
+  const parcours = await assurerDossierParcours(projet);
+
+  const criteres = parcours.programmeEssai.criteres;
+  if (criteres.length === 0) {
+    throw new RegleMetierError("Définissez d'abord des critères dans le Programme d'Évaluation (PE).");
+  }
+
+  const critIds = new Set(criteres.map((c) => c.id));
+  const notesPropres: Record<Id, number> = {};
+  for (const [id, val] of Object.entries(d.notes ?? {})) {
+    if (!critIds.has(id) || val === null || val === undefined) continue;
+    if (typeof val !== "number" || !Number.isInteger(val) || val < 1 || val > 5) {
+      throw new RegleMetierError("Les notes cellule doivent être des entiers compris entre 1 et 5.");
+    }
+    notesPropres[id] = val;
+  }
+
+  const observationsPropres: Record<Id, string> = {};
+  for (const [id, obs] of Object.entries(d.observations ?? {})) {
+    if (!critIds.has(id) || typeof obs !== "string") continue;
+    const propres = obs.trim();
+    if (propres) observationsPropres[id] = propres;
+  }
+
+  const remarquesPropres: Partial<Record<CategorieEvaluation, string>> = {};
+  for (const cat of CATEGORIES_EVALUATION) {
+    const val = d.remarquesParCategorie?.[cat.id];
+    if (typeof val === "string" && val.trim()) {
+      remarquesPropres[cat.id] = val.trim();
+    }
+  }
+
+  const trigramme = (d.trigramme?.trim() || genererTrigramme(nomComplet(session.utilisateur)))
+    .toUpperCase()
+    .slice(0, 6);
+
+  const evaluationCellule: EvaluationCellule = {
+    trigramme,
+    modifieParId: session.utilisateur.id,
+    notes: notesPropres,
+    observations: observationsPropres,
+    remarquesParCategorie: remarquesPropres,
+    modifieLe: new Date().toISOString(),
+  };
+
+  const nouveauStatut =
+    parcours.statutEssais === StatutBrancheEssais.NON_DEMARREE ||
+    parcours.statutEssais === StatutBrancheEssais.PROGRAMME_REDIGE
+      ? StatutBrancheEssais.ESSAIS_EN_COURS
+      : parcours.statutEssais;
+
+  await getRepositories().parcours.modifier(parcours.id, {
+    statutEssais: nouveauStatut,
+    programmeEssai: {
+      ...parcours.programmeEssai,
+      evaluationCellule,
+    },
+  });
+
+  await journaliser(session, {
+    action: "essai.cellule.evaluer",
+    entiteType: TypeEntite.PARCOURS,
+    entiteId: parcours.id,
+    projet,
+    apres: {
+      evaluateur: nomComplet(session.utilisateur),
+      trigramme,
+      nbCriteresNotes: Object.keys(notesPropres).length,
+    },
+  });
+}
+
 export async function listerCampagnesSubjectivesPourParticipant(session: Session) {
   if (!peutExercer(session.contexte, "essai.repondreSubjectif")) {
-    throw new AccesRefuseError("Votre rôle ne permet pas de participer aux tests subjectifs.");
+    throw new AccesRefuseError("Votre rôle ne permet pas de participer aux tests opérateurs.");
   }
   const repos = getRepositories();
   const [projets, tousParcours, mesReponses, cellules] = await Promise.all([
@@ -1253,6 +1633,8 @@ export async function listerCampagnesSubjectivesPourParticipant(session: Session
     const maRep = repMap.get(p.id);
     if (st !== "OUVERTE" && !maRep) return [];
     const syntheseObjectifs = calculerSyntheseEssais(parc.programmeEssai, []).objectifs;
+    const split = criteresPourOperateurs(parc.programmeEssai);
+    const utiliseCriteresFE = parc.programmeEssai.criteres.length > 0;
     return [
       {
         projetId: p.id,
@@ -1262,7 +1644,13 @@ export async function listerCampagnesSubjectivesPourParticipant(session: Session
         objectifGeneral: parc.programmeEssai.objectifGeneral,
         conditionsEssai: parc.programmeEssai.conditionsEssai,
         statutCampagne: st,
-        nbQuestions: parc.programmeEssai.questionsSubjectives.length,
+        nbQuestions: utiliseCriteresFE
+          ? split.aEvaluerOperateurs.length
+          : parc.programmeEssai.questionsSubjectives.length,
+        utiliseCriteresFE,
+        nbCriteresTotal: parc.programmeEssai.criteres.length,
+        nbCriteresOperateur: split.aEvaluerOperateurs.length,
+        nbCriteresCellule: split.dejaEvaluesCellule.length,
         dejaRepondu: !!maRep,
         maReponseDate: maRep?.soumiseLe ?? null,
         syntheseObjectifs,
@@ -1282,17 +1670,25 @@ export async function obtenirCampagneSubjective(session: Session, projetId: Id) 
     repos.reponsesTestSubjectif.lister({ projetId, participantId: session.utilisateur.id }),
   ]);
 
+  const split = criteresPourOperateurs(parcours.programmeEssai);
+
   return {
     projet: { id: projet.id, code: projet.code, nom: projet.nom, statut: projet.statut },
     celluleNom: cellule?.libelle ?? "—",
     suiveurNom: nomComplet(suiveur),
     statutCampagne: parcours.programmeEssai.campagneSubjectiveStatut,
+    nomProduit: parcours.programmeEssai.nomProduit || projet.nom,
     objectifGeneral: parcours.programmeEssai.objectifGeneral,
     protocole: parcours.programmeEssai.protocole,
     conditionsEssai: parcours.programmeEssai.conditionsEssai,
     testsObjectifs: parcours.programmeEssai.testsObjectifs,
     syntheseObjectifs: calculerSyntheseEssais(parcours.programmeEssai, []).objectifs,
     questions: parcours.programmeEssai.questionsSubjectives,
+    criteres: parcours.programmeEssai.criteres,
+    criteresCellule: split.dejaEvaluesCellule,
+    criteresOperateur: split.aEvaluerOperateurs,
+    evaluationCellule: parcours.programmeEssai.evaluationCellule,
+    trigrammeDefaut: genererTrigramme(nomComplet(session.utilisateur)),
     maReponse: reponses[0] ?? null,
   };
 }
@@ -1302,6 +1698,9 @@ export async function soumettreReponseTestSubjectif(
   projetId: Id,
   d: {
     notes: Record<Id, number>;
+    observations?: Record<Id, string>;
+    remarquesParCategorie?: Partial<Record<CategorieEvaluation, string>>;
+    trigramme?: string;
     avisGeneral: string;
     pointsPositifs: string;
     pointsNegatifs: string;
@@ -1314,19 +1713,49 @@ export async function soumettreReponseTestSubjectif(
   const parcours = await assurerDossierParcours(projet);
 
   if (parcours.programmeEssai.campagneSubjectiveStatut !== "OUVERTE") {
-    throw new RegleMetierError("La campagne de test subjectif n'est pas ouverte pour ce projet.");
+    throw new RegleMetierError("La campagne d'évaluation n'est pas ouverte pour ce projet.");
   }
-  const questions = parcours.programmeEssai.questionsSubjectives;
-  if (questions.length === 0) throw new RegleMetierError("Aucune question définie.");
 
+  const utiliseFE = parcours.programmeEssai.criteres.length > 0;
   const notesPropres: Record<Id, number> = {};
-  for (const q of questions) {
-    const val = d.notes[q.id];
-    if (typeof val !== "number" || !Number.isInteger(val) || val < 1 || val > 5) {
-      throw new RegleMetierError(`Attribuez une note entière de 1 à 5 pour « ${q.categorie} ».`);
+  const observationsPropres: Record<Id, string> = {};
+  const remarquesPropres: Partial<Record<CategorieEvaluation, string>> = {};
+
+  if (utiliseFE) {
+    const { aEvaluerOperateurs } = criteresPourOperateurs(parcours.programmeEssai);
+    const idsOp = new Set(aEvaluerOperateurs.map((c) => c.id));
+    for (const c of aEvaluerOperateurs) {
+      const val = d.notes[c.id];
+      if (typeof val !== "number" || !Number.isInteger(val) || val < 1 || val > 5) {
+        throw new RegleMetierError(`Attribuez une note entière de 1 à 5 pour « ${c.intitule} ».`);
+      }
+      notesPropres[c.id] = val;
     }
-    notesPropres[q.id] = val;
+    for (const [id, obs] of Object.entries(d.observations ?? {})) {
+      if (!idsOp.has(id) || typeof obs !== "string") continue;
+      if (obs.trim()) observationsPropres[id] = obs.trim();
+    }
+    for (const cat of CATEGORIES_EVALUATION) {
+      const val = d.remarquesParCategorie?.[cat.id];
+      if (typeof val === "string" && val.trim()) {
+        remarquesPropres[cat.id] = val.trim();
+      }
+    }
+  } else {
+    const questions = parcours.programmeEssai.questionsSubjectives;
+    if (questions.length === 0) throw new RegleMetierError("Aucune question définie.");
+    for (const q of questions) {
+      const val = d.notes[q.id];
+      if (typeof val !== "number" || !Number.isInteger(val) || val < 1 || val > 5) {
+        throw new RegleMetierError(`Attribuez une note entière de 1 à 5 pour « ${q.categorie} ».`);
+      }
+      notesPropres[q.id] = val;
+    }
   }
+
+  const trigramme = (d.trigramme?.trim() || genererTrigramme(nomComplet(session.utilisateur)))
+    .toUpperCase()
+    .slice(0, 6);
 
   const repos = getRepositories();
   const existantes = await repos.reponsesTestSubjectif.lister({ projetId, participantId: session.utilisateur.id });
@@ -1335,7 +1764,10 @@ export async function soumettreReponseTestSubjectif(
 
   if (existantes[0]) {
     await repos.reponsesTestSubjectif.modifier(existantes[0].id, {
+      trigramme,
       notes: notesPropres,
+      observations: observationsPropres,
+      remarquesParCategorie: remarquesPropres,
       avisGeneral: d.avisGeneral.trim(),
       pointsPositifs: d.pointsPositifs.trim(),
       pointsNegatifs: d.pointsNegatifs.trim(),
@@ -1347,7 +1779,10 @@ export async function soumettreReponseTestSubjectif(
     const creee = await repos.reponsesTestSubjectif.creer({
       projetId,
       participantId: session.utilisateur.id,
+      trigramme,
       notes: notesPropres,
+      observations: observationsPropres,
+      remarquesParCategorie: remarquesPropres,
       avisGeneral: d.avisGeneral.trim(),
       pointsPositifs: d.pointsPositifs.trim(),
       pointsNegatifs: d.pointsNegatifs.trim(),
@@ -1362,15 +1797,15 @@ export async function soumettreReponseTestSubjectif(
     entiteType: TypeEntite.REPONSE_ESSAI,
     entiteId,
     projet,
-    apres: { participant: nomComplet(session.utilisateur), recommande: d.recommande, notes: notesPropres },
+    apres: { participant: nomComplet(session.utilisateur), trigramme, recommande: d.recommande, notes: notesPropres },
   });
 
   if (projet.suiveurId !== session.utilisateur.id) {
     await notifier({
       destinataireId: projet.suiveurId,
       type: TypeNotification.DEMANDE_TRAITEE,
-      titre: `Réponse au test subjectif : ${projet.nom}`,
-      message: `${nomComplet(session.utilisateur)} a complété son évaluation subjective sur ${projet.code}.`,
+      titre: `Réponse aux tests : ${projet.nom}`,
+      message: `${nomComplet(session.utilisateur)} a complété son évaluation sur ${projet.code}.`,
       lien: `/projets/${projet.id}/essais`,
     });
   }
@@ -1466,6 +1901,14 @@ export async function genererDocumentProjet(
     case TypeDocumentGenere.PROGRAMME_ESSAI:
       doc = construireDocumentProgrammeEssai(vue.contexteDoc, vue.parcours.programmeEssai);
       break;
+    case TypeDocumentGenere.FICHE_EVALUATION:
+      doc = construireDocumentFicheEvaluation(
+        vue.contexteDoc,
+        vue.parcours.programmeEssai,
+        vue.reponsesSubjectives,
+        nomsParticipants,
+      );
+      break;
     case TypeDocumentGenere.RAPPORT_ESSAI:
       doc = construireDocumentRapportEssai(vue.contexteDoc, vue.parcours, vue.reponsesSubjectives, nomsParticipants);
       break;
@@ -1481,8 +1924,15 @@ export async function genererDocumentProjet(
   const slug = vue.projet.code.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
 
   if (format === "ods") {
+    if (type === TypeDocumentGenere.FICHE_EVALUATION && doc.feOfficiel) {
+      return {
+        bytes: genererFeOds(doc.feOfficiel, doc.celluleId),
+        mime: "application/vnd.oasis.opendocument.spreadsheet",
+        nomFichier: `${prefix}-${slug}.ods`,
+      };
+    }
     if (type !== TypeDocumentGenere.STB || !doc.stbOfficiel) {
-      throw new RegleMetierError("L'export LibreOffice Calc (.ods) est réservé à la fiche STB.");
+      throw new RegleMetierError("L'export LibreOffice Calc (.ods) est réservé à la STB et à la Fiche d'Évaluation.");
     }
     return {
       bytes: genererStbOds(doc.stbOfficiel, doc.celluleId),

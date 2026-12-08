@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { AvisRapportEssai, StatutTestObjectif } from "@/domain";
+import { AvisRapportEssai, StatutTestObjectif, type CategorieEvaluation } from "@/domain";
 import { CONFIG_ORGANISATION } from "@/config/organisation";
 import { exigerSession } from "@/server/access/session";
 import { AccesRefuseError } from "@/server/access/session";
@@ -14,6 +14,7 @@ import {
   enregistrerCCAPParSA,
   enregistrerCCTP,
   enregistrerCDC,
+  enregistrerEvaluationCellule,
   enregistrerFicheDescriptive,
   enregistrerProgrammeEssai,
   enregistrerRapportEssai,
@@ -424,29 +425,117 @@ export async function actionDeposerCCAPSigne(projetId: string, input: z.input<ty
   return res;
 }
 
-const schemaProgrammeEssai = z.object({
-  objectifGeneral: z.string().trim().min(5, "Objectif général obligatoire.").max(4000),
-  protocole: z.string().trim().max(4000),
-  conditionsEssai: z.string().trim().max(4000),
-  testsObjectifs: z.array(
-    z.object({
-      id: z.string().optional(),
-      code: z.string().max(40),
-      intitule: z.string().max(300),
-      methode: z.string().max(500),
-      cibleAttendue: z.string().max(300),
-    }),
-  ),
-  questionsSubjectives: z.array(
-    z.object({
-      id: z.string().min(1),
-      categorie: z.string().max(120),
-      intitule: z.string().max(300),
-      echelleMinLibelle: z.string().max(80),
-      echelleMaxLibelle: z.string().max(80),
-    }),
-  ),
-});
+const schemaCategorieEval = z.enum(["INSTALLATION", "ERGONOMIE", "PERFORMANCE", "ROBUSTESSE"]);
+
+const schemaProgrammeEssai = z
+  .object({
+    auteur: z.string().trim().max(160).optional(),
+    numeroDocument: z.string().trim().max(120).optional(),
+    titreEvaluation: z.string().trim().max(300).optional(),
+    nomProduit: z.string().trim().max(200).optional(),
+    fabricant: z.string().trim().max(200).optional(),
+    referencesProduit: z.string().trim().max(300).optional(),
+    versionTestee: z.string().trim().max(120).optional(),
+    dateEssais: z.string().trim().max(80).optional(),
+    testeurs: z.string().trim().max(400).optional(),
+    evolutions: z
+      .array(
+        z.object({
+          id: z.string().optional().default(""),
+          edition: z.string().max(40),
+          date: z.string().max(60),
+          nature: z.string().max(400),
+        }),
+      )
+      .optional(),
+    photos: z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          nom: z.string().max(160),
+          dataUrl: z.string().max(2_500_000),
+          legende: z.string().max(240),
+          principale: z.boolean(),
+        }),
+      )
+      .max(6, "Maximum 6 photos produit autorisées.")
+      .optional(),
+    destinatairesExternes: z.string().trim().max(4000).optional(),
+    destinatairesInternes: z.string().trim().max(4000).optional(),
+    referencesDoc: z.string().trim().max(4000).optional(),
+    abreviations: z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          sigle: z.string().max(40),
+          signification: z.string().max(300),
+        }),
+      )
+      .optional(),
+    contexteGeneral: z.string().trim().max(6000).optional(),
+    descriptionMateriel: z.string().trim().max(6000).optional(),
+    configurations: z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          numero: z.string().max(80),
+          produit: z.string().max(160),
+          nom: z.string().max(160),
+        }),
+      )
+      .optional(),
+    objectifGeneral: z.string().trim().max(4000).default(""),
+    protocole: z.string().trim().max(4000).default(""),
+    conditionsEssai: z.string().trim().max(4000).default(""),
+    criteres: z
+      .array(
+        z.object({
+          id: z.string().optional(),
+          categorie: schemaCategorieEval,
+          intitule: z.string().max(300),
+          methodologie: z.string().max(600).optional(),
+          configuration: z.string().max(300).optional(),
+          mesures: z.string().max(400).optional(),
+          materielNecessaire: z.string().max(300).optional(),
+        }),
+      )
+      .optional(),
+    objectifsCalendaires: z.string().trim().max(4000).optional(),
+    contraintesChronologiques: z.string().trim().max(4000).optional(),
+    conventionPreuve: z.string().trim().max(4000).optional(),
+    annexesTexte: z.string().trim().max(4000).optional(),
+    testsObjectifs: z
+      .array(
+        z.object({
+          id: z.string().optional(),
+          code: z.string().max(40),
+          intitule: z.string().max(300),
+          methode: z.string().max(500),
+          cibleAttendue: z.string().max(300),
+        }),
+      )
+      .optional(),
+    questionsSubjectives: z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          categorie: z.string().max(120),
+          intitule: z.string().max(300),
+          echelleMinLibelle: z.string().max(80),
+          echelleMaxLibelle: z.string().max(80),
+        }),
+      )
+      .optional(),
+  })
+  .refine(
+    (d) =>
+      d.objectifGeneral.trim().length >= 5 ||
+      Boolean(d.criteres?.some((c) => c.intitule.trim().length > 0)) ||
+      Boolean(d.titreEvaluation && d.titreEvaluation.trim().length >= 3),
+    {
+      message: "Renseignez l'intitulé, l'objectif général ou au moins un critère d'évaluation.",
+    },
+  );
 
 export async function actionEnregistrerProgrammeEssai(
   projetId: string,
@@ -457,7 +546,38 @@ export async function actionEnregistrerProgrammeEssai(
   if (!lu.success) return { statut: "erreur", message: lu.error.issues[0]?.message ?? "Programme d'essai invalide." };
   const res = await executer(async () => {
     await enregistrerProgrammeEssai(s, projetId, lu.data);
-    return "Programme d'essai enregistré.";
+    return "Programme d'évaluation enregistré.";
+  });
+  if (res.statut === "succes") rafraichirTout(projetId);
+  return res;
+}
+
+const schemaEvaluationCellule = z.object({
+  trigramme: z.string().trim().max(6).optional(),
+  notes: z.record(z.string(), z.number().int().min(1).max(5).nullable()),
+  observations: z.record(z.string(), z.string().max(1000)).optional(),
+  remarquesParCategorie: z.record(z.string(), z.string().max(2000)).optional(),
+});
+
+export async function actionEnregistrerEvaluationCellule(
+  projetId: string,
+  input: z.input<typeof schemaEvaluationCellule>,
+): Promise<EtatAction> {
+  const s = await exigerSession();
+  const lu = schemaEvaluationCellule.safeParse(input);
+  if (!lu.success) {
+    return { statut: "erreur", message: lu.error.issues[0]?.message ?? "Notes de la cellule invalides." };
+  }
+  const res = await executer(async () => {
+    await enregistrerEvaluationCellule(s, projetId, {
+      trigramme: lu.data.trigramme,
+      notes: lu.data.notes,
+      observations: lu.data.observations,
+      remarquesParCategorie: lu.data.remarquesParCategorie as
+        | Partial<Record<CategorieEvaluation, string>>
+        | undefined,
+    });
+    return "Évaluation de la cellule enregistrée (les critères notés sont désormais exclus pour les opérateurs).";
   });
   if (res.statut === "succes") rafraichirTout(projetId);
   return res;
@@ -481,7 +601,7 @@ export async function actionOuvrirCampagneSubjective(projetId: string): Promise<
   const s = await exigerSession();
   const res = await executer(async () => {
     await ouvrirCampagneTestsSubjectifs(s, projetId);
-    return "Campagne de tests subjectifs ouverte : tous les opérateurs ont été notifiés.";
+    return "Campagne d'évaluation ouverte : tous les opérateurs ont été notifiés.";
   });
   if (res.statut === "succes") rafraichirTout(projetId);
   return res;
@@ -491,7 +611,7 @@ export async function actionCloturerCampagneSubjective(projetId: string): Promis
   const s = await exigerSession();
   const res = await executer(async () => {
     await cloturerCampagneTestsSubjectifs(s, projetId);
-    return "Campagne de tests subjectifs clôturée.";
+    return "Campagne d'évaluation clôturée.";
   });
   if (res.statut === "succes") rafraichirTout(projetId);
   return res;
@@ -499,6 +619,9 @@ export async function actionCloturerCampagneSubjective(projetId: string): Promis
 
 const schemaReponseSubjective = z.object({
   notes: z.record(z.string(), z.number().int().min(1).max(5)),
+  observations: z.record(z.string(), z.string().max(1000)).optional(),
+  remarquesParCategorie: z.record(z.string(), z.string().max(2000)).optional(),
+  trigramme: z.string().trim().max(6).optional(),
   avisGeneral: z.string().trim().max(3000),
   pointsPositifs: z.string().trim().max(2000),
   pointsNegatifs: z.string().trim().max(2000),
@@ -513,8 +636,19 @@ export async function actionSoumettreReponseSubjective(
   const lu = schemaReponseSubjective.safeParse(input);
   if (!lu.success) return { statut: "erreur", message: lu.error.issues[0]?.message ?? "Réponse invalide." };
   const res = await executer(async () => {
-    await soumettreReponseTestSubjectif(s, projetId, lu.data);
-    return "Votre évaluation subjective a bien été enregistrée.";
+    await soumettreReponseTestSubjectif(s, projetId, {
+      notes: lu.data.notes,
+      observations: lu.data.observations,
+      remarquesParCategorie: lu.data.remarquesParCategorie as
+        | Partial<Record<CategorieEvaluation, string>>
+        | undefined,
+      trigramme: lu.data.trigramme,
+      avisGeneral: lu.data.avisGeneral,
+      pointsPositifs: lu.data.pointsPositifs,
+      pointsNegatifs: lu.data.pointsNegatifs,
+      recommande: lu.data.recommande,
+    });
+    return "Votre évaluation a bien été enregistrée.";
   });
   if (res.statut === "succes") rafraichirTout(projetId);
   return res;

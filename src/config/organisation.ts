@@ -3,18 +3,20 @@
  * CONFIGURATION CENTRALE DE L'ORGANISATION, DES DOCUMENTS ET DES CELLULES
  * =============================================================================
  *
- * Modifiez CE SEUL FICHIER pour adapter l'application, les formulaires STB / CDC
+ * Modifiez CE SEUL FICHIER pour adapter l'application, les formulaires STB / CDC / CCTP / PE / FE
  * (et le futur CCAP), ainsi que tous les exports (.ods, .odt, .pdf) et aperçus :
  *
- *  1. `identite`             : nom de l'application, marque, entité, groupe, mention DIFFUSION RESTREINTE, pied de page…
- *  2. `images`               : filigrane STB (web PNG + PDF/ODT JPG) et logos d'en-tête CDC / CCAP.
+ *  1. `identite`             : nom de l'application, marque, entité, groupe, slogan, sigles, mention DIFFUSION RESTREINTE…
+ *  2. `images`               : filigrane STB, logos d'en-tête CDC / CCTP / PE / FE et visuel de couverture PE.
  *  3. `cellules`             : liste des cellules / boulangeries (id, code annuaire GIX-*, libellé) et surcharges éventuelles.
  *  4. `stb`                  : gabarit .ods de référence et menus déroulants (Délais, Priorités, Divisions, Spécialités).
  *  5. `cdc`                  : aides à la rédaction, phases de planning par défaut et mention d'approbation.
  *  6. `cctp`                 : aides à la rédaction, parties prenantes, livraison et clauses standard (SDMAQ, acceptation…) du CCTP.
  *  7. `fdp`                  : libellés, couleurs, icônes et règles d'auto-remplissage de la Fiche Descriptive Produit.
- *  8. `exigences`            : définitions Primordial (P) / Souhaitable (S) communes au CDC et au CCTP.
- *  9. `signatairesParDefaut` : bloc de signataires par défaut du CDC / CCTP (et du futur CCAP), personnalisable par cellule.
+ *  8. `pe`                   : titre, couleurs, 4 catégories d'évaluation et aides à la rédaction du Programme d'Évaluation.
+ *  9. `fe`                   : titre, couleurs et axes de la pyramide radar de la Fiche d'Évaluation.
+ * 10. `exigences`            : définitions Primordial (P) / Souhaitable (S) communes au CDC et au CCTP.
+ * 11. `signatairesParDefaut` : bloc de signataires par défaut du CDC / CCTP (et du futur CCAP), personnalisable par cellule.
  *
  * Conseil : après ajout d'une nouvelle cellule ici (ex. `id: "cel_paris", code: "PARIS", libelle: "Boulangerie Paris"`),
  * ses groupes d'annuaire `GIX-CHEFS-CELLULE-PARIS`, `GIX-SUIVEURS-PARIS` et `GIX-MEMBRES-PARIS`
@@ -26,18 +28,28 @@ export interface IdentiteOrganisation {
   nomApplication: string;
   /** Nom de marque affiché dans l'éditeur de documents (ex. « Boulangi’X »). */
   nomMarque: string;
-  /** Intitulé court en haut à droite de la page de garde du CDC (ex. « Boulangerie »). */
+  /** Intitulé court en haut à droite de la page de garde (ex. « Boulangerie »). */
   entite: string;
   /** Titre du bloc organisation en couverture (ex. « Groupe Boulanger »). */
   groupe: string;
   /** Sous-titre du bloc organisation en couverture (ex. « Boulangerie Innovation Prospective »). */
   direction: string;
-  /** Libellé affiché en bas à gauche des pages CDC (ex. « Cellule Boulanger »). */
+  /** Libellé affiché en bas à gauche des pages CDC / CCTP (ex. « Cellule Boulanger »). */
   piedDePageCellule: string;
   /** Mention d'en-tête et pied de page réglementaire (ex. « DIFFUSION RESTREINTE »). */
   mentionDiffusion: string;
   /** Exemple affiché dans le champ « Nom du projet » de la nouvelle STB. */
   placeholderNomProjetStb: string;
+  /** Devise affichée sous le logo secondaire en couverture du Programme d'Évaluation. */
+  slogan: string;
+  /** Intitulé documentaire en couverture du Programme d'Évaluation (ex. « Document BOULANGIX – Cellule Innovation »). */
+  documentCellule: string;
+  /** Sigle court en couverture du Programme d'Évaluation (ex. « BOULANGIX - CI »). */
+  sigleCellule: string;
+  /** En-tête des pages intérieures du Programme d'Évaluation (ex. « BOULANGIX - Cellule Innovation »). */
+  entetePe: string;
+  /** Exemple de mention interne pour les destinataires du PE (ex. « BOULANGIX/CI/INTERNE »). */
+  formatDiffusionInterne: string;
 }
 
 export interface ImagesOrganisation {
@@ -45,9 +57,9 @@ export interface ImagesOrganisation {
   stbFiligraneWeb: string;
   /** Chemin relatif au dépôt vers l'image JPEG (baseline non progressive) pour le PDF/ODT STB. */
   stbFiligranePdf: string;
-  /** Logo gauche de la couverture CDC/CCAP pour l'aperçu web (dossier `public/`). */
+  /** Logo gauche de la couverture CDC/CCAP/PE/FE pour l'aperçu web (dossier `public/`). */
   logoCelluleWeb: string;
-  /** Logo gauche de la couverture CDC/CCAP pour les exports PDF/ODT (JPEG baseline recommandé). */
+  /** Logo gauche de la couverture CDC/CCAP/PE/FE pour les exports PDF/ODT/ODS (JPEG baseline recommandé). */
   logoCellulePdf: string;
   /** Texte alternatif du logo gauche. */
   logoCelluleAlt: string;
@@ -57,6 +69,10 @@ export interface ImagesOrganisation {
   logoEntitePdf: string;
   /** Texte alternatif du logo droit. */
   logoEntiteAlt: string;
+  /** Visuel décoratif en couverture du Programme d'Évaluation pour l'aperçu web (dossier `public/`). */
+  peCouvertureWeb: string;
+  /** Visuel décoratif en couverture du Programme d'Évaluation pour les exports PDF/ODT (JPEG baseline). */
+  peCouverturePdf: string;
 }
 
 export interface SignataireDocument {
@@ -137,6 +153,11 @@ export const CONFIG_ORGANISATION = {
     piedDePageCellule: "Cellule Boulanger",
     mentionDiffusion: "DIFFUSION RESTREINTE",
     placeholderNomProjetStb: "Ex. : Nouveau pétrin connecté en boulangerie",
+    slogan: "S’engager pour le pain",
+    documentCellule: "Document BOULANGIX – Cellule Innovation",
+    sigleCellule: "BOULANGIX - CI",
+    entetePe: "BOULANGIX - Cellule Innovation",
+    formatDiffusionInterne: "BOULANGIX/CI/INTERNE",
   } satisfies IdentiteOrganisation,
 
   images: {
@@ -148,6 +169,8 @@ export const CONFIG_ORGANISATION = {
     logoEntiteWeb: "/images/cdc-logo-boulangerie.png",
     logoEntitePdf: "src/server/documents/templates/cdc-logo-boulangerie.jpg",
     logoEntiteAlt: "La Boulangerie de l'X",
+    peCouvertureWeb: "/images/pe-couverture.jpg",
+    peCouverturePdf: "src/server/documents/templates/pe-couverture.jpg",
   } satisfies ImagesOrganisation,
 
   /**
@@ -410,6 +433,80 @@ export const CONFIG_ORGANISATION = {
     } as Record<"ergonomie" | "robustesse" | "performances", readonly string[]>,
     /** Nombre maximal d'éléments repris automatiquement par cadre (points forts, limites…). */
     maxElementsAuto: 5,
+  },
+
+  /** Programme d'Évaluation (PE) : gabarit officiel et 4 catégories de critères notés sur 5 dans la FE. */
+  pe: {
+    titre: "Programme D’ÉVALUATION",
+    couleurs: {
+      bandeau: "#2b4d68",
+      accent: "#4d7aa1",
+      fondTableau: "#eef3f8",
+    },
+    categories: [
+      {
+        id: "INSTALLATION",
+        libelle: "Installation",
+        titrePe: "Installation",
+        titreFe: "INSTALLATION",
+        description: "Concerne l’installation du produit et la prise en main.",
+      },
+      {
+        id: "ERGONOMIE",
+        libelle: "Ergonomie",
+        titrePe: "Ergonomie",
+        titreFe: "ERGONOMIE",
+        description:
+          "Concerne l’ergonomie générale du produit, l’intuitivité de la navigation dans les menus et dans la mise en œuvre.",
+      },
+      {
+        id: "PERFORMANCE",
+        libelle: "Performance",
+        titrePe: "Performance",
+        titreFe: "PERFORMANCE",
+        description: "Concerne la performance technique du produit dans son domaine d’emploi.",
+      },
+      {
+        id: "ROBUSTESSE",
+        libelle: "Robustesse",
+        titrePe: "Robustesse / résistance aux chocs",
+        titreFe: "ROBUSTESSE",
+        description:
+          "Concerne la robustesse au sens large du terme. Le produit est-il résistant par sa matière, par sa conception, par son électronique...",
+      },
+    ] as const,
+    aidesRedaction: {
+      destinataires:
+        "Précisez les destinataires externes et les destinataires internes.",
+      contexteGeneral:
+        "Expliquez pourquoi le test de ce matériel est réalisé, pour répondre à quel besoin et dans quel contexte.",
+      descriptionMateriel:
+        "Description détaillée du produit, de ses fonctionnalités et de ses accessoires.",
+      programmeEssais:
+        "Expliquez l’objectif du test, selon quels critères il est évalué et comment les tests sont réalisés.",
+      criteres:
+        "Ajoutez vos critères sous chaque catégorie : ces mêmes critères devront être notés sur 5 dans la Fiche d’Évaluation.",
+      objectifsCalendaires: "Description du planning voulu.",
+      contraintesChronologiques:
+        "Description détaillée du planning : ordre de mise à disposition des équipes, contraintes de rendu produit, fonctionnalités et accessoires.",
+      conventionPreuve: "Précisez quel type de rendu des essais est prévu pour l’industriel.",
+    },
+  },
+
+  /** Fiche d'Évaluation (FE) : matrice de notes sur 5 (Cellule + Opérateurs) et pyramide 3 axes. */
+  fe: {
+    titre: "FICHE D’EVALUATION",
+    couleurs: {
+      bandeau: "#2f4e63",
+      section: "#35586c",
+      radarRemplissage: "#3b82f6",
+      radarContour: "#1d4ed8",
+    },
+    axesPyramide: [
+      { categorie: "ERGONOMIE", libelleCourt: "Ergo.", libelle: "Ergonomie" },
+      { categorie: "PERFORMANCE", libelleCourt: "Perf.", libelle: "Performance" },
+      { categorie: "ROBUSTESSE", libelleCourt: "Robu.", libelle: "Robustesse" },
+    ] as const,
   },
 
   /**

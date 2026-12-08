@@ -1,4 +1,4 @@
-import type { TypeDocumentGenere } from "@/domain";
+import type { CategorieEvaluation, TypeDocumentGenere } from "@/domain";
 
 export interface ChampDocument {
   label: string;
@@ -143,6 +143,84 @@ export interface DonneesDocumentFDP {
   misAJourLe: string;
 }
 
+/** Contenu du Programme d'Évaluation officiel (`PE_Modele_BOULANGIX.odt`). */
+export interface DonneesDocumentPE {
+  nomProjet: string;
+  auteur: string;
+  numeroDocument: string;
+  titreEvaluation: string;
+  evolutions: { edition: string; date: string; nature: string }[];
+  nomProduit: string;
+  photos: { dataUrl: string; nom: string; legende: string; principale: boolean }[];
+  fabricant: string;
+  referencesProduit: string;
+  versionTestee: string;
+  dateEssais: string;
+  testeurs: string;
+  destinatairesExternes: string[];
+  destinatairesInternes: string[];
+  referencesDoc: string[];
+  abreviations: { sigle: string; signification: string }[];
+  contexteGeneral: string;
+  descriptionMateriel: string;
+  objectifGeneral: string;
+  configurations: { numero: string; produit: string; nom: string }[];
+  criteresParCategorie: {
+    categorie: CategorieEvaluation;
+    libelle: string;
+    titrePe: string;
+    description: string;
+    criteres: {
+      intitule: string;
+      methodologie: string;
+      configuration: string;
+      mesures: string;
+      materielNecessaire: string;
+    }[];
+  }[];
+  objectifsCalendaires: string;
+  contraintesChronologiques: string;
+  conventionPreuve: string;
+  annexesTexte: string;
+}
+
+/** Synthèse et feuilles de la Fiche d'Évaluation (`FE_MODELE_BOULANGIX.ods` sans colonne ITEM). */
+export interface DonneesDocumentFE {
+  nomProjet: string;
+  nomProduit: string;
+  numeroDocument: string;
+  dateGeneration: string;
+  evaluateurs: {
+    cle: string;
+    onglet: string;
+    trigramme: string;
+    nom: string;
+    estCellule: boolean;
+    remarquesParCategorie: Partial<Record<CategorieEvaluation, string>>;
+  }[];
+  categories: {
+    categorie: CategorieEvaluation;
+    titreFe: string;
+    moyenne: number | null;
+    criteres: {
+      id: string;
+      intitule: string;
+      noteCellule: number | null;
+      notesParEvaluateur: (number | null)[];
+      observationsParEvaluateur: string[];
+      moyenne: number | null;
+    }[];
+  }[];
+  moyenneGenerale: number | null;
+  pyramide: {
+    ergonomie: number | null;
+    performance: number | null;
+    robustesse: number | null;
+  };
+  nbRepondantsOperateurs: number;
+  tauxRecommandation: number | null;
+}
+
 export interface DocumentModele {
   type: TypeDocumentGenere;
   celluleId?: string;
@@ -164,4 +242,6 @@ export interface DocumentModele {
   /** Document contractuel générique (CCTP, futur CCAP). Le CDC est converti à la volée depuis `cdcOfficiel`. */
   contractuel?: DonneesDocumentContractuel;
   fdpOfficiel?: DonneesDocumentFDP;
+  peOfficiel?: DonneesDocumentPE;
+  feOfficiel?: DonneesDocumentFE;
 }

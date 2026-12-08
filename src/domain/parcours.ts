@@ -371,9 +371,98 @@ export interface QuestionTestSubjectif {
   echelleMaxLibelle: string;
 }
 
+export type CategorieEvaluation = "INSTALLATION" | "ERGONOMIE" | "PERFORMANCE" | "ROBUSTESSE";
+
+export const CATEGORIES_EVALUATION = CONFIG_ORGANISATION.pe.categories;
+
+export const AIDES_REDACTION_PE = CONFIG_ORGANISATION.pe.aidesRedaction;
+
+export interface CritereEvaluation {
+  id: Id;
+  categorie: CategorieEvaluation;
+  intitule: string;
+  methodologie: string;
+  configuration: string;
+  mesures: string;
+  materielNecessaire: string;
+}
+
+export interface PhotoProduitPE {
+  id: Id;
+  dataUrl: string;
+  nom: string;
+  legende: string;
+  principale: boolean;
+}
+
+export interface EvolutionPE {
+  id: Id;
+  edition: string;
+  date: string;
+  nature: string;
+}
+
+export interface ConfigurationPE {
+  id: Id;
+  numero: string;
+  produit: string;
+  nom: string;
+}
+
+export interface EvaluationCellule {
+  /** Notes entières 1..5 indexées par id de CritereEvaluation (retirée = laissée aux opérateurs). */
+  notes: Record<Id, number>;
+  /** Observations par id de CritereEvaluation. */
+  observations: Record<Id, string>;
+  /** Remarques synthétiques par catégorie (Installation, Ergonomie, Performance, Robustesse). */
+  remarquesParCategorie: Partial<Record<CategorieEvaluation, string>>;
+  trigramme: string;
+  modifieParId: Id | null;
+  modifieLe: DateHeureISO | null;
+}
+
+export function creerEvaluationCelluleVide(): EvaluationCellule {
+  return {
+    notes: {},
+    observations: {},
+    remarquesParCategorie: {},
+    trigramme: "CEL",
+    modifieParId: null,
+    modifieLe: null,
+  };
+}
+
 export interface DonneesProgrammeEssai {
   redigeParId: Id | null;
   redigeLe: DateHeureISO | null;
+  // Champs généraux PE (compatibles avec l'historique et le modèle officiel)
+  auteur: string;
+  numeroDocument: string;
+  titreEvaluation: string;
+  evolutions: EvolutionPE[];
+  nomProduit: string;
+  photos: PhotoProduitPE[];
+  fabricant: string;
+  referencesProduit: string;
+  versionTestee: string;
+  dateEssais: string;
+  testeurs: string;
+  destinatairesExternes: string;
+  destinatairesInternes: string;
+  referencesDoc: string;
+  abreviations: SigleCDC[];
+  contexteGeneral: string;
+  descriptionMateriel: string;
+  configurations: ConfigurationPE[];
+  /** Critères unifiés PE -> FE classés sous les 4 catégories (Installation, Ergonomie, Performance, Robustesse). */
+  criteres: CritereEvaluation[];
+  objectifsCalendaires: string;
+  contraintesChronologiques: string;
+  conventionPreuve: string;
+  annexesTexte: string;
+  /** Évaluation consolidée de la cellule (chaque critère noté ici passe en lecture seule pour les opérateurs). */
+  evaluationCellule: EvaluationCellule;
+  // Champs hérités conservés pour la rétrocompatibilité
   objectifGeneral: string;
   protocole: string;
   conditionsEssai: string;
@@ -387,8 +476,13 @@ export interface ReponseTestSubjectif {
   id: Id;
   projetId: Id;
   participantId: Id;
-  /** Note entière 1..5 par id de QuestionTestSubjectif. */
+  /** Note entière 1..5 par id de CritereEvaluation (ou QuestionTestSubjectif en repli). */
   notes: Record<Id, number>;
+  /** Observations éventuelles par id de critère. */
+  observations?: Record<Id, string>;
+  /** Remarques éventuelles par catégorie. */
+  remarquesParCategorie?: Partial<Record<CategorieEvaluation, string>>;
+  trigramme?: string;
   avisGeneral: string;
   pointsPositifs: string;
   pointsNegatifs: string;
@@ -396,6 +490,48 @@ export interface ReponseTestSubjectif {
   soumiseLe: DateHeureISO;
   creeLe: DateHeureISO;
   modifieLe: DateHeureISO;
+}
+
+export function obtenirPhotoPrincipalePE(programme: Pick<DonneesProgrammeEssai, "photos">): PhotoProduitPE | null {
+  const photos = programme.photos ?? [];
+  if (photos.length === 0) return null;
+  return photos.find((p) => p.principale) ?? photos[0] ?? null;
+}
+
+export function genererTrigramme(nom: string): string {
+  const propre = nom
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9\s]/g, " ")
+    .trim();
+  if (!propre) return "OPE";
+  const mots = propre.split(/\s+/).filter(Boolean);
+  if (mots.length >= 2) {
+    const p1 = mots[0]![0] ?? "";
+    const p2 = mots[1]!.slice(0, 2);
+    return (p1 + p2).toUpperCase().padEnd(3, "X").slice(0, 3);
+  }
+  return mots[0]!.slice(0, 3).toUpperCase().padEnd(3, "X");
+}
+
+/**
+ * Répartit les critères du PE pour un opérateur : tout critère noté par la cellule passe en lecture seule.
+ */
+export function criteresPourOperateurs(
+  programme: Pick<DonneesProgrammeEssai, "criteres" | "evaluationCellule">,
+): { dejaEvaluesCellule: CritereEvaluation[]; aEvaluerOperateurs: CritereEvaluation[] } {
+  const notesCellule = programme.evaluationCellule?.notes ?? {};
+  const dejaEvaluesCellule: CritereEvaluation[] = [];
+  const aEvaluerOperateurs: CritereEvaluation[] = [];
+  for (const c of programme.criteres ?? []) {
+    const n = notesCellule[c.id];
+    if (typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 5) {
+      dejaEvaluesCellule.push(c);
+    } else {
+      aEvaluerOperateurs.push(c);
+    }
+  }
+  return { dejaEvaluesCellule, aEvaluerOperateurs };
 }
 
 export interface DonneesRapportEssai {
@@ -554,6 +690,46 @@ export const QUESTIONS_SUBJECTIVES_DEFAUT: QuestionTestSubjectif[] = [
   },
 ];
 
+export function creerProgrammeEssaiInitial(
+  projet: Pick<Partial<Projet>, "nom" | "description" | "objectifs"> = {},
+): DonneesProgrammeEssai {
+  return {
+    redigeParId: null,
+    redigeLe: null,
+    auteur: "",
+    numeroDocument: "",
+    titreEvaluation: projet.objectifs || "",
+    evolutions: [{ id: "ev_1", edition: "01", date: "", nature: "Édition originale" }],
+    nomProduit: projet.nom || "",
+    photos: [],
+    fabricant: "",
+    referencesProduit: "",
+    versionTestee: "",
+    dateEssais: "",
+    testeurs: "",
+    destinatairesExternes: "",
+    destinatairesInternes: "",
+    referencesDoc: "",
+    abreviations: [],
+    contexteGeneral: "",
+    descriptionMateriel: projet.description || "",
+    configurations: [],
+    criteres: [],
+    objectifsCalendaires: "",
+    contraintesChronologiques: "",
+    conventionPreuve: "",
+    annexesTexte: "",
+    evaluationCellule: creerEvaluationCelluleVide(),
+    objectifGeneral: "",
+    protocole: "",
+    conditionsEssai: "",
+    testsObjectifs: [],
+    questionsSubjectives: structuredClone(QUESTIONS_SUBJECTIVES_DEFAUT),
+    campagneSubjectiveStatut: "NON_OUVERTE",
+    campagneOuverteLe: null,
+  };
+}
+
 export function creerDossierParcoursInitial(
   projet: Pick<
     Projet,
@@ -636,17 +812,7 @@ export function creerDossierParcoursInitial(
       commentaireActe: "",
     },
     statutEssais: StatutBrancheEssais.NON_DEMARREE,
-    programmeEssai: {
-      redigeParId: null,
-      redigeLe: null,
-      objectifGeneral: "",
-      protocole: "",
-      conditionsEssai: "",
-      testsObjectifs: [],
-      questionsSubjectives: structuredClone(QUESTIONS_SUBJECTIVES_DEFAUT),
-      campagneSubjectiveStatut: "NON_OUVERTE",
-      campagneOuverteLe: null,
-    },
+    programmeEssai: creerProgrammeEssaiInitial(projet),
     rapportEssai: {
       finalise: false,
       finaliseParId: null,
@@ -660,6 +826,147 @@ export function creerDossierParcoursInitial(
 
 export function estPointNonRetourFinancement(parcours: Pick<DossierParcours, "statutAdmin" | "marche">): boolean {
   return parcours.statutAdmin === StatutBrancheAdmin.ACTE_ENGAGEMENT_SIGNE || parcours.marche.acteEngagementSigne;
+}
+
+export interface SyntheseCritereFE {
+  id: Id;
+  categorie: CategorieEvaluation;
+  intitule: string;
+  noteCellule: number | null;
+  observationCellule: string;
+  notesOperateurs: {
+    participantId: Id;
+    nom: string;
+    trigramme: string;
+    note: number | null;
+    observation: string;
+  }[];
+  nbNotes: number;
+  moyenne: number | null;
+}
+
+export interface SyntheseCategorieFE {
+  categorie: CategorieEvaluation;
+  libelle: string;
+  titreFe: string;
+  criteres: SyntheseCritereFE[];
+  moyenne: number | null;
+  nbCriteres: number;
+  nbCriteresNotes: number;
+  nbNotesCellule: number;
+}
+
+export interface SyntheseFE {
+  categories: SyntheseCategorieFE[];
+  moyenneGenerale: number | null;
+  pyramide: {
+    ergonomie: number | null;
+    performance: number | null;
+    robustesse: number | null;
+  };
+  nbCriteresTotal: number;
+  nbCriteresNotesCellule: number;
+  nbCriteresRestantsOperateurs: number;
+  nbRepondantsOperateurs: number;
+  tauxRecommandation: number | null;
+}
+
+export function calculerSyntheseFE(
+  programme: DonneesProgrammeEssai,
+  reponses: readonly ReponseTestSubjectif[],
+  nomsParticipants: ReadonlyMap<string, string> = new Map(),
+): SyntheseFE {
+  const criteres = programme.criteres ?? [];
+  const evalCellule = programme.evaluationCellule ?? creerEvaluationCelluleVide();
+
+  const criteresResolus: SyntheseCritereFE[] = criteres.map((c) => {
+    const rawCellule = evalCellule.notes?.[c.id];
+    const noteCellule =
+      typeof rawCellule === "number" && Number.isInteger(rawCellule) && rawCellule >= 1 && rawCellule <= 5
+        ? rawCellule
+        : null;
+    const observationCellule = (evalCellule.observations?.[c.id] ?? "").trim();
+
+    const notesOperateurs = reponses.map((r) => {
+      const nom = nomsParticipants.get(r.participantId) ?? r.participantId;
+      const trigramme = (r.trigramme ?? "").trim() || genererTrigramme(nom);
+      const rawOp = r.notes?.[c.id];
+      const note =
+        noteCellule === null && typeof rawOp === "number" && Number.isInteger(rawOp) && rawOp >= 1 && rawOp <= 5
+          ? rawOp
+          : null;
+      const observation = (r.observations?.[c.id] ?? "").trim();
+      return { participantId: r.participantId, nom, trigramme, note, observation };
+    });
+
+    const toutesNotes: number[] = [];
+    if (noteCellule !== null) toutesNotes.push(noteCellule);
+    for (const no of notesOperateurs) {
+      if (no.note !== null) toutesNotes.push(no.note);
+    }
+
+    const moyenne =
+      toutesNotes.length > 0
+        ? Number((toutesNotes.reduce((s, x) => s + x, 0) / toutesNotes.length).toFixed(2))
+        : null;
+
+    return {
+      id: c.id,
+      categorie: c.categorie,
+      intitule: c.intitule,
+      noteCellule,
+      observationCellule,
+      notesOperateurs,
+      nbNotes: toutesNotes.length,
+      moyenne,
+    };
+  });
+
+  const categories: SyntheseCategorieFE[] = CATEGORIES_EVALUATION.map((cat) => {
+    const liste = criteresResolus.filter((c) => c.categorie === cat.id);
+    const moyennesValides = liste.map((c) => c.moyenne).filter((m): m is number => m !== null);
+    const moyenne =
+      moyennesValides.length > 0
+        ? Number((moyennesValides.reduce((s, x) => s + x, 0) / moyennesValides.length).toFixed(2))
+        : null;
+    return {
+      categorie: cat.id,
+      libelle: cat.libelle,
+      titreFe: cat.titreFe,
+      criteres: liste,
+      moyenne,
+      nbCriteres: liste.length,
+      nbCriteresNotes: moyennesValides.length,
+      nbNotesCellule: liste.filter((c) => c.noteCellule !== null).length,
+    };
+  });
+
+  const moyCats = categories.map((c) => c.moyenne).filter((m): m is number => m !== null);
+  const moyenneGenerale =
+    moyCats.length > 0 ? Number((moyCats.reduce((s, x) => s + x, 0) / moyCats.length).toFixed(2)) : null;
+
+  const moyCat = (id: CategorieEvaluation) => categories.find((c) => c.categorie === id)?.moyenne ?? null;
+  const nbCriteresNotesCellule = criteresResolus.filter((c) => c.noteCellule !== null).length;
+  const nbRepondantsOperateurs = reponses.length;
+  const tauxRecommandation =
+    nbRepondantsOperateurs > 0
+      ? Math.round((reponses.filter((r) => r.recommande).length / nbRepondantsOperateurs) * 100)
+      : null;
+
+  return {
+    categories,
+    moyenneGenerale,
+    pyramide: {
+      ergonomie: moyCat("ERGONOMIE"),
+      performance: moyCat("PERFORMANCE"),
+      robustesse: moyCat("ROBUSTESSE"),
+    },
+    nbCriteresTotal: criteres.length,
+    nbCriteresNotesCellule,
+    nbCriteresRestantsOperateurs: criteres.length - nbCriteresNotesCellule,
+    nbRepondantsOperateurs,
+    tauxRecommandation,
+  };
 }
 
 export interface SyntheseEssais {
@@ -705,8 +1012,13 @@ export function calculerSyntheseEssais(
   });
 
   const notesValides = parQuestion.map((q) => q.moyenne).filter((m): m is number => m !== null);
-  const moyenneGlobale =
+  let moyenneGlobale =
     notesValides.length > 0 ? Number((notesValides.reduce((s, x) => s + x, 0) / notesValides.length).toFixed(2)) : null;
+
+  if (moyenneGlobale === null && (programme.criteres?.length ?? 0) > 0) {
+    moyenneGlobale = calculerSyntheseFE(programme, reponses).moyenneGenerale;
+  }
+
   const nbRepondants = reponses.length;
   const tauxRecommandation =
     nbRepondants > 0 ? Math.round((reponses.filter((r) => r.recommande).length / nbRepondants) * 100) : null;
