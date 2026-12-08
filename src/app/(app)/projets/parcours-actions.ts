@@ -14,6 +14,7 @@ import {
   enregistrerCCAPParSA,
   enregistrerCCTP,
   enregistrerCDC,
+  enregistrerFicheDescriptive,
   enregistrerProgrammeEssai,
   enregistrerRapportEssai,
   enregistrerSTB,
@@ -106,85 +107,78 @@ export async function actionEnregistrerSTB(projetId: string, input: z.input<type
   return res;
 }
 
+const schemaModification = z.object({
+  id: z.string().trim().max(80),
+  indiceDate: z.string().trim().max(120),
+  descriptif: z.string().trim().max(500),
+  partiesConcernees: z.string().trim().max(240),
+});
+
+const schemaSigle = z.object({
+  id: z.string().trim().max(80),
+  sigle: z.string().trim().max(120),
+  signification: z.string().trim().max(500),
+});
+
+const schemaRubrique = z.object({
+  id: z.string().trim().max(80),
+  titre: z.string().trim().max(240),
+  exigences: z
+    .array(
+      z.object({
+        id: z.string().trim().max(80),
+        priorite: z.enum(["P", "S"]),
+        description: z.string().trim().max(4000),
+      }),
+    )
+    .max(100),
+});
+
+const schemaPhase = z.object({
+  id: z.string().trim().max(80),
+  titre: z.string().trim().max(120),
+  description: z.string().trim().max(2000),
+});
+
+const schemaSignataire = z.object({
+  id: z.string().trim().max(80),
+  lieuDate: z.string().trim().max(160),
+  titre: z.string().trim().max(160),
+  nom: z.string().trim().max(160),
+  fonction: z.string().trim().max(400),
+});
+
+const schemaImageDataUrl = z
+  .string()
+  .max(2_500_000)
+  .nullable()
+  .optional()
+  .transform((v) => v || null);
+
+const schemaNomImage = z
+  .string()
+  .trim()
+  .max(200)
+  .nullable()
+  .optional()
+  .transform((v) => v || null);
+
 const schemaCDC = z.object({
   statut: z.enum(["EN_COURS", "FINALISE", "NON_REQUIS"]),
   objet: z.string().trim().max(6000),
   justificationBesoin: z.string().trim().max(6000),
   anneeNotificationMarche: z.string().trim().max(40),
-  modifications: z
-    .array(
-      z.object({
-        id: z.string().trim().max(80),
-        indiceDate: z.string().trim().max(120),
-        descriptif: z.string().trim().max(500),
-        partiesConcernees: z.string().trim().max(240),
-      }),
-    )
-    .max(30),
+  modifications: z.array(schemaModification).max(30),
   documentsReference: z.string().trim().max(6000),
-  sigles: z
-    .array(
-      z.object({
-        id: z.string().trim().max(80),
-        sigle: z.string().trim().max(120),
-        signification: z.string().trim().max(500),
-      }),
-    )
-    .max(50),
+  sigles: z.array(schemaSigle).max(50),
   contexteBesoin: z.string().trim().max(6000),
   correspondants: z.string().trim().max(4000),
-  rubriquesExigences: z
-    .array(
-      z.object({
-        id: z.string().trim().max(80),
-        titre: z.string().trim().max(240),
-        exigences: z
-          .array(
-            z.object({
-              id: z.string().trim().max(80),
-              priorite: z.enum(["P", "S"]),
-              description: z.string().trim().max(4000),
-            }),
-          )
-          .max(100),
-      }),
-    )
-    .max(40),
+  rubriquesExigences: z.array(schemaRubrique).max(40),
   annexeSchemaDescription: z.string().trim().max(4000),
-  annexeSchemaImageDataUrl: z
-    .string()
-    .max(2_500_000)
-    .nullable()
-    .optional()
-    .transform((v) => v || null),
-  annexeSchemaImageNom: z
-    .string()
-    .trim()
-    .max(200)
-    .nullable()
-    .optional()
-    .transform((v) => v || null),
-  annexePlanningPhases: z
-    .array(
-      z.object({
-        id: z.string().trim().max(80),
-        titre: z.string().trim().max(120),
-        description: z.string().trim().max(2000),
-      }),
-    )
-    .max(30),
-  signataires: z
-    .array(
-      z.object({
-        id: z.string().trim().max(80),
-        lieuDate: z.string().trim().max(160),
-        titre: z.string().trim().max(160),
-        nom: z.string().trim().max(160),
-        fonction: z.string().trim().max(400),
-      }),
-    )
-    .max(6)
-    .default([]),
+  annexeSchemaImageDataUrl: schemaImageDataUrl,
+  annexeSchemaImageNom: schemaNomImage,
+  annexePlanningPhases: z.array(schemaPhase).max(30),
+  signataires: z.array(schemaSignataire).max(6).default([]),
 });
 
 export async function actionEnregistrerCDC(projetId: string, input: z.input<typeof schemaCDC>): Promise<EtatAction> {
@@ -201,12 +195,77 @@ export async function actionEnregistrerCDC(projetId: string, input: z.input<type
   return res;
 }
 
+const schemaClause = z.object({
+  id: z.string().trim().max(80),
+  texte: z.string().trim().max(4000),
+  points: z.string().trim().max(6000),
+});
+
 const schemaCCTP = z.object({
-  objetMarche: z.string().trim().min(2, "Objet du marché requis.").max(300),
-  descriptionTechnique: z.string().trim().max(6000),
-  clausesTechniques: z.string().trim().max(6000),
-  delaisExecution: z.string().trim().max(1000),
-  criteresAttribution: z.string().trim().max(2000),
+  objet: z.string().trim().max(6000),
+  justificationBesoin: z.string().trim().max(6000),
+  anneeNotificationMarche: z.string().trim().max(40),
+  modifications: z.array(schemaModification).max(30),
+  documentsReference: z.string().trim().max(6000),
+  termes: z
+    .array(
+      z.object({
+        id: z.string().trim().max(80),
+        terme: z.string().trim().max(200),
+        definition: z.string().trim().max(1000),
+      }),
+    )
+    .max(80),
+  sigles: z.array(schemaSigle).max(80),
+  contexteBesoin: z.string().trim().max(10000),
+  pouvoirAdjudicateurNom: z.string().trim().max(240),
+  pouvoirAdjudicateurAdresse: z.string().trim().max(600),
+  titulaireSociete: z.string().trim().max(240),
+  titulaireAdresse: z.string().trim().max(600),
+  correspondantAcheteur: z.string().trim().max(400),
+  correspondantTitulaire: z.string().trim().max(400),
+  rubriquesExigences: z.array(schemaRubrique).max(40),
+  postes: z
+    .array(
+      z.object({
+        id: z.string().trim().max(80),
+        titre: z.string().trim().max(160),
+        echeances: z
+          .array(
+            z.object({
+              id: z.string().trim().max(80),
+              echeance: z.string().trim().max(120),
+              activite: z.string().trim().max(2000),
+            }),
+          )
+          .max(40),
+      }),
+    )
+    .max(20),
+  clauseFournitureBase: z.string().trim().max(2000),
+  fournitures: z
+    .array(
+      z.object({
+        id: z.string().trim().max(80),
+        intitule: z.string().trim().max(240),
+        description: z.string().trim().max(2000),
+      }),
+    )
+    .max(60),
+  sdmaq: z.array(schemaClause).max(40),
+  livraisonReceveur: z.string().trim().max(240),
+  livraisonAdresse: z.string().trim().max(400),
+  livraisonVille: z.string().trim().max(160),
+  bordereauLivraison: schemaClause,
+  criteresAcceptation: schemaClause,
+  operationsVerification: schemaClause,
+  decisionsVerification: z.string().trim().max(2000),
+  garantie: z.string().trim().max(2000),
+  annexeSchemaDescription: z.string().trim().max(4000),
+  annexeSchemaImageDataUrl: schemaImageDataUrl,
+  annexeSchemaImageNom: schemaNomImage,
+  annexePlanningPhases: z.array(schemaPhase).max(30),
+  signataires: z.array(schemaSignataire).max(6).default([]),
   commentaireSoumission: z.string().trim().max(1000).optional(),
 });
 
@@ -223,6 +282,66 @@ export async function actionEnregistrerCCTP(
     return soumettreASa
       ? "CCTP soumis à la Section Administration pour relecture."
       : "Brouillon du CCTP enregistré.";
+  });
+  if (res.statut === "succes") rafraichirTout(projetId);
+  return res;
+}
+
+const schemaNoteFdp = z.object({
+  note: z.number().min(0).max(5).nullable(),
+  commentaire: z.string().trim().max(300),
+});
+
+const texteFdp = (max: number) => z.string().trim().max(max).default("");
+
+const schemaFicheDescriptive = z.object({
+  photoDataUrl: schemaImageDataUrl,
+  photoNom: schemaNomImage,
+  nomMateriel: texteFdp(200),
+  reference: texteFdp(120),
+  version: texteFdp(80),
+  categorie: texteFdp(200),
+  statut: z.enum(["", "VALIDE", "SOUS_CONDITIONS", "NON_RECOMMANDE", "EN_EVALUATION"]).default(""),
+  fabricantNom: texteFdp(200),
+  fabricantPays: texteFdp(120),
+  fabricantSite: texteFdp(240),
+  fabricantGarantie: texteFdp(300),
+  fabricantSupport: texteFdp(240),
+  contactDistributeur: texteFdp(200),
+  contactSite: texteFdp(240),
+  contactNom: texteFdp(160),
+  contactFonction: texteFdp(160),
+  contactTelephone: texteFdp(60),
+  contactEmail: texteFdp(160),
+  domaines: texteFdp(1000),
+  presentation: texteFdp(2000),
+  caracteristiques: texteFdp(4000),
+  ergonomie: schemaNoteFdp,
+  robustesse: schemaNoteFdp,
+  performances: schemaNoteFdp,
+  prix: texteFdp(80),
+  prixCommentaire: texteFdp(300),
+  pointsForts: texteFdp(3000),
+  limites: texteFdp(3000),
+  conditionsEmploi: texteFdp(3000),
+  retourOperateurs: texteFdp(2000),
+  avisCellule: texteFdp(2000),
+  noticeUtilisateur: texteFdp(200),
+  autresDocuments: texteFdp(1000),
+});
+
+export async function actionEnregistrerFicheDescriptive(
+  projetId: string,
+  input: z.input<typeof schemaFicheDescriptive>,
+): Promise<EtatAction> {
+  const s = await exigerSession();
+  const lu = schemaFicheDescriptive.safeParse(input);
+  if (!lu.success) {
+    return { statut: "erreur", message: lu.error.issues[0]?.message ?? "Données de la fiche produit invalides." };
+  }
+  const res = await executer(async () => {
+    await enregistrerFicheDescriptive(s, projetId, lu.data);
+    return "Fiche descriptive produit mise à jour.";
   });
   if (res.statut === "succes") rafraichirTout(projetId);
   return res;

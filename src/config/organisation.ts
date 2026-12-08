@@ -11,7 +11,10 @@
  *  3. `cellules`             : liste des cellules / boulangeries (id, code annuaire GIX-*, libellé) et surcharges éventuelles.
  *  4. `stb`                  : gabarit .ods de référence et menus déroulants (Délais, Priorités, Divisions, Spécialités).
  *  5. `cdc`                  : aides à la rédaction, phases de planning par défaut et mention d'approbation.
- *  6. `signatairesParDefaut` : bloc de signataires par défaut du CDC (et du futur CCAP), personnalisable par cellule.
+ *  6. `cctp`                 : aides à la rédaction, parties prenantes, livraison et clauses standard (SDMAQ, acceptation…) du CCTP.
+ *  7. `fdp`                  : libellés, couleurs, icônes et règles d'auto-remplissage de la Fiche Descriptive Produit.
+ *  8. `exigences`            : définitions Primordial (P) / Souhaitable (S) communes au CDC et au CCTP.
+ *  9. `signatairesParDefaut` : bloc de signataires par défaut du CDC / CCTP (et du futur CCAP), personnalisable par cellule.
  *
  * Conseil : après ajout d'une nouvelle cellule ici (ex. `id: "cel_paris", code: "PARIS", libelle: "Boulangerie Paris"`),
  * ses groupes d'annuaire `GIX-CHEFS-CELLULE-PARIS`, `GIX-SUIVEURS-PARIS` et `GIX-MEMBRES-PARIS`
@@ -79,6 +82,36 @@ export interface PhasePlanningDocument {
   id: string;
   titre: string;
   description: string;
+}
+
+/** Clause type « texte d'introduction + liste à puces » (SDMAQ, livraison, acceptation…). */
+export interface ClauseDocument {
+  id: string;
+  /** Phrase d'introduction ou paragraphe complet. */
+  texte: string;
+  /** Points à puces affichés sous le texte (facultatif). */
+  points: readonly string[];
+}
+
+export interface EcheanceDocument {
+  id: string;
+  /** Jalon temporel libre (ex. « T0 + 6 semaines »). */
+  echeance: string;
+  /** Activité / fourniture attendue à cette échéance. */
+  activite: string;
+}
+
+export interface PosteDocument {
+  id: string;
+  titre: string;
+  echeances: readonly EcheanceDocument[];
+}
+
+export interface IconeFdp {
+  /** Icône pour l'aperçu web (dossier `public/`). */
+  web: string;
+  /** Icône JPEG baseline pour les exports PDF / ODT. */
+  pdf: string;
 }
 
 export interface CelluleOrganisation {
@@ -178,8 +211,209 @@ export const CONFIG_ORGANISATION = {
     mentionApprobation: "Lu et approuvé,",
   },
 
+  /** Définitions des niveaux d'exigence, reprises à l'identique dans le CDC et le CCTP. */
+  exigences: {
+    introduction: "Les exigences sont à considérer et définies comme suit :",
+    primordial:
+      "c’est le noyau dur des exigences qui correspond au besoin prioritaire du système à réaliser ; leur satisfaction est obligatoire.",
+    souhaitable:
+      "ce niveau est affecté aux exigences correspondant au besoin que le système est destiné à remplir de manière occasionnelle et qu’il serait intéressant de réaliser si leur impact, en particulier financier, est acceptable ; leur satisfaction est facultative mais fait l’objet d’une évaluation. Les exigences en S pourront faire l’objet d’un avenant si nécessaire.",
+  },
+
+  cctp: {
+    titre: "Cahier des clauses techniques particulières (CCTP)",
+    aidesRedaction: {
+      objet: "Décrivez en une ou deux phrases ce que le système doit permettre.",
+      documentsReference: "Un document par ligne : ils sont numérotés automatiquement [DR-01], [DR-02]…",
+      termes: "Ajoutez chaque terme employé dans le document avec sa signification.",
+      sigles: "Ajoutez chaque sigle utilisé avec sa signification.",
+      contexteBesoin:
+        "Expliquez le contexte du besoin, détaillez les blocs et briques du projet, le gain apporté par la solution et l’objectif du projet.",
+      correspondants: "Indiquez le nom et l’organisme d’origine de chaque correspondant.",
+      rubriquesExigences:
+        "Donnez un titre à chaque rubrique (7.1, 7.2…) puis détaillez ce que doit permettre le système, en choisissant (P) ou (S).",
+      postes:
+        "Découpez la réalisation en postes ; pour chacun, choisissez les échéances (ex. T0 + 6 semaines) et l’activité attendue.",
+      fournitures: "Listez les fournitures attendues du titulaire (documents, matériels, licences, formations…).",
+      clausesModifiables: "Clauses standard proposées : modifiez, supprimez ou ajoutez les vôtres.",
+    },
+    /** Pouvoir adjudicateur pré-rempli au § 5.1 (modifiable par projet). */
+    pouvoirAdjudicateurParDefaut: {
+      nom: "Boulangix",
+      adresse: "",
+    },
+    /** Lieu de livraison pré-rempli au § 10.1 (modifiable par projet). */
+    livraisonParDefaut: {
+      receveur: "",
+      adresse: "",
+      ville: "",
+    },
+    clauseFournitureBase: "Le titulaire doit fournir le logiciel conforme aux exigences techniques.",
+    postesParDefaut: [
+      {
+        id: "poste_1",
+        titre: "Poste 1",
+        echeances: [
+          { id: "ech_1_1", echeance: "T0 + 6 semaines", activite: "" },
+          { id: "ech_1_2", echeance: "T0 + 12 semaines", activite: "" },
+          { id: "ech_1_3", echeance: "T0 + 18 semaines", activite: "" },
+        ],
+      },
+    ] satisfies readonly PosteDocument[],
+    sdmaqParDefaut: [
+      {
+        id: "sdmaq_1",
+        texte:
+          "Le titulaire organise une réunion de lancement, au plus tard trois semaines après la date de notification du présent contrat, afin de vérifier la bonne compréhension des enjeux et objectifs par le titulaire et la mise en place des moyens et outils pour le management (organisation, gestion des risques, planning, etc.). Il y présente :",
+        points: [
+          "L’organisation et les moyens associés, adaptés à la maîtrise et la tenue des objectifs fixés,",
+          "Les coordonnées des membres de l’équipe projet, tâche par tâche.",
+        ],
+      },
+      {
+        id: "sdmaq_2",
+        texte:
+          "A la demande du manager en charge de l’opération ou du titulaire, des réunions d’avancement ou réunions techniques peuvent être organisées au besoin, en particulier si des points bloquants venaient affecter le projet.",
+        points: [],
+      },
+      {
+        id: "sdmaq_3",
+        texte: "Le titulaire présente à chaque réunion d’avancement au minimum les points suivants :",
+        points: [
+          "Le planning des travaux : avancement des travaux (dont jalons passés et à venir), écarts (par rapport à la date d’origine, à la date contractuelle et à la date replanifiée le cas échéant) et justification de ces écarts ;",
+          "Une synthèse des activités techniques réalisées ;",
+          "Le détail des travaux prévus sur la période à venir ;",
+          "L’état des entrées et prestations ;",
+          "L’état des risques : évolution des risques, de leurs criticités et prise en compte des actions de maîtrise.",
+        ],
+      },
+      {
+        id: "sdmaq_4",
+        texte:
+          "En cas de retard du projet, le titulaire adresse sous 30 jours une lettre au manager de projet stipulant ce retard et en expliquant les raisons.",
+        points: [],
+      },
+      {
+        id: "sdmaq_5",
+        texte:
+          "Le titulaire assure le secrétariat des réunions et établit les comptes rendus de réunion, constitués d’une liste des :",
+        points: [
+          "Sujets abordés ;",
+          "Conclusions ;",
+          "Points critiques abordés ;",
+          "Actions décidées identifiant les responsables et délais associés.",
+        ],
+      },
+      {
+        id: "sdmaq_6",
+        texte:
+          "Le titulaire établit et tient à jour un état de la production documentaire. Une synthèse de cet état documentaire est jointe à l’état d’avancement. Elle est présentée en réunion d’avancement.",
+        points: [],
+      },
+      {
+        id: "sdmaq_7",
+        texte: "Le titulaire organise une réunion de clôture avec le manager responsable de l’opération à la fin du marché.",
+        points: [],
+      },
+    ] satisfies readonly ClauseDocument[],
+    bordereauLivraisonParDefaut: {
+      id: "bordereau",
+      texte: "Toute livraison doit être accompagnée d'un bordereau de livraison qui précise :",
+      points: [
+        "le numéro du marché ;",
+        "le nom du titulaire du marché avec précision du sous-traitant ou co-traitant ayant réalisé ou participé à la réalisation le cas échéant ;",
+        "le tableau précisant les fournitures attendues, ainsi que celles réellement livrées, au titre du lot.",
+      ],
+    } satisfies ClauseDocument,
+    criteresAcceptationParDefaut: {
+      id: "criteres",
+      texte: "La réception des fournitures est subordonnée :",
+      points: [
+        "à leur conformité vis-à-vis des exigences et clauses techniques, en terme qualitatif et quantitatif ;",
+        "au respect des conditions d'exécution ;",
+        "au respect des conditions de livraison.",
+      ],
+    } satisfies ClauseDocument,
+    operationsVerificationParDefaut: {
+      id: "verifications",
+      texte: "Les opérations de vérifications consisteront notamment à vérifier :",
+      points: [
+        "l’existence de toutes les fournitures ;",
+        "la prise en compte et le respect des exigences des clauses techniques ;",
+        "une vérification d’emploi sera effectuée, elle consistera à vérifier la mise en œuvre du système.",
+      ],
+    } satisfies ClauseDocument,
+    decisionsVerificationParDefaut: "Les dispositions applicables figurent dans le CCAP.",
+    garantieParDefaut: "Cf. CCAP",
+    phasesPlanningParDefaut: [
+      { id: "ph_1", titre: "Phase I", description: "Réunion de lancement, fourniture du poste 1, tests tout au long de la phase." },
+      { id: "ph_2", titre: "Phase II", description: "Réunion de clôture de la première phase, fourniture du poste 2 et tests." },
+      { id: "ph_3", titre: "Phase III", description: "Fourniture du poste 3." },
+      { id: "ph_4", titre: "Phase IV", description: "Fourniture du poste 4." },
+    ] satisfies readonly PhasePlanningDocument[],
+    mentionApprobation: "Lu et approuvé,",
+  },
+
   /**
-   * Signataires proposés par défaut dans les documents contractuels (CDC et futur CCAP).
+   * Fiche Descriptive Produit (FDP) : 1 page A4 mise à jour automatiquement à partir
+   * de la STB, du CDC, du CCTP, du marché et des essais, puis complétée par la cellule.
+   */
+  fdp: {
+    titre: "FICHE DESCRIPTIVE PRODUIT",
+    couleurs: {
+      bandeau: "#355269",
+      identification: "#dee6ef",
+      bordure: "#3465a4",
+      presentation: "#eeeeee",
+      pointsForts: "#dde8cb",
+      pointsFortsTitre: "#127622",
+      limites: "#ffdbb6",
+      limitesTitre: "#b85c00",
+      retourOperateurs: "#e0c2cd",
+      retourOperateursTitre: "#650953",
+      avisCellule: "#dee6ef",
+      avisCelluleTitre: "#3465a4",
+    },
+    icones: {
+      fabricant: { web: "/images/fdp/fabricant.png", pdf: "src/server/documents/templates/fdp-fabricant.jpg" },
+      contact: { web: "/images/fdp/contact.png", pdf: "src/server/documents/templates/fdp-contact.jpg" },
+      presentation: { web: "/images/fdp/presentation.png", pdf: "src/server/documents/templates/fdp-presentation.jpg" },
+      caracteristiques: {
+        web: "/images/fdp/caracteristiques.png",
+        pdf: "src/server/documents/templates/fdp-caracteristiques.jpg",
+      },
+      resultats: { web: "/images/fdp/resultats.png", pdf: "src/server/documents/templates/fdp-resultats.jpg" },
+      pointsForts: { web: "/images/fdp/points-forts.png", pdf: "src/server/documents/templates/fdp-points-forts.jpg" },
+      limites: { web: "/images/fdp/limites.png", pdf: "src/server/documents/templates/fdp-limites.jpg" },
+    } satisfies Record<string, IconeFdp>,
+    statuts: {
+      VALIDE: { libelle: "Validé", couleur: "#127622" },
+      SOUS_CONDITIONS: { libelle: "Validé sous conditions", couleur: "#ff860d" },
+      NON_RECOMMANDE: { libelle: "Non recommandé", couleur: "#c9211e" },
+      EN_EVALUATION: { libelle: "En évaluation", couleur: "#94a3b8" },
+    },
+    /** Textes gris affichés dans les cadres tant qu'aucune information n'est disponible. */
+    aidesRedaction: {
+      presentation: "Description complète du produit en quelques lignes.",
+      caracteristiques: "Liste des caractéristiques techniques fournies par le fabricant.",
+      pointsForts: "Lister les points forts du produit (cf. Rapport d’évaluation).",
+      limites: "Lister les points limitants du produit (cf. Rapport d’évaluation).",
+      conditionsEmploi: "Points particuliers et restrictions si besoin.",
+      retourOperateurs: "Retour synthétique des essais par les utilisateurs finaux.",
+      avisCellule: "Avis de la cellule qui détaille le statut défini à l’issue des tests.",
+    },
+    /** Questions du test subjectif utilisées pour noter chaque critère (moyenne sur 5). */
+    questionsEvaluation: {
+      ergonomie: ["q_ergonomie"],
+      robustesse: ["q_fiabilite"],
+      performances: ["q_gain", "q_adequation"],
+    } as Record<"ergonomie" | "robustesse" | "performances", readonly string[]>,
+    /** Nombre maximal d'éléments repris automatiquement par cadre (points forts, limites…). */
+    maxElementsAuto: 5,
+  },
+
+  /**
+   * Signataires proposés par défaut dans les documents contractuels (CDC, CCTP et futur CCAP).
    * Chaque projet peut ensuite les personnaliser directement depuis l'interface d'édition.
    */
   signatairesParDefaut: [

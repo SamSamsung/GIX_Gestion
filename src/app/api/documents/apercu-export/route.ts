@@ -95,6 +95,89 @@ const schemaCdcOfficiel = z.object({
     .optional(),
 });
 
+const schemaSignataireExport = z.object({
+  lieuDate: z.string(),
+  titre: z.string(),
+  nom: z.string(),
+  fonction: z.string(),
+});
+
+const schemaBloc = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("paragraphe"), texte: z.string() }),
+  z.object({ type: z.literal("intertitre"), texte: z.string() }),
+  z.object({ type: z.literal("puces"), elements: z.array(z.string()) }),
+  z.object({
+    type: z.literal("libelle"),
+    libelle: z.string(),
+    texte: z.string(),
+    puce: z.boolean().optional(),
+    retrait: z.boolean().optional(),
+  }),
+  z.object({ type: z.literal("exigence"), code: z.string(), priorite: z.enum(["P", "S"]), description: z.string() }),
+  z.object({
+    type: z.literal("tableau"),
+    entetes: z.array(z.string()),
+    largeurs: z.array(z.number()),
+    lignes: z.array(z.array(z.string())),
+    lignesMin: z.number().optional(),
+  }),
+  z.object({ type: z.literal("image"), dataUrl: z.string().max(2_500_000), alt: z.string() }),
+]);
+
+const schemaContractuel = z.object({
+  intitule: z.string(),
+  nomProjet: z.string(),
+  objet: z.string(),
+  justificationBesoin: z.string(),
+  anneeNotificationMarche: z.string(),
+  modifications: z.array(
+    z.object({ indiceDate: z.string(), descriptif: z.string(), partiesConcernees: z.string() }),
+  ),
+  sections: z.array(
+    z.object({
+      titre: z.string(),
+      blocs: z.array(schemaBloc),
+      sousSections: z.array(z.object({ titre: z.string(), blocs: z.array(schemaBloc) })).optional(),
+    }),
+  ),
+  mentionApprobation: z.string(),
+  signataires: z.array(schemaSignataireExport),
+  piedDePage: z.string().optional(),
+});
+
+const schemaFdp = z.object({
+  photoDataUrl: z.string().max(2_500_000).nullable(),
+  identification: z.object({
+    nomMateriel: z.string(),
+    reference: z.string(),
+    version: z.string(),
+    categorie: z.string(),
+    numeroRapport: z.string(),
+  }),
+  statut: z.enum(["VALIDE", "SOUS_CONDITIONS", "NON_RECOMMANDE", "EN_EVALUATION"]),
+  fabricant: z.object({ nom: z.string(), pays: z.string(), site: z.string(), garantie: z.string(), support: z.string() }),
+  contact: z.object({
+    distributeur: z.string(),
+    site: z.string(),
+    nom: z.string(),
+    fonction: z.string(),
+    telephone: z.string(),
+    email: z.string(),
+  }),
+  domaines: z.array(z.string()),
+  presentation: z.string(),
+  caracteristiques: z.array(z.string()),
+  evaluations: z.array(z.object({ critere: z.string(), note: z.number().nullable(), commentaire: z.string() })),
+  prix: z.object({ montant: z.string(), commentaire: z.string() }),
+  pointsForts: z.array(z.string()),
+  limites: z.array(z.string()),
+  conditionsEmploi: z.array(z.string()),
+  retourOperateurs: z.string(),
+  avisCellule: z.string(),
+  documents: z.object({ noticeUtilisateur: z.string(), rapportEssais: z.string(), autres: z.array(z.string()) }),
+  misAJourLe: z.string(),
+});
+
 const schemaBody = z.object({
   format: z.enum(["pdf", "odt", "ods"]),
   document: z.object({
@@ -117,6 +200,8 @@ const schemaBody = z.object({
     piedDePage: z.string(),
     stbOfficiel: schemaStbOfficiel.optional(),
     cdcOfficiel: schemaCdcOfficiel.optional(),
+    contractuel: schemaContractuel.optional(),
+    fdpOfficiel: schemaFdp.optional(),
   }),
 });
 

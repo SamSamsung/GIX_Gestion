@@ -7,6 +7,7 @@ import type { Centimes, DateHeureISO, DateISO, Id, Projet } from "./entities";
 import {
   CONFIG_ORGANISATION,
   clonerSignatairesParDefaut,
+  type ClauseDocument,
   type SignataireDocument,
 } from "@/config/organisation";
 import {
@@ -131,16 +132,199 @@ export interface CommentaireRelectureCCTP {
   version: number;
 }
 
+export interface TermeCCTP {
+  id: Id;
+  terme: string;
+  definition: string;
+}
+
+export interface EcheanceCCTP {
+  id: Id;
+  /** Jalon temporel libre choisi par l'utilisateur (ex. « T0 + 6 semaines »). */
+  echeance: string;
+  activite: string;
+}
+
+export interface PosteCCTP {
+  id: Id;
+  titre: string;
+  echeances: EcheanceCCTP[];
+}
+
+export interface FournitureCCTP {
+  id: Id;
+  intitule: string;
+  description: string;
+}
+
+/** Clause éditable : un texte d'introduction suivi de points à puces (un point par ligne). */
+export interface ClauseCCTP {
+  id: Id;
+  texte: string;
+  points: string;
+}
+
+export const AIDES_REDACTION_CCTP = CONFIG_ORGANISATION.cctp.aidesRedaction;
+
 export interface DonneesCCTP {
+  // Cycle de relecture Cellule ⇄ Section Administration
   version: number;
   redigeParId: Id | null;
   soumisLe: DateHeureISO | null;
-  objetMarche: string;
-  descriptionTechnique: string;
-  clausesTechniques: string;
-  delaisExecution: string;
-  criteresAttribution: string;
+  derniereMajLe: DateHeureISO | null;
   historiqueSA: CommentaireRelectureCCTP[];
+  // Page de garde
+  objet: string;
+  justificationBesoin: string;
+  anneeNotificationMarche: string;
+  modifications: ModificationCDC[];
+  // 2. Documents de référence (un par ligne)
+  documentsReference: string;
+  // 3. Terminologie, sigles et abréviations
+  termes: TermeCCTP[];
+  sigles: SigleCDC[];
+  // 4. Contexte du besoin
+  contexteBesoin: string;
+  // 5. Parties prenantes
+  pouvoirAdjudicateurNom: string;
+  pouvoirAdjudicateurAdresse: string;
+  titulaireSociete: string;
+  titulaireAdresse: string;
+  // 6. Correspondants
+  correspondantAcheteur: string;
+  correspondantTitulaire: string;
+  // 7. Exigences techniques (même fonctionnement que le CDC)
+  rubriquesExigences: RubriqueExigenceCDC[];
+  // 8. Conditions d'exécution
+  postes: PosteCCTP[];
+  clauseFournitureBase: string;
+  fournitures: FournitureCCTP[];
+  // 9. SDMAQ
+  sdmaq: ClauseCCTP[];
+  // 10. Livraison
+  livraisonReceveur: string;
+  livraisonAdresse: string;
+  livraisonVille: string;
+  bordereauLivraison: ClauseCCTP;
+  // 11. Conditions d'acceptation
+  criteresAcceptation: ClauseCCTP;
+  operationsVerification: ClauseCCTP;
+  decisionsVerification: string;
+  // 12. Garantie
+  garantie: string;
+  // 13. Annexes
+  annexeSchemaDescription: string;
+  annexeSchemaImageDataUrl: string | null;
+  annexeSchemaImageNom: string | null;
+  annexePlanningPhases: PhasePlanningCDC[];
+  signataires: SignataireDocument[];
+}
+
+/** Champs saisis dans l'éditeur CCTP (hors cycle de relecture SA). */
+export type ContenuCCTP = Omit<
+  DonneesCCTP,
+  "version" | "redigeParId" | "soumisLe" | "derniereMajLe" | "historiqueSA"
+>;
+
+export function clauseEditable(c: ClauseDocument): ClauseCCTP {
+  return { id: c.id, texte: c.texte, points: c.points.join("\n") };
+}
+
+/** Points d'une clause (une ligne = un point), sans lignes vides. */
+export function pointsClause(points: string): string[] {
+  return points
+    .split(/\r?\n/)
+    .map((l) => l.trim().replace(/^[-•]\s*/, ""))
+    .filter(Boolean);
+}
+
+/** Contenu par défaut d'un CCTP, alimenté par CONFIG_ORGANISATION.cctp. */
+export function creerContenuCctpParDefaut(
+  projet: { nom?: string; objectifs?: string; description?: string; dateFin?: string | null },
+  celluleId?: string | null,
+): ContenuCCTP {
+  const cfg = CONFIG_ORGANISATION.cctp;
+  return {
+    objet: projet.objectifs || "",
+    justificationBesoin: projet.description || "",
+    anneeNotificationMarche: projet.dateFin ? projet.dateFin.slice(0, 4) : String(new Date().getFullYear()),
+    modifications: [],
+    documentsReference: "",
+    termes: [],
+    sigles: [],
+    contexteBesoin: "",
+    pouvoirAdjudicateurNom: cfg.pouvoirAdjudicateurParDefaut.nom,
+    pouvoirAdjudicateurAdresse: cfg.pouvoirAdjudicateurParDefaut.adresse,
+    titulaireSociete: "",
+    titulaireAdresse: "",
+    correspondantAcheteur: "",
+    correspondantTitulaire: "",
+    rubriquesExigences: [
+      { id: "rub_1", titre: "", exigences: [{ id: "exi_1_1", priorite: "P", description: "" }] },
+    ],
+    postes: cfg.postesParDefaut.map((p) => ({ ...p, echeances: p.echeances.map((e) => ({ ...e })) })),
+    clauseFournitureBase: cfg.clauseFournitureBase,
+    fournitures: [],
+    sdmaq: cfg.sdmaqParDefaut.map(clauseEditable),
+    livraisonReceveur: cfg.livraisonParDefaut.receveur,
+    livraisonAdresse: cfg.livraisonParDefaut.adresse,
+    livraisonVille: cfg.livraisonParDefaut.ville,
+    bordereauLivraison: clauseEditable(cfg.bordereauLivraisonParDefaut),
+    criteresAcceptation: clauseEditable(cfg.criteresAcceptationParDefaut),
+    operationsVerification: clauseEditable(cfg.operationsVerificationParDefaut),
+    decisionsVerification: cfg.decisionsVerificationParDefaut,
+    garantie: cfg.garantieParDefaut,
+    annexeSchemaDescription: "",
+    annexeSchemaImageDataUrl: null,
+    annexeSchemaImageNom: null,
+    annexePlanningPhases: cfg.phasesPlanningParDefaut.map((p) => ({ ...p })),
+    signataires: clonerSignatairesParDefaut(celluleId),
+  };
+}
+
+/**
+ * Reprend dans le CCTP les informations déjà saisies dans le CDC
+ * (seuls les champs non vides du CDC remplacent ceux du CCTP).
+ */
+export function importerCdcDansCctp<T extends ContenuCCTP>(cctp: T, cdc: DonneesCDC): T {
+  const rubriques = cdc.rubriquesExigences
+    .map((r) => ({
+      ...r,
+      exigences: r.exigences.filter((e) => e.description.trim()).map((e) => ({ ...e })),
+    }))
+    .filter((r) => r.titre.trim() || r.exigences.length > 0);
+  const choisir = (cdcVal: string, actuel: string) => (cdcVal.trim() ? cdcVal : actuel);
+  return {
+    ...cctp,
+    objet: choisir(cdc.objet, cctp.objet),
+    justificationBesoin: choisir(cdc.justificationBesoin, cctp.justificationBesoin),
+    anneeNotificationMarche: choisir(cdc.anneeNotificationMarche, cctp.anneeNotificationMarche),
+    documentsReference: choisir(cdc.documentsReference, cctp.documentsReference),
+    sigles: cdc.sigles.some((x) => x.sigle.trim()) ? cdc.sigles.map((x) => ({ ...x })) : cctp.sigles,
+    contexteBesoin: choisir(cdc.contexteBesoin, cctp.contexteBesoin),
+    rubriquesExigences: rubriques.length > 0 ? rubriques : cctp.rubriquesExigences,
+    annexeSchemaDescription: choisir(cdc.annexeSchemaDescription, cctp.annexeSchemaDescription),
+    annexeSchemaImageDataUrl: cdc.annexeSchemaImageDataUrl ?? cctp.annexeSchemaImageDataUrl,
+    annexeSchemaImageNom: cdc.annexeSchemaImageDataUrl ? cdc.annexeSchemaImageNom : cctp.annexeSchemaImageNom,
+    annexePlanningPhases:
+      cdc.annexePlanningPhases.length > 0 ? cdc.annexePlanningPhases.map((p) => ({ ...p })) : cctp.annexePlanningPhases,
+    signataires: cdc.signataires.length > 0 ? cdc.signataires.map((x) => ({ ...x })) : cctp.signataires,
+  };
+}
+
+/** Le CCTP contient-il assez d'éléments pour être soumis à la Section Administration ? */
+export function verifierCctpSoumettable(cctp: Pick<ContenuCCTP, "objet" | "rubriquesExigences">): string | null {
+  if (cctp.objet.trim().length < 3) {
+    return "Renseignez l'objet du CCTP avant de le soumettre à la Section Administration.";
+  }
+  const nbExigences = cctp.rubriquesExigences.reduce(
+    (n, r) => n + r.exigences.filter((e) => e.description.trim().length >= 5).length,
+    0,
+  );
+  if (nbExigences === 0) {
+    return "Ajoutez au moins une exigence technique (§ 7) avant de soumettre le CCTP à la Section Administration.";
+  }
+  return null;
 }
 
 export interface DonneesCCAP {
@@ -222,6 +406,98 @@ export interface DonneesRapportEssai {
   recommandation: AvisRapportEssai;
 }
 
+export type StatutFicheProduit = "VALIDE" | "SOUS_CONDITIONS" | "NON_RECOMMANDE" | "EN_EVALUATION";
+
+export interface NoteEvaluationFDP {
+  /** Note manuelle de 1 à 5 (null = calcul automatique depuis les essais). */
+  note: number | null;
+  commentaire: string;
+}
+
+/**
+ * Compléments saisis par la cellule sur la Fiche Descriptive Produit.
+ * Règle : un champ vide est remplacé automatiquement par les informations des autres fiches
+ * (STB, CDC, CCTP, marché, essais) ; les listes saisies s'ajoutent aux éléments automatiques.
+ */
+export interface DonneesFicheDescriptive {
+  redigeParId: Id | null;
+  derniereMajLe: DateHeureISO | null;
+  photoDataUrl: string | null;
+  photoNom: string | null;
+  nomMateriel: string;
+  reference: string;
+  version: string;
+  categorie: string;
+  /** Vide = statut déduit de la recommandation du rapport d'essai. */
+  statut: "" | StatutFicheProduit;
+  fabricantNom: string;
+  fabricantPays: string;
+  fabricantSite: string;
+  fabricantGarantie: string;
+  fabricantSupport: string;
+  contactDistributeur: string;
+  contactSite: string;
+  contactNom: string;
+  contactFonction: string;
+  contactTelephone: string;
+  contactEmail: string;
+  domaines: string;
+  presentation: string;
+  caracteristiques: string;
+  ergonomie: NoteEvaluationFDP;
+  robustesse: NoteEvaluationFDP;
+  performances: NoteEvaluationFDP;
+  prix: string;
+  prixCommentaire: string;
+  pointsForts: string;
+  limites: string;
+  conditionsEmploi: string;
+  retourOperateurs: string;
+  avisCellule: string;
+  noticeUtilisateur: string;
+  autresDocuments: string;
+}
+
+export function creerFicheDescriptiveVide(): DonneesFicheDescriptive {
+  return {
+    redigeParId: null,
+    derniereMajLe: null,
+    photoDataUrl: null,
+    photoNom: null,
+    nomMateriel: "",
+    reference: "",
+    version: "",
+    categorie: "",
+    statut: "",
+    fabricantNom: "",
+    fabricantPays: "",
+    fabricantSite: "",
+    fabricantGarantie: "",
+    fabricantSupport: "",
+    contactDistributeur: "",
+    contactSite: "",
+    contactNom: "",
+    contactFonction: "",
+    contactTelephone: "",
+    contactEmail: "",
+    domaines: "",
+    presentation: "",
+    caracteristiques: "",
+    ergonomie: { note: null, commentaire: "" },
+    robustesse: { note: null, commentaire: "" },
+    performances: { note: null, commentaire: "" },
+    prix: "",
+    prixCommentaire: "",
+    pointsForts: "",
+    limites: "",
+    conditionsEmploi: "",
+    retourOperateurs: "",
+    avisCellule: "",
+    noticeUtilisateur: "",
+    autresDocuments: "",
+  };
+}
+
 export interface DossierParcours {
   id: Id;
   projetId: Id;
@@ -234,6 +510,7 @@ export interface DossierParcours {
   statutEssais: StatutBrancheEssais;
   programmeEssai: DonneesProgrammeEssai;
   rapportEssai: DonneesRapportEssai;
+  ficheDescriptive: DonneesFicheDescriptive;
   creeLe: DateHeureISO;
   modifieLe: DateHeureISO;
 }
@@ -333,12 +610,9 @@ export function creerDossierParcoursInitial(
       version: 0,
       redigeParId: null,
       soumisLe: null,
-      objetMarche: projet.nom,
-      descriptionTechnique: "",
-      clausesTechniques: "",
-      delaisExecution: "",
-      criteresAttribution: "",
+      derniereMajLe: null,
       historiqueSA: [],
+      ...creerContenuCctpParDefaut(projet, projet.celluleId),
     },
     ccap: {
       redigeParId: null,
@@ -380,6 +654,7 @@ export function creerDossierParcoursInitial(
       conclusion: "",
       recommandation: AvisRapportEssai.FAVORABLE_AVEC_RESERVES,
     },
+    ficheDescriptive: creerFicheDescriptiveVide(),
   };
 }
 

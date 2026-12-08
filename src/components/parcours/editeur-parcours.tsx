@@ -11,6 +11,8 @@ import {
   PRIORITES_STB,
   SPECIALITES_STB,
   calculerCompletionFicheDescriptive,
+  creerFicheDescriptiveVide,
+  type DonneesFicheDescriptive,
   type DelaiSTB,
   type DonneesCDC,
   type PrioriteSTB,
@@ -21,7 +23,13 @@ import {
   construireDocumentFicheDescriptive,
   construireDocumentSTB,
 } from "@/lib/documents/templates";
-import { actionEnregistrerCDC, actionEnregistrerSTB } from "@/app/(app)/projets/parcours-actions";
+import {
+  actionEnregistrerCDC,
+  actionEnregistrerFicheDescriptive,
+  actionEnregistrerSTB,
+} from "@/app/(app)/projets/parcours-actions";
+import { resoudreFicheProduit } from "@/lib/documents/fiche-produit";
+import { EditeurFicheDescriptive } from "./editeur-fiche-descriptive";
 import type { ParcoursProjetVue } from "@/server/services/parcours";
 import { ApercuDocument, FeuilleStbOfficielle } from "./apercu-document";
 import { EditeurCdc } from "./editeur-cdc";
@@ -53,6 +61,11 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
   const [developpementP2, setDeveloppementP2] = useState(vue.parcours.stb.developpementP2);
   const [developpementP3, setDeveloppementP3] = useState(vue.parcours.stb.developpementP3);
   const [divers, setDivers] = useState(vue.parcours.stb.divers);
+
+  // Compléments de la Fiche Descriptive Produit
+  const [fiche, setFiche] = useState<DonneesFicheDescriptive>(
+    () => vue.parcours.ficheDescriptive ?? creerFicheDescriptiveVide(),
+  );
 
   // État CDC officiel (facultatif)
   const [cdcDraft, setCdcDraft] = useState<DonneesCDC>(() => ({
@@ -108,8 +121,8 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
   );
 
   const parcoursBrouillon = useMemo(
-    () => ({ ...vue.parcours, stb: stbBrouillon, cdc: cdcDraft }),
-    [cdcDraft, stbBrouillon, vue.parcours],
+    () => ({ ...vue.parcours, stb: stbBrouillon, cdc: cdcDraft, ficheDescriptive: fiche }),
+    [cdcDraft, fiche, stbBrouillon, vue.parcours],
   );
 
   const docSTB = useMemo(() => construireDocumentSTB(vue.contexteDoc, stbBrouillon), [stbBrouillon, vue.contexteDoc]);
@@ -122,6 +135,35 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
       }),
     [parcoursBrouillon, vue.avancement, vue.budgetConsommeCentimes, vue.contexteDoc, vue.projet, vue.reponsesSubjectives],
   );
+
+  const ficheAuto = useMemo(
+    () =>
+      resoudreFicheProduit(
+        {
+          projet: vue.projet,
+          parcours: parcoursBrouillon,
+          reponses: vue.reponsesSubjectives,
+          celluleNom: vue.contexteDoc.celluleNom,
+          programmeNom: vue.contexteDoc.programmeNom,
+        },
+        creerFicheDescriptiveVide(),
+      ),
+    [parcoursBrouillon, vue.contexteDoc, vue.projet, vue.reponsesSubjectives],
+  );
+
+  const sauverFiche = () => {
+    setNotice(null);
+    startTransition(async () => {
+      const { redigeParId: _r, derniereMajLe: _d, ...contenu } = fiche;
+      const res = await actionEnregistrerFicheDescriptive(vue.projet.id, contenu);
+      if (res.statut === "succes") {
+        setNotice({ type: "ok", texte: res.message ?? "Fiche mise à jour." });
+        router.refresh();
+      } else {
+        setNotice({ type: "err", texte: res.message ?? "Impossible d'enregistrer la fiche." });
+      }
+    });
+  };
 
   const completion = useMemo(
     () => calculerCompletionFicheDescriptive(vue.projet, parcoursBrouillon),
@@ -202,7 +244,7 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
           {[
             { id: "stb" as const, libelle: "1. Besoin initial (STB)" },
             { id: "cdc" as const, libelle: "2. Cahier des charges (facultatif)" },
-            { id: "fiche" as const, libelle: `Fiche récapitulative (${completion.pourcentage} %)` },
+            { id: "fiche" as const, libelle: `Fiche descriptive produit (${completion.pourcentage} %)` },
           ].map((t) => (
             <Button
               key={t.id}
@@ -503,9 +545,10 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
 
       {ongletDoc === "fiche" && (
         <div className={vue.droitsParcours.peutTelechargerFicheDescriptive ? "grid gap-6 xl:grid-cols-[0.85fr_1.15fr]" : "grid gap-6"}>
+          <div className="flex flex-col gap-6">
           <Card>
             <CardHeader>
-              <CardTitle>Avancement automatique de la Fiche récapitulative</CardTitle>
+              <CardTitle>Avancement automatique de la Fiche descriptive produit</CardTitle>
               <p className="text-sm text-muted-foreground">
                 Cette fiche se complète automatiquement tout au long du projet à chaque étape validée.
               </p>
@@ -537,6 +580,22 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
               </ul>
             </CardContent>
           </Card>
+
+          {vue.droitsParcours.peutEditerFicheDescriptive && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Compléments de la fiche</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-4">
+                <EditeurFicheDescriptive fiche={fiche} auto={ficheAuto} disabled={enCours} onChange={setFiche} />
+                <Button type="button" className="w-fit" disabled={enCours} onClick={sauverFiche}>
+                  <Save className="size-4" aria-hidden />
+                  {enCours ? "Enregistrement…" : "Enregistrer la fiche"}
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+          </div>
 
           {vue.droitsParcours.peutTelechargerFicheDescriptive && (
             <ApercuDocument

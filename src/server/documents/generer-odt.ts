@@ -1,7 +1,15 @@
 import "server-only";
-import { TypeDocumentGenere, formaterCodeExigenceCdc } from "@/domain";
+import { TypeDocumentGenere } from "@/domain";
 import { CONFIG_ORGANISATION, obtenirConfigCellule } from "@/config/organisation";
-import type { DocumentModele, DonneesDocumentCDC, DonneesDocumentSTB } from "@/lib/documents/types";
+import { contractuelDepuisCdc, entreesSommaire } from "@/lib/documents/contractuel";
+import type {
+  BlocContractuel,
+  DocumentModele,
+  DonneesDocumentCDC,
+  DonneesDocumentContractuel,
+  DonneesDocumentSTB,
+} from "@/lib/documents/types";
+import { genererFdpOdt } from "./generer-fdp-odt";
 import { chargerImageConfig, decoderImageDataUrl } from "./assets";
 import { construireZip, xmlEscape, type EntreeZip } from "./zip-odf";
 
@@ -79,7 +87,10 @@ function genererStbOdt(doc: DocumentModele, stb: DonneesDocumentSTB): Uint8Array
   const mentionEsc = xmlEscape(cfg.identite.mentionDiffusion);
 
   const stylesXml = `<?xml version="1.0" encoding="UTF-8"?>
-<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.2">
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.2">
+  <office:font-face-decls>
+    <style:font-face style:name="Liberation Sans" svg:font-family="&apos;Liberation Sans&apos;" style:font-family-generic="swiss" style:font-pitch="variable"/>
+  </office:font-face-decls>
   <office:styles>
     <style:default-style style:family="paragraph">
       <style:paragraph-properties fo:margin-bottom="0.1cm"/>
@@ -305,15 +316,107 @@ function extraireCdcSecours(doc: DocumentModele): DonneesDocumentCDC {
   };
 }
 
-function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array {
+/** Document contractuel à produire (CCTP direct, CDC converti depuis `cdcOfficiel`). */
+export function resoudreContractuel(doc: DocumentModele): DonneesDocumentContractuel | null {
+  if (doc.contractuel) return doc.contractuel;
+  if (doc.cdcOfficiel) return contractuelDepuisCdc(doc.cdcOfficiel, doc.celluleId);
+  if (doc.type === TypeDocumentGenere.CDC) return contractuelDepuisCdc(extraireCdcSecours(doc), doc.celluleId);
+  return null;
+}
+
+function genererContractuelOdt(doc: DocumentModele, c: DonneesDocumentContractuel): Uint8Array {
   const cfg = obtenirConfigCellule(doc.celluleId);
   const mimetype = "application/vnd.oasis.opendocument.text";
   const logoCellule = chargerImageConfig(cfg.images.logoCellulePdf);
   const logoEntite = chargerImageConfig(cfg.images.logoEntitePdf);
   const logoCelluleHref = logoCellule ? `Pictures/logo-cellule.${logoCellule.ext}` : "";
   const logoEntiteHref = logoEntite ? `Pictures/logo-entite.${logoEntite.ext}` : "";
-  const schemaImg = decoderImageDataUrl(cdc.annexeSchemaImageDataUrl);
-  const tableId = `CDC_${doc.reference.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+  const tableId = `DOC_${doc.reference.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+
+  // Images insérées dans le corps (annexes…)
+  const imagesCorps: { href: string; img: NonNullable<ReturnType<typeof decoderImageDataUrl>> }[] = [];
+  // Styles de colonnes générés pour les tableaux du corps
+  const stylesColonnes: string[] = [];
+  let compteurTableaux = 0;
+
+  const blocXml = (b: BlocContractuel): string => {
+    switch (b.type) {
+      case "paragraphe":
+        return paragraphesXml(b.texte, "CdcBody");
+      case "intertitre":
+        return `<text:p text:style-name="CdcIntertitre">${xmlEscape(b.texte)}</text:p>`;
+      case "puces":
+        return b.elements.map((el) => `<text:p text:style-name="CdcBullet">• ${xmlEscape(el)}</text:p>`).join("");
+      case "libelle": {
+        const style = b.puce ? "CdcBullet" : b.retrait ? "CdcExi" : "CdcBody";
+        const suite = b.texte.trim() ? ` ${xmlEscape(b.texte)}` : "";
+        return `<text:p text:style-name="${style}">${b.puce ? "• " : ""}<text:span text:style-name="CdcBold">${xmlEscape(b.libelle)} :</text:span>${suite}</text:p>`;
+      }
+      case "exigence":
+        return `<text:p text:style-name="CdcExi"><text:span text:style-name="CdcBold">${xmlEscape(b.code)} : (${xmlEscape(b.priorite)})</text:span> ${xmlEscape(b.description)}</text:p>`;
+      case "tableau": {
+        compteurTableaux += 1;
+        const ti = compteurTableaux;
+        const total = b.largeurs.reduce((x, y) => x + y, 0) || 1;
+        const cols = b.entetes
+          .map((_, ci) => {
+            const nom = `CdcColT${ti}_${ci}`;
+            const largeur = (17 * (b.largeurs[ci] ?? 1 / b.entetes.length)) / total;
+            stylesColonnes.push(
+              `<style:style style:name="${nom}" style:family="table-column"><style:table-column-properties style:column-width="${largeur.toFixed(2)}cm"/></style:style>`,
+            );
+            return `<table:table-column table:style-name="${nom}"/>`;
+          })
+          .join("");
+        const lignesT = [...b.lignes];
+        while (lignesT.length < (b.lignesMin ?? 0)) lignesT.push(b.entetes.map(() => ""));
+        const cellule = (txt: string, style: string) =>
+          `<table:table-cell table:style-name="CdcCell" office:value-type="string"><text:p text:style-name="${style}">${xmlEscape(txt)}</text:p></table:table-cell>`;
+        const entete = `<table:table-row>${b.entetes.map((e) => cellule(e, "CdcCellHeader")).join("")}</table:table-row>`;
+        const corps = lignesT
+          .map((l) => `<table:table-row>${b.entetes.map((_, ci) => cellule(l[ci] ?? "", "CdcCellText")).join("")}</table:table-row>`)
+          .join("");
+        return `<table:table table:name="Tableau_corps_${ti}" table:style-name="CdcTbl17">${cols}${entete}${corps}</table:table>`;
+      }
+      case "image": {
+        const img = decoderImageDataUrl(b.dataUrl);
+        if (!img) return "";
+        const href = `Pictures/annexe-${imagesCorps.length + 1}.${img.ext}`;
+        imagesCorps.push({ href, img });
+        const maxWcm = 15.5;
+        const maxHcm = 10.5;
+        const ratio = img.width / Math.max(1, img.height);
+        let wCm = maxWcm;
+        let hCm = wCm / ratio;
+        if (hCm > maxHcm) {
+          hCm = maxHcm;
+          wCm = hCm * ratio;
+        }
+        return `<text:p text:style-name="CdcCenter"><draw:frame draw:style-name="CdcImgFrame" draw:name="Image${imagesCorps.length}" text:anchor-type="as-char" svg:width="${wCm.toFixed(2)}cm" svg:height="${hCm.toFixed(2)}cm"><draw:image xlink:href="${href}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame></text:p>`;
+      }
+    }
+  };
+
+  const corpsXml = c.sections
+    .map((sec, si) => {
+      const h1 = `<text:h text:style-name="${si === 0 ? "CdcH1Break" : "CdcH1"}" text:outline-level="1">${xmlEscape(sec.titre)}</text:h>`;
+      const blocs = sec.blocs.map(blocXml).join("");
+      const sous = (sec.sousSections ?? [])
+        .map(
+          (ss) =>
+            `<text:h text:style-name="CdcH2" text:outline-level="2">${xmlEscape(ss.titre)}</text:h>${ss.blocs.map(blocXml).join("")}`,
+        )
+        .join("");
+      return h1 + blocs + sous;
+    })
+    .join("\n      ");
+
+  const tocXml = entreesSommaire(c)
+    .map(
+      (e) =>
+        `<text:p text:style-name="${e.niveau === 1 ? "CdcTocEntry1" : "CdcTocEntry2"}">${xmlEscape(e.numero)} ${xmlEscape(e.titre)}</text:p>`,
+    )
+    .join("");
 
   const manifestXml = `<?xml version="1.0" encoding="UTF-8"?>
 <manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">
@@ -328,17 +431,13 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
     logoEntite
       ? `\n  <manifest:file-entry manifest:full-path="${logoEntiteHref}" manifest:media-type="${logoEntite.mime}"/>`
       : ""
-  }${
-    schemaImg
-      ? `\n  <manifest:file-entry manifest:full-path="Pictures/cdc-annexe1-schema.${schemaImg.ext}" manifest:media-type="${schemaImg.mime}"/>`
-      : ""
-  }
+  }${imagesCorps.map((i) => `\n  <manifest:file-entry manifest:full-path="${i.href}" manifest:media-type="${i.img.mime}"/>`).join("")}
 </manifest:manifest>`;
 
   const metaXml = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" office:version="1.2">
   <office:meta>
-    <dc:title>CAHIER DES CHARGES (CDC) — ${xmlEscape(cdc.nomProjet.trim() || doc.titre)}</dc:title>
+    <dc:title>${xmlEscape(c.intitule)} — ${xmlEscape(c.nomProjet.trim() || doc.titre)}</dc:title>
     <dc:subject>${xmlEscape(doc.sousTitre)}</dc:subject>
     <meta:generator>${xmlEscape(cfg.identite.nomApplication)} ODT 1.2</meta:generator>
     <dc:date>${xmlEscape(doc.dateGeneration)}T08:00:00</dc:date>
@@ -346,7 +445,10 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
 </office:document-meta>`;
 
   const stylesXml = `<?xml version="1.0" encoding="UTF-8"?>
-<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.2">
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.2">
+  <office:font-face-decls>
+    <style:font-face style:name="Liberation Sans" svg:font-family="&apos;Liberation Sans&apos;" style:font-family-generic="swiss" style:font-pitch="variable"/>
+  </office:font-face-decls>
   <office:styles>
     <style:default-style style:family="paragraph">
       <style:paragraph-properties fo:margin-bottom="0.12cm" fo:line-height="115%"/>
@@ -408,6 +510,10 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
       <style:paragraph-properties fo:margin-left="0.5cm" fo:margin-bottom="0.1cm"/>
       <style:text-properties fo:font-size="10pt" fo:color="#0f172a"/>
     </style:style>
+    <style:style style:name="CdcIntertitre" style:family="paragraph">
+      <style:paragraph-properties fo:margin-top="0.2cm" fo:margin-bottom="0.08cm" fo:keep-with-next="always"/>
+      <style:text-properties fo:font-size="10pt" fo:font-weight="bold" fo:color="#0f172a"/>
+    </style:style>
     <style:style style:name="CdcBold" style:family="text">
       <style:text-properties fo:font-weight="bold"/>
     </style:style>
@@ -445,7 +551,7 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
           <table:table-column table:style-name="CdcFooterCol"/>
           <table:table-column table:style-name="CdcFooterCol"/>
           <table:table-row>
-            <table:table-cell table:style-name="CdcFooterCell"><text:p text:style-name="CdcFooterLeft">${xmlEscape(cfg.identite.piedDePageCellule)}</text:p></table:table-cell>
+            <table:table-cell table:style-name="CdcFooterCell"><text:p text:style-name="CdcFooterLeft">${xmlEscape(c.piedDePage || cfg.identite.piedDePageCellule)}</text:p></table:table-cell>
             <table:table-cell table:style-name="CdcFooterCell"><text:p text:style-name="CdcFooterRight">Page <text:page-number>1</text:page-number> sur <text:page-count>1</text:page-count></text:p></table:table-cell>
           </table:table-row>
         </table:table>
@@ -465,7 +571,7 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
     .filter(Boolean)
     .join(`<text:s text:c="3"/>`);
 
-  const modRows = [...cdc.modifications];
+  const modRows = [...c.modifications];
   while (modRows.length < 3) {
     modRows.push({ indiceDate: "", descriptif: "", partiesConcernees: "" });
   }
@@ -476,70 +582,7 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
     )
     .join("");
 
-  const sigleRows = [...cdc.sigles];
-  while (sigleRows.length < 3) {
-    sigleRows.push({ sigle: "", signification: "" });
-  }
-  const sigleRowsXml = sigleRows
-    .map(
-      (s) =>
-        `<table:table-row><table:table-cell table:style-name="CdcCell" office:value-type="string"><text:p text:style-name="CdcCellText">${xmlEscape(s.sigle)}</text:p></table:table-cell><table:table-cell table:style-name="CdcCell" office:value-type="string"><text:p text:style-name="CdcCellText">${xmlEscape(s.signification)}</text:p></table:table-cell></table:table-row>`,
-    )
-    .join("");
-
-  const rubriquesXml = cdc.rubriquesExigences
-    .map((rub, ri) => {
-      const heading = `<text:h text:style-name="CdcH2" text:outline-level="2">${xmlEscape(rub.titre || `Rubrique ${ri + 1}`)}</text:h>`;
-      const items = rub.exigences
-        .map(
-          (ex, ei) =>
-            `<text:p text:style-name="CdcExi"><text:span text:style-name="CdcBold">${xmlEscape(formaterCodeExigenceCdc(rub.titre, ri, ei))} : (${xmlEscape(ex.priorite)})</text:span> ${xmlEscape(ex.description)}</text:p>`,
-        )
-        .join("");
-      return heading + items;
-    })
-    .join("");
-
-  const tocRubriquesXml = cdc.rubriquesExigences
-    .map(
-      (rub, ri) =>
-        `<text:p text:style-name="CdcTocEntry2">6.${ri + 1}. ${xmlEscape(rub.titre || `Rubrique ${ri + 1}`)}</text:p>`,
-    )
-    .join("");
-
-  const docsRefXml =
-    cdc.documentsReference.length > 0
-      ? cdc.documentsReference
-          .map((d) => `<text:p text:style-name="CdcBullet">• ${xmlEscape(d)}</text:p>`)
-          .join("")
-      : `<text:p text:style-name="CdcBody">—</text:p>`;
-
-  let schemaImgXml = "";
-  if (schemaImg) {
-    const maxWcm = 15.5;
-    const maxHcm = 10.5;
-    const ratio = schemaImg.width / Math.max(1, schemaImg.height);
-    let wCm = maxWcm;
-    let hCm = wCm / ratio;
-    if (hCm > maxHcm) {
-      hCm = maxHcm;
-      wCm = hCm * ratio;
-    }
-    schemaImgXml = `<text:p text:style-name="CdcCenter"><draw:frame draw:style-name="CdcImgFrame" draw:name="Annexe1Schema" text:anchor-type="as-char" svg:width="${wCm.toFixed(2)}cm" svg:height="${hCm.toFixed(2)}cm"><draw:image xlink:href="Pictures/cdc-annexe1-schema.${schemaImg.ext}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame></text:p>`;
-  }
-
-  const phasesXml =
-    cdc.annexePlanningPhases.length > 0
-      ? cdc.annexePlanningPhases
-          .map(
-            (ph) =>
-              `<text:p text:style-name="CdcBody"><text:span text:style-name="CdcBold">${xmlEscape(ph.titre)}${ph.titre ? " : " : ""}</text:span>${xmlEscape(ph.description)}</text:p>`,
-          )
-          .join("")
-      : `<text:p text:style-name="CdcBody">—</text:p>`;
-
-  const signatairesListe =
-    cdc.signataires && cdc.signataires.length > 0 ? cdc.signataires : cfg.signatairesParDefaut;
+  const signatairesListe = c.signataires.length > 0 ? c.signataires : cfg.signatairesParDefaut;
   const signatairesXml = (() => {
     const blocs: string[] = [];
     for (let i = 0; i < signatairesListe.length; i += 3) {
@@ -574,7 +617,7 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
         })
         .join("");
       blocs.push(
-        `<table:table table:name="TableauSign_${i}" table:style-name="CdcTbl17">${colsXml}<table:table-row>${rowDates}</table:table-row><table:table-row>${rowPersonnes}</table:table-row></table:table>`,
+        `<table:table table:name="TableauSign_${i}" table:style-name="CdcTblSign">${colsXml}<table:table-row>${rowDates}</table:table-row><table:table-row>${rowPersonnes}</table:table-row></table:table>`,
       );
     }
     return blocs.join(`<text:p text:style-name="CdcSpacer"/>`);
@@ -583,8 +626,12 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
   const contentXml = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.2">
   <office:automatic-styles>
+    ${stylesColonnes.join("\n    ")}
     <style:style style:name="CdcTbl17" style:family="table">
       <style:table-properties style:width="17cm" table:align="center" table:border-model="collapsing"/>
+    </style:style>
+    <style:style style:name="CdcTblSign" style:family="table">
+      <style:table-properties style:width="17cm" table:align="center" table:border-model="collapsing" style:may-break-between-rows="false"/>
     </style:style>
     <style:style style:name="CdcCol85" style:family="table-column">
       <style:table-column-properties style:column-width="8.5cm"/>
@@ -719,8 +766,8 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
         <table:table-column table:style-name="CdcCol17"/>
         <table:table-row>
           <table:table-cell table:style-name="CdcTitleBoxCell" office:value-type="string">
-            <text:p text:style-name="CdcBoxMainTitle">CAHIER DES CHARGES (CDC)</text:p>
-            <text:p text:style-name="CdcBoxProjectTitle">${xmlEscape(cdc.nomProjet.trim() || "NOM DU PROJET")}</text:p>
+            <text:p text:style-name="CdcBoxMainTitle">${xmlEscape(c.intitule)}</text:p>
+            <text:p text:style-name="CdcBoxProjectTitle">${xmlEscape(c.nomProjet.trim() || "NOM DU PROJET")}</text:p>
           </table:table-cell>
         </table:table-row>
       </table:table>
@@ -730,18 +777,18 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
         <table:table-row>
           <table:table-cell table:style-name="CdcCell" office:value-type="string">
             <text:p text:style-name="CdcCellHeader">Objet :</text:p>
-            ${paragraphesXml(cdc.objet, "CdcCellText")}
+            ${paragraphesXml(c.objet, "CdcCellText")}
           </table:table-cell>
         </table:table-row>
         <table:table-row>
           <table:table-cell table:style-name="CdcCell" office:value-type="string">
             <text:p text:style-name="CdcCellHeader">Justification du besoin :</text:p>
-            ${paragraphesXml(cdc.justificationBesoin, "CdcCellText")}
+            ${paragraphesXml(c.justificationBesoin, "CdcCellText")}
           </table:table-cell>
         </table:table-row>
         <table:table-row>
           <table:table-cell table:style-name="CdcCell" office:value-type="string">
-            <text:p text:style-name="CdcCellHeader">Année prévue pour la notification du marché : <text:span text:style-name="CdcCellText">${xmlEscape(cdc.anneeNotificationMarche || "—")}</text:span></text:p>
+            <text:p text:style-name="CdcCellHeader">Année prévue pour la notification du marché : <text:span text:style-name="CdcCellText">${xmlEscape(c.anneeNotificationMarche || "—")}</text:span></text:p>
           </table:table-cell>
         </table:table-row>
       </table:table>
@@ -771,57 +818,13 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
         </text:table-of-content-source>
         <text:index-body>
           <text:index-title text:name="Table des matières_Head"><text:p text:style-name="CdcTocTitle">Table des matières</text:p></text:index-title>
-          <text:p text:style-name="CdcTocEntry1">1. Objet</text:p>
-          <text:p text:style-name="CdcTocEntry1">2. Principaux documents de référence</text:p>
-          <text:p text:style-name="CdcTocEntry1">3. Terminologie, sigles et abréviations</text:p>
-          <text:p text:style-name="CdcTocEntry1">4. Contexte du besoin</text:p>
-          <text:p text:style-name="CdcTocEntry1">5. Correspondants</text:p>
-          <text:p text:style-name="CdcTocEntry1">6. Exigences techniques</text:p>
-          ${tocRubriquesXml}
-          <text:p text:style-name="CdcTocEntry1">7. Annexes</text:p>
-          <text:p text:style-name="CdcTocEntry2">7.1. Annexe 1 : Schéma générique.</text:p>
-          <text:p text:style-name="CdcTocEntry2">7.2. Annexe 2 : Planning prévisionnel</text:p>
+          ${tocXml}
         </text:index-body>
       </text:table-of-content>
 
-      <text:h text:style-name="CdcH1Break" text:outline-level="1">Objet</text:h>
-      ${paragraphesXml(cdc.objet, "CdcBody")}
+      ${corpsXml}
 
-      <text:h text:style-name="CdcH1" text:outline-level="1">Principaux documents de référence</text:h>
-      ${docsRefXml}
-
-      <text:h text:style-name="CdcH1" text:outline-level="1">Terminologie, sigles et abréviations</text:h>
-      <table:table table:name="Tableau3" table:style-name="CdcTbl17">
-        <table:table-column table:style-name="CdcColSig1"/>
-        <table:table-column table:style-name="CdcColSig2"/>
-        <table:table-row>
-          <table:table-cell table:style-name="CdcCell" office:value-type="string"><text:p text:style-name="CdcCellHeader">Sigle</text:p></table:table-cell>
-          <table:table-cell table:style-name="CdcCell" office:value-type="string"><text:p text:style-name="CdcCellHeader">Signification</text:p></table:table-cell>
-        </table:table-row>
-        ${sigleRowsXml}
-      </table:table>
-
-      <text:h text:style-name="CdcH1" text:outline-level="1">Contexte du besoin</text:h>
-      ${paragraphesXml(cdc.contexteBesoin, "CdcBody")}
-
-      <text:h text:style-name="CdcH1" text:outline-level="1">Correspondants</text:h>
-      ${paragraphesXml(cdc.correspondants, "CdcBody")}
-
-      <text:h text:style-name="CdcH1" text:outline-level="1">Exigences techniques</text:h>
-      <text:p text:style-name="CdcBody">Les exigences sont à considérer et définies comme suit :</text:p>
-      <text:p text:style-name="CdcBullet">• <text:span text:style-name="CdcBold">Primordial (P)</text:span> : c’est le noyau dur des exigences qui correspond au besoin prioritaire du système à réaliser ; leur satisfaction est obligatoire.</text:p>
-      <text:p text:style-name="CdcBullet">• <text:span text:style-name="CdcBold">Souhaitable (S)</text:span> : ce niveau est affecté aux exigences correspondant au besoin que le système est destiné à remplir de manière occasionnelle et qu’il serait intéressant de réaliser si leur impact, en particulier financier, est acceptable ; leur satisfaction est facultative mais fait l’objet d’une évaluation. Les exigences en S pourront faire l’objet d’un avenant si nécessaire.</text:p>
-      ${rubriquesXml}
-
-      <text:h text:style-name="CdcH1" text:outline-level="1">Annexes</text:h>
-      <text:h text:style-name="CdcH2" text:outline-level="2">Annexe 1 : Schéma générique.</text:h>
-      ${cdc.annexeSchemaDescription ? paragraphesXml(cdc.annexeSchemaDescription, "CdcBody") : !schemaImg ? `<text:p text:style-name="CdcBody">—</text:p>` : ""}
-      ${schemaImgXml}
-
-      <text:h text:style-name="CdcH2" text:outline-level="2">Annexe 2 : Planning prévisionnel</text:h>
-      ${phasesXml}
-
-      <text:p text:style-name="CdcSignTitle">${xmlEscape(CONFIG_ORGANISATION.cdc.mentionApprobation)}</text:p>
+      <text:p text:style-name="CdcSignTitle">${xmlEscape(c.mentionApprobation)}</text:p>
       ${signatairesXml}
     </office:text>
   </office:body>
@@ -841,8 +844,8 @@ function genererCdcOdt(doc: DocumentModele, cdc: DonneesDocumentCDC): Uint8Array
   if (logoEntite) {
     entries.push({ name: logoEntiteHref, data: logoEntite.data, compress: false });
   }
-  if (schemaImg) {
-    entries.push({ name: `Pictures/cdc-annexe1-schema.${schemaImg.ext}`, data: schemaImg.data, compress: false });
+  for (const i of imagesCorps) {
+    entries.push({ name: i.href, data: i.img.data, compress: false });
   }
   return construireZip(entries);
 }
@@ -856,9 +859,12 @@ export function genererOdt(doc: DocumentModele): Uint8Array {
   if (estStb) {
     return genererStbOdt(doc, doc.stbOfficiel ?? extraireStbSecours(doc));
   }
-  const estCdc = Boolean(doc.cdcOfficiel) || doc.type === TypeDocumentGenere.CDC;
-  if (estCdc) {
-    return genererCdcOdt(doc, doc.cdcOfficiel ?? extraireCdcSecours(doc));
+  const contractuel = resoudreContractuel(doc);
+  if (contractuel) {
+    return genererContractuelOdt(doc, contractuel);
+  }
+  if (doc.fdpOfficiel) {
+    return genererFdpOdt(doc, doc.fdpOfficiel);
   }
 
   const cfg = obtenirConfigCellule(doc.celluleId);
@@ -883,7 +889,10 @@ export function genererOdt(doc: DocumentModele): Uint8Array {
 </office:document-meta>`;
 
   const stylesXml = `<?xml version="1.0" encoding="UTF-8"?>
-<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.2">
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.2">
+  <office:font-face-decls>
+    <style:font-face style:name="Liberation Sans" svg:font-family="&apos;Liberation Sans&apos;" style:font-family-generic="swiss" style:font-pitch="variable"/>
+  </office:font-face-decls>
   <office:styles>
     <style:default-style style:family="paragraph">
       <style:paragraph-properties fo:margin-bottom="0.14cm"/>

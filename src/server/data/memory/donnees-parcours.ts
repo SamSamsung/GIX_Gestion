@@ -11,6 +11,9 @@ import {
   StatutBrancheAdmin,
   StatutBrancheEssais,
   StatutTestObjectif,
+  creerContenuCctpParDefaut,
+  creerFicheDescriptiveVide,
+  type ContenuCCTP,
   type DossierParcours,
   type ReponseTestSubjectif,
 } from "@/domain";
@@ -24,6 +27,7 @@ export function donneesParcours(maintenant = new Date()): {
   const j = (n: number) => ajouterJours(J, n);
   const ts = (n: number) => `${j(n)}T09:00:00.000Z`;
   const questions = () => structuredClone(QUESTIONS_SUBJECTIVES_DEFAUT);
+  const contenuCctp = (o: Partial<ContenuCCTP>): ContenuCCTP => ({ ...creerContenuCctpParDefaut({}), ...o });
 
   const parcours: DossierParcours[] = [
     // PRJ-001 Portail collaborateurs : acte d'engagement signé (point de non-retour) + essais en cours avec campagne ouverte
@@ -111,11 +115,60 @@ export function donneesParcours(maintenant = new Date()): {
         version: 2,
         redigeParId: "usr_mbr_dev1",
         soumisLe: ts(-210),
-        objetMarche: "Intégration SSO et développement du connecteur API demandes RH",
-        descriptionTechnique: "Prestation d'intégration du fournisseur d'identité interne et développement du connecteur sécurisé avec le SIRH.",
-        clausesTechniques: "Respect des protocoles OIDC internes, journalisation des appels API et documentation d'exploitation.",
-        delaisExecution: "16 semaines à compter de la notification du marché.",
-        criteresAttribution: "Valeur technique 60 %, Délai et accompagnement 20 %, Prix 20 %.",
+        derniereMajLe: ts(-210),
+        ...contenuCctp({
+          objet: "Intégration SSO et développement du connecteur API demandes RH du portail collaborateurs.",
+          justificationBesoin: "Unifier l'accès aux applications internes et fiabiliser le guichet RH pour 1 200 collaborateurs.",
+          anneeNotificationMarche: "2026",
+          modifications: [
+            { id: "mod_cctp_por_1", indiceDate: "Ind a / Avril 2026", descriptif: "Indice a : fourni", partiesConcernees: "Cellule Dév." },
+            { id: "mod_cctp_por_2", indiceDate: "Ind b / Mai 2026", descriptif: "Clause de réversibilité ajoutée", partiesConcernees: "Cellule Dév. / SA" },
+          ],
+          documentsReference: "STB PRJ-001 Portail collaborateurs\nCahier des charges PRJ-001 (V2)\nRéférentiel d'architecture sécurité interne (v3)",
+          termes: [
+            { id: "ter_por_1", terme: "Collaborateur", definition: "Désigne tout personnel disposant d'un compte dans l'annuaire interne." },
+          ],
+          sigles: [
+            { id: "sig_cctp_por_1", sigle: "SSO", signification: "Authentification unique (Single Sign-On)" },
+            { id: "sig_cctp_por_2", sigle: "OIDC", signification: "OpenID Connect" },
+          ],
+          contexteBesoin: "Six intranets hétérogènes coexistent. Le projet se compose d'un frontal web, d'une passerelle d'identité OIDC et d'un connecteur API vers le SIRH ; il doit réduire de moitié les sollicitations support de niveau 1.",
+          titulaireSociete: "Fournil Numérique SAS",
+          titulaireAdresse: "12 rue du Levain, 78000 Versailles",
+          correspondantAcheteur: "Léa Garnier — Cellule Développement",
+          correspondantTitulaire: "Marc Dupain — Fournil Numérique SAS",
+          rubriquesExigences: [
+            {
+              id: "rub_cctp_por_1",
+              titre: "Authentification",
+              exigences: [
+                { id: "exi_cctp_por_1_1", priorite: "P", description: "Le système doit permettre une connexion unique OIDC avec le fournisseur d'identité interne." },
+                { id: "exi_cctp_por_1_2", priorite: "S", description: "Le système doit permettre une double authentification pour les comptes administrateurs." },
+              ],
+            },
+            {
+              id: "rub_cctp_por_2",
+              titre: "Guichet RH",
+              exigences: [
+                { id: "exi_cctp_por_2_1", priorite: "P", description: "Le système doit permettre le dépôt et le suivi des demandes RH via l'API SIRH." },
+              ],
+            },
+          ],
+          postes: [
+            {
+              id: "poste_por_1",
+              titre: "Poste 1",
+              echeances: [
+                { id: "ech_por_1_1", echeance: "T0 + 6 semaines", activite: "Maquettes validées et passerelle OIDC en recette." },
+                { id: "ech_por_1_2", echeance: "T0 + 16 semaines", activite: "Connecteur SIRH livré et documenté." },
+              ],
+            },
+          ],
+          fournitures: [
+            { id: "four_por_1", intitule: "Documentation d'exploitation", description: "Manuel d'installation et procédures de reprise." },
+          ],
+          garantie: "Cf. CCAP — garantie de 12 mois sur les développements livrés.",
+        }),
         historiqueSA: [
           {
             id: "hist_por_1",
@@ -232,6 +285,16 @@ export function donneesParcours(maintenant = new Date()): {
         conclusion: "",
         recommandation: AvisRapportEssai.FAVORABLE_AVEC_RESERVES,
       },
+      ficheDescriptive: {
+        ...creerFicheDescriptiveVide(),
+        redigeParId: "usr_suiv_dev",
+        derniereMajLe: ts(-20),
+        fabricantPays: "France",
+        fabricantSite: "www.fournil-numerique.example",
+        fabricantSupport: "Hotline J+1 ouvré",
+        contactFonction: "Chef de projet intégration",
+        caracteristiques: "Hébergement on-premise (conteneurs)\nCompatible navigateurs du poste standard",
+      },
       creeLe: ts(-310),
       modifieLe: ts(-5),
     },
@@ -282,11 +345,18 @@ export function donneesParcours(maintenant = new Date()): {
         version: 1,
         redigeParId: "usr_mbr_infra",
         soumisLe: ts(-140),
-        objetMarche: "Fourniture de baies hyperconvergées et prestation d'accompagnement migration",
-        descriptionTechnique: "Extension de capacité calcul/stockage et outillage de réplication inter-baies.",
-        clausesTechniques: "Double attachement réseau 25 GbE, chiffrement au repos et support 24/7.",
-        delaisExecution: "12 semaines livraison matériel + 10 semaines accompagnement.",
-        criteresAttribution: "Performance/Compatibilité 50 %, Coût global 30 %, Support 20 %.",
+        derniereMajLe: null,
+        ...contenuCctp({
+          objet: "Fourniture de baies hyperconvergées et prestation d'accompagnement migration",
+          contexteBesoin: "Extension de capacité calcul/stockage et outillage de réplication inter-baies.",
+          rubriquesExigences: [
+            {
+              id: "rub_cctp_1",
+              titre: "Exigences générales",
+              exigences: [{ id: "exi_cctp_1_1", priorite: "P", description: "Double attachement réseau 25 GbE, chiffrement au repos et support 24/7." }],
+            },
+          ],
+        }),
         historiqueSA: [
           {
             id: "hist_clo_1",
@@ -361,6 +431,7 @@ export function donneesParcours(maintenant = new Date()): {
         conclusion: "",
         recommandation: AvisRapportEssai.FAVORABLE_AVEC_RESERVES,
       },
+      ficheDescriptive: creerFicheDescriptiveVide(),
       creeLe: ts(-185),
       modifieLe: ts(-20),
     },
@@ -430,11 +501,18 @@ export function donneesParcours(maintenant = new Date()): {
         version: 1,
         redigeParId: "usr_mbr_dev2",
         soumisLe: ts(-4),
-        objetMarche: "Acquisition de licences runners CI/CD et accompagnement au paramétrage",
-        descriptionTechnique: "Souscription annuelle 50 utilisateurs avec formation de 3 jours sur site.",
-        clausesTechniques: "Installation on-premise obligatoire, authentification LDAP/OIDC incluse.",
-        delaisExecution: "4 semaines après notification.",
-        criteresAttribution: "Intégration SI interne 50 %, Coût annuel 30 %, Formation 20 %.",
+        derniereMajLe: null,
+        ...contenuCctp({
+          objet: "Acquisition de licences runners CI/CD et accompagnement au paramétrage",
+          contexteBesoin: "Souscription annuelle 50 utilisateurs avec formation de 3 jours sur site.",
+          rubriquesExigences: [
+            {
+              id: "rub_cctp_2",
+              titre: "Exigences générales",
+              exigences: [{ id: "exi_cctp_2_1", priorite: "P", description: "Installation on-premise obligatoire, authentification LDAP/OIDC incluse." }],
+            },
+          ],
+        }),
         historiqueSA: [
           {
             id: "hist_out_1",
@@ -500,6 +578,7 @@ export function donneesParcours(maintenant = new Date()): {
         conclusion: "",
         recommandation: AvisRapportEssai.FAVORABLE_AVEC_RESERVES,
       },
+      ficheDescriptive: creerFicheDescriptiveVide(),
       creeLe: ts(-42),
       modifieLe: ts(-2),
     },
@@ -570,11 +649,18 @@ export function donneesParcours(maintenant = new Date()): {
         version: 1,
         redigeParId: "usr_mbr_data",
         soumisLe: ts(-18),
-        objetMarche: "Prestation complémentaire d'audit et purge finale RGPD du référentiel",
-        descriptionTechnique: "Intervention d'un prestataire spécialisé en qualité des données.",
-        clausesTechniques: "Traitement exclusivement sur serveurs internes anonymisés hors site.",
-        delaisExecution: "6 semaines.",
-        criteresAttribution: "Expertise RGPD 60 %, Prix 40 %.",
+        derniereMajLe: null,
+        ...contenuCctp({
+          objet: "Prestation complémentaire d'audit et purge finale RGPD du référentiel",
+          contexteBesoin: "Intervention d'un prestataire spécialisé en qualité des données.",
+          rubriquesExigences: [
+            {
+              id: "rub_cctp_3",
+              titre: "Exigences générales",
+              exigences: [{ id: "exi_cctp_3_1", priorite: "P", description: "Traitement exclusivement sur serveurs internes anonymisés hors site." }],
+            },
+          ],
+        }),
         historiqueSA: [
           {
             id: "hist_crm_1",
@@ -662,6 +748,7 @@ export function donneesParcours(maintenant = new Date()): {
           "Les essais confirment la réduction des doublons à 1,4 % et une excellente adoption métier (4,5/5 en moyenne). Déploiement recommandé sous réserve de finaliser l'avenant RGPD.",
         recommandation: AvisRapportEssai.FAVORABLE,
       },
+      ficheDescriptive: creerFicheDescriptiveVide(),
       creeLe: ts(-250),
       modifieLe: ts(-11),
     },
@@ -719,11 +806,10 @@ export function donneesParcours(maintenant = new Date()): {
         version: 0,
         redigeParId: null,
         soumisLe: null,
-        objetMarche: "Baromètre satisfaction",
-        descriptionTechnique: "",
-        clausesTechniques: "",
-        delaisExecution: "",
-        criteresAttribution: "",
+        derniereMajLe: null,
+        ...contenuCctp({
+          objet: "Baromètre satisfaction",
+        }),
         historiqueSA: [],
       },
       ccap: {
@@ -766,6 +852,7 @@ export function donneesParcours(maintenant = new Date()): {
         conclusion: "",
         recommandation: AvisRapportEssai.FAVORABLE_AVEC_RESERVES,
       },
+      ficheDescriptive: creerFicheDescriptiveVide(),
       creeLe: ts(-12),
       modifieLe: ts(-12),
     },

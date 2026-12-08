@@ -51,7 +51,96 @@ export interface DonneesDocumentCDC {
   annexeSchemaDescription: string;
   annexeSchemaImageDataUrl: string | null;
   annexePlanningPhases: { titre: string; description: string }[];
-  signataires?: { lieuDate: string; titre: string; nom: string; fonction: string }[];
+  signataires?: SignataireDocumentExport[];
+}
+
+export interface SignataireDocumentExport {
+  lieuDate: string;
+  titre: string;
+  nom: string;
+  fonction: string;
+}
+
+/**
+ * Bloc de contenu d'un document contractuel (CDC, CCTP, futur CCAP),
+ * rendu à l'identique par l'aperçu web, le générateur `.odt` et le générateur `.pdf`.
+ */
+export type BlocContractuel =
+  | { type: "paragraphe"; texte: string }
+  /** Petit intertitre en gras (ex. « Poste 1 : »). */
+  | { type: "intertitre"; texte: string }
+  /** Liste à puces simple. */
+  | { type: "puces"; elements: string[] }
+  /** Ligne « Libellé : texte » avec libellé en gras (termes, phases, échéances…). */
+  | { type: "libelle"; libelle: string; texte: string; puce?: boolean; retrait?: boolean }
+  | { type: "exigence"; code: string; priorite: "P" | "S"; description: string }
+  /** Tableau à bordures noires ; `largeurs` en fractions de la largeur utile (somme = 1). */
+  | { type: "tableau"; entetes: string[]; largeurs: number[]; lignes: string[][]; lignesMin?: number }
+  | { type: "image"; dataUrl: string; alt: string };
+
+export interface SectionContractuelle {
+  titre: string;
+  blocs: BlocContractuel[];
+  sousSections?: { titre: string; blocs: BlocContractuel[] }[];
+}
+
+/** Modèle commun des documents officiels à couverture, sommaire, sections numérotées et signataires. */
+export interface DonneesDocumentContractuel {
+  /** Intitulé du document en couverture (ex. « CAHIER DES CHARGES (CDC) »). */
+  intitule: string;
+  nomProjet: string;
+  objet: string;
+  justificationBesoin: string;
+  anneeNotificationMarche: string;
+  modifications: { indiceDate: string; descriptif: string; partiesConcernees: string }[];
+  sections: SectionContractuelle[];
+  mentionApprobation: string;
+  signataires: SignataireDocumentExport[];
+  /** Libellé du pied de page gauche (repli : `identite.piedDePageCellule`). */
+  piedDePage?: string;
+}
+
+/** Note d'évaluation affichée en étoiles (0 à 5) dans la Fiche Descriptive Produit. */
+export interface EvaluationFdp {
+  critere: string;
+  /** Note arrondie à la demi-étoile (null = pas encore évalué). */
+  note: number | null;
+  commentaire: string;
+}
+
+/** Contenu résolu (auto-rempli + compléments) de la Fiche Descriptive Produit officielle. */
+export interface DonneesDocumentFDP {
+  photoDataUrl: string | null;
+  identification: {
+    nomMateriel: string;
+    reference: string;
+    version: string;
+    categorie: string;
+    numeroRapport: string;
+  };
+  statut: "VALIDE" | "SOUS_CONDITIONS" | "NON_RECOMMANDE" | "EN_EVALUATION";
+  fabricant: { nom: string; pays: string; site: string; garantie: string; support: string };
+  contact: {
+    distributeur: string;
+    site: string;
+    nom: string;
+    fonction: string;
+    telephone: string;
+    email: string;
+  };
+  domaines: string[];
+  presentation: string;
+  caracteristiques: string[];
+  evaluations: EvaluationFdp[];
+  prix: { montant: string; commentaire: string };
+  pointsForts: string[];
+  limites: string[];
+  conditionsEmploi: string[];
+  retourOperateurs: string;
+  avisCellule: string;
+  documents: { noticeUtilisateur: string; rapportEssais: string; autres: string[] };
+  /** Date de dernière mise à jour automatique (jj/mm/aaaa). */
+  misAJourLe: string;
 }
 
 export interface DocumentModele {
@@ -72,4 +161,7 @@ export interface DocumentModele {
   piedDePage: string;
   stbOfficiel?: DonneesDocumentSTB;
   cdcOfficiel?: DonneesDocumentCDC;
+  /** Document contractuel générique (CCTP, futur CCAP). Le CDC est converti à la volée depuis `cdcOfficiel`. */
+  contractuel?: DonneesDocumentContractuel;
+  fdpOfficiel?: DonneesDocumentFDP;
 }

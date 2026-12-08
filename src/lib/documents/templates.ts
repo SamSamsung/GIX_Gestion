@@ -7,21 +7,23 @@
 import {
   LIBELLE_AVIS_RAPPORT,
   LIBELLE_STATUT_ADMIN,
-  LIBELLE_STATUT_ESSAIS,
   LIBELLE_STATUT_TEST_OBJECTIF,
   TypeDocumentGenere,
   calculerCompletionFicheDescriptive,
   calculerSyntheseEssais,
+  creerFicheDescriptiveVide,
   estPointNonRetourFinancement,
   formaterCodeExigenceCdc,
   type DossierParcours,
   type Projet,
   type ReponseTestSubjectif,
 } from "@/domain";
-import { obtenirConfigCellule } from "@/config/organisation";
+import { CONFIG_ORGANISATION, obtenirConfigCellule } from "@/config/organisation";
 import { aujourdhuiISO } from "@/lib/dates";
 import { formaterDate, formaterMontant } from "@/lib/utils";
-import type { DocumentModele } from "./types";
+import { contractuelDepuisCctp } from "./contractuel";
+import { LIBELLE_STATUT_FDP, compterCadresRenseignes, resoudreFicheProduit } from "./fiche-produit";
+import type { BlocContractuel, DocumentModele } from "./types";
 
 const v = (s: string | null | undefined, defaut = "Non renseigné") => (s && s.trim() ? s.trim() : defaut);
 const LIBELLE_CDC: Record<DossierParcours["cdc"]["statut"], string> = {
@@ -255,61 +257,54 @@ export function construireDocumentCCTP(
 ): DocumentModele {
   const cfg = obtenirConfigCellule(ctx.celluleId);
   const { cctp, statutAdmin } = parcours;
+  const contractuel = contractuelDepuisCctp(cctp, ctx.projetNom, ctx.celluleId);
+  const version = Math.max(1, cctp.version);
   return {
     type: TypeDocumentGenere.CCTP,
     celluleId: ctx.celluleId,
-    titre: "Cahier des Clauses Techniques Particulières (CCTP)",
-    sousTitre: `${ctx.projetCode} — ${v(cctp.objetMarche, ctx.projetNom)}`,
-    reference: `CCTP-${ctx.projetCode}-V${Math.max(1, cctp.version)}`,
+    titre: CONFIG_ORGANISATION.cctp.titre,
+    sousTitre: `${ctx.projetCode} — ${ctx.projetNom}`,
+    reference: `CCTP-${ctx.projetCode}-V${version}`,
     dateGeneration: aujourdhuiISO(),
-    badgeStatut: `${LIBELLE_STATUT_ADMIN[statutAdmin]} (v${Math.max(1, cctp.version)})`,
+    badgeStatut: `${LIBELLE_STATUT_ADMIN[statutAdmin]} (v${version})`,
+    contractuel,
     metadonnees: [
       { label: "Projet", valeur: `${ctx.projetCode} · ${ctx.projetNom}` },
       { label: "Cellule rédactrice", valeur: ctx.celluleNom },
-      { label: "Version du CCTP", valeur: `v${Math.max(1, cctp.version)}` },
+      { label: "Version du CCTP", valeur: `v${version}` },
       { label: "Dernière soumission à la SA", valeur: cctp.soumisLe ? formaterDate(cctp.soumisLe) : "Non encore soumis" },
     ],
-    sections: [
-      {
-        titre: "1. Objet du marché technique",
-        paragraphes: [v(cctp.objetMarche, ctx.projetNom)],
-      },
-      {
-        titre: "2. Description technique de la prestation / solution",
-        paragraphes: [v(cctp.descriptionTechnique)],
-      },
-      {
-        titre: "3. Clauses techniques particulières, délais et critères",
-        champs: [
-          { label: "Clauses techniques et normes", valeur: v(cctp.clausesTechniques) },
-          { label: "Délais d'exécution", valeur: v(cctp.delaisExecution) },
-          { label: "Critères techniques d'attribution", valeur: v(cctp.criteresAttribution) },
-        ],
-      },
-      ...(cctp.historiqueSA.length > 0
-        ? [
-            {
-              titre: "4. Historique des relectures (Cellule ⇄ Section Administration)",
-              tableau: {
-                entetes: ["Date", "Version", "Intervenant", "Décision", "Commentaire"],
-                lignes: cctp.historiqueSA.map((h) => [
-                  formaterDate(h.date),
-                  `v${h.version}`,
-                  h.auteurNom,
-                  h.decision === "VALIDE"
-                    ? "Validé par la SA"
-                    : h.decision === "MODIFICATIONS_DEMANDEES"
-                      ? "Modifications demandées"
-                      : "Soumis à la SA",
-                  v(h.commentaire, "—"),
-                ]),
-              },
-            },
-          ]
-        : []),
-    ],
+    sections: contractuel.sections.map((sec, si) => ({
+      titre: `${si + 1}. ${sec.titre}`,
+      paragraphes: [
+        ...sec.blocs.map(texteBloc),
+        ...(sec.sousSections ?? []).flatMap((ss, ssi) => [
+          `${si + 1}.${ssi + 1}. ${ss.titre}`,
+          ...ss.blocs.map(texteBloc),
+        ]),
+      ].filter(Boolean),
+    })),
     piedDePage: `${cfg.identite.nomApplication} · ${ctx.projetCode} · CCTP`,
   };
+}
+
+/** Représentation texte brute d'un bloc (repli générique et indexation). */
+function texteBloc(b: BlocContractuel): string {
+  switch (b.type) {
+    case "paragraphe":
+    case "intertitre":
+      return b.texte;
+    case "puces":
+      return b.elements.map((e) => `• ${e}`).join("\n");
+    case "libelle":
+      return `${b.puce ? "• " : ""}${b.libelle} : ${b.texte}`;
+    case "exigence":
+      return `${b.code} : (${b.priorite}) ${b.description}`;
+    case "tableau":
+      return b.lignes.map((l) => l.join(" | ")).join("\n");
+    case "image":
+      return "";
+  }
 }
 
 export function construireDocumentCCAP(
@@ -323,7 +318,7 @@ export function construireDocumentCCAP(
     type: TypeDocumentGenere.CCAP,
     celluleId: ctx.celluleId,
     titre: "Cahier des Clauses Administratives Particulières (CCAP)",
-    sousTitre: `${ctx.projetCode} — ${v(parcours.cctp.objetMarche, ctx.projetNom)}`,
+    sousTitre: `${ctx.projetCode} — ${ctx.projetNom}`,
     reference: marche.referenceMarche || `CCAP-${ctx.projetCode}`,
     dateGeneration: aujourdhuiISO(),
     badgeStatut: LIBELLE_STATUT_ADMIN[statutAdmin],
@@ -533,117 +528,59 @@ export function construireDocumentRapportEssai(
 
 export function construireDocumentFicheDescriptive(
   ctx: ContexteDocument,
-  projet: Pick<
-    Projet,
-    | "code"
-    | "nom"
-    | "description"
-    | "phase"
-    | "statut"
-    | "objectifs"
-    | "perimetre"
-    | "horsPerimetre"
-    | "beneficiaires"
-    | "hypothesesContraintes"
-    | "dateDebut"
-    | "dateFin"
-    | "budgetTotal"
-    | "reference"
-  >,
+  projet: Pick<Projet, "code" | "nom" | "description" | "objectifs" | "perimetre" | "dateDebut" | "budgetTotal">,
   parcours: DossierParcours,
   reponses: readonly ReponseTestSubjectif[],
   extras: { avancement?: number; budgetConsommeCentimes?: number } = {},
 ): DocumentModele {
   const cfg = obtenirConfigCellule(ctx.celluleId);
   const completion = calculerCompletionFicheDescriptive(projet, parcours);
-  const syntheseEssais = calculerSyntheseEssais(parcours.programmeEssai, reponses);
-  const nonRetour = estPointNonRetourFinancement(parcours);
-  const budgetRef = projet.reference?.budgetTotal ?? projet.budgetTotal;
+  const fdp = resoudreFicheProduit(
+    { projet, parcours, reponses, celluleNom: ctx.celluleNom, programmeNom: ctx.programmeNom },
+    parcours.ficheDescriptive ?? creerFicheDescriptiveVide(),
+  );
+  const cadres = compterCadresRenseignes(fdp);
+  const ligne = (l: string[]) => (l.length > 0 ? l.map((x) => `• ${x}`).join("\n") : "—");
 
   return {
     type: TypeDocumentGenere.FICHE_DESCRIPTIVE,
     celluleId: ctx.celluleId,
-    titre: "Fiche Descriptive de Projet",
+    titre: CONFIG_ORGANISATION.fdp.titre,
     sousTitre: `${projet.code} — ${projet.nom}`,
     reference: `FDP-${projet.code}`,
     dateGeneration: aujourdhuiISO(),
-    badgeStatut: `Complétion ${completion.pourcentage} % · ${nonRetour ? "Financement engagé" : parcours.stb.soumis ? "Parcours en cours" : "STB en attente"}`,
-    avertissement: nonRetour
-      ? {
-          variante: "succes",
-          titre: "Financement engagé (Acte d'engagement signé)",
-          texte: `Montant engagé : ${parcours.marche.montantEngageCentimes !== null ? formaterMontant(parcours.marche.montantEngageCentimes) : "non renseigné"} · Signature le ${parcours.marche.dateSignatureActe ? formaterDate(parcours.marche.dateSignatureActe) : "—"}.`,
-        }
-      : undefined,
+    badgeStatut: `${LIBELLE_STATUT_FDP[fdp.statut]} · ${cadres.remplis}/${cadres.total} cadres renseignés`,
+    fdpOfficiel: fdp,
     metadonnees: [
-      { label: "Programme", valeur: v(ctx.programmeNom, "Hors programme") },
-      { label: "Cellule", valeur: ctx.celluleNom },
-      { label: "Suiveur de projet", valeur: v(ctx.suiveurNom, "—") },
-      { label: "Porteur de projet", valeur: v(ctx.porteurNom, "Non précisé") },
+      { label: "Nom du matériel", valeur: fdp.identification.nomMateriel },
+      { label: "Référence", valeur: v(fdp.identification.reference, "—") },
+      { label: "Statut", valeur: LIBELLE_STATUT_FDP[fdp.statut] },
+      { label: "Complétion du parcours", valeur: `${completion.pourcentage} %` },
       { label: "Avancement tâches", valeur: extras.avancement !== undefined ? `${extras.avancement} %` : "—" },
       {
-        label: "Budget de référence / consommé",
-        valeur: `${budgetRef !== null ? formaterMontant(budgetRef) : "Non chiffré"} / ${extras.budgetConsommeCentimes !== undefined ? formaterMontant(extras.budgetConsommeCentimes) : "0 €"}`,
+        label: "Budget consommé",
+        valeur: extras.budgetConsommeCentimes !== undefined ? formaterMontant(extras.budgetConsommeCentimes) : "—",
       },
     ],
     sections: [
+      { titre: "5. Présentation", paragraphes: [v(fdp.presentation, "—")] },
+      { titre: "6. Caractéristiques techniques", paragraphes: [ligne(fdp.caracteristiques)] },
       {
-        titre: "1. Identité et besoin initial (STB)",
-        champs: [
-          { label: "Description", valeur: v(projet.description) },
-          {
-            label: "Division / Spécialité",
-            valeur: [parcours.stb.division.trim(), parcours.stb.specialite.trim()].filter(Boolean).join(" — ") || "Non renseigné",
-          },
-          {
-            label: "Délai / Priorité / POC",
-            valeur: `${parcours.stb.delai} · ${parcours.stb.priorite}${parcours.stb.poc.trim() ? ` · POC : ${parcours.stb.poc.trim()}` : ""}`,
-          },
-          { label: "Cas d'usage (STB)", valeur: v(parcours.stb.casUsage, projet.objectifs) },
-          { label: "Développement P1", valeur: v(parcours.stb.developpementP1, projet.objectifs) },
-        ],
-      },
-      {
-        titre: "2. Cadrage et Cahier des Charges",
-        champs: [
-          { label: "Objectifs", valeur: v(projet.objectifs) },
-          { label: "Périmètre", valeur: v(projet.perimetre, parcours.cdc.objet) },
-          { label: "Hors périmètre", valeur: v(projet.horsPerimetre) },
-          { label: "Cahier des charges", valeur: LIBELLE_CDC[parcours.cdc.statut] },
-          {
-            label: "Dates prévisionnelles",
-            valeur: projet.dateDebut ? `du ${formaterDate(projet.dateDebut)} au ${formaterDate(projet.dateFin)}` : "Non arrêtées",
-          },
-        ],
-      },
-      {
-        titre: "3. Avancement des deux branches parallèles",
+        titre: "7. Résultats de l'évaluation",
         tableau: {
-          entetes: ["Branche", "Étape courante", "Indicateur clé"],
+          entetes: ["Critère", "Évaluation", "Commentaire"],
           lignes: [
-            [
-              "Branche Administrative (Marché)",
-              LIBELLE_STATUT_ADMIN[parcours.statutAdmin],
-              nonRetour ? "Point de non-retour atteint" : `CCTP v${parcours.cctp.version}`,
-            ],
-            [
-              "Branche Essais (Tests)",
-              LIBELLE_STATUT_ESSAIS[parcours.statutEssais],
-              syntheseEssais.subjectifs.moyenneGlobale !== null
-                ? `Note subjective ${syntheseEssais.subjectifs.moyenneGlobale}/5 (${syntheseEssais.subjectifs.nbRepondants} avis)`
-                : `${syntheseEssais.objectifs.conformes}/${syntheseEssais.objectifs.total} tests objectifs conformes`,
-            ],
+            ...fdp.evaluations.map((e) => [e.critere, e.note !== null ? `${e.note}/5` : "—", v(e.commentaire, "—")]),
+            ["PRIX", v(fdp.prix.montant, "—"), v(fdp.prix.commentaire, "—")],
           ],
         },
       },
-      {
-        titre: "4. Synthèse essais & recommandation",
-        champs: [
-          { label: "Avis rapport d'essai", valeur: LIBELLE_AVIS_RAPPORT[parcours.rapportEssai.recommandation] },
-          { label: "Conclusion", valeur: v(parcours.rapportEssai.conclusion, "Essais en cours ou non finalisés") },
-        ],
-      },
+      { titre: "8. Points forts", paragraphes: [ligne(fdp.pointsForts)] },
+      { titre: "9. Limites", paragraphes: [ligne(fdp.limites)] },
+      { titre: "10. Conditions d'emploi", paragraphes: [ligne(fdp.conditionsEmploi)] },
+      { titre: "11. Retour d'expérience des opérateurs", paragraphes: [v(fdp.retourOperateurs, "—")] },
+      { titre: "12. Avis cellule", paragraphes: [v(fdp.avisCellule, "—")] },
     ],
-    piedDePage: `${cfg.identite.nomApplication} · ${projet.code} · Fiche Descriptive (${completion.pourcentage} %)`,
+    piedDePage: `${cfg.identite.nomApplication} · ${projet.code} · Fiche Descriptive Produit`,
   };
 }

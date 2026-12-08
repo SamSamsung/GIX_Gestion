@@ -18,8 +18,12 @@ import {
   creerDossierParcoursInitial,
   estPointNonRetourFinancement,
   peutExercer,
+  verifierCctpSoumettable,
   type Centimes,
+  type ClauseCCTP,
+  type ContenuCCTP,
   type CritereTestObjectif,
+  type DonneesFicheDescriptive,
   type DelaiSTB,
   type DossierParcours,
   type Id,
@@ -103,6 +107,7 @@ export interface DroitsParcours {
   peutGererEssais: boolean;
   peutRepondreSubjectif: boolean;
   peutTelechargerFicheDescriptive: boolean;
+  peutEditerFicheDescriptive: boolean;
 }
 
 export interface ParcoursProjetVue {
@@ -180,6 +185,10 @@ export async function obtenirParcoursProjet(session: Session, projetId: Id): Pro
         parcours.programmeEssai.campagneSubjectiveStatut === "OUVERTE" &&
         autoriser(session.contexte, "essai.repondreSubjectif", res).autorise,
       peutTelechargerFicheDescriptive: autoriser(session.contexte, "ficheDescriptive.telecharger", res).autorise,
+      peutEditerFicheDescriptive:
+        modifiable &&
+        autoriser(session.contexte, "projet.modifier", res).autorise &&
+        autoriser(session.contexte, "ficheDescriptive.telecharger", res).autorise,
     },
   };
 }
@@ -483,13 +492,7 @@ export async function enregistrerCDC(
   const projet = await chargerProjet(projetId);
   verifierAcces(session, "projet.modifier", ressourceProjet(projet));
   exigerProjetModifiable(projet);
-  if (
-    d.annexeSchemaImageDataUrl &&
-    !d.annexeSchemaImageDataUrl.startsWith("data:image/jpeg;base64,") &&
-    !d.annexeSchemaImageDataUrl.startsWith("data:image/png;base64,")
-  ) {
-    throw new RegleMetierError("Format d'image invalide pour l'Annexe 1 (JPEG ou PNG uniquement).");
-  }
+  verifierImageDataUrl(d.annexeSchemaImageDataUrl, "l'Annexe 1");
   const parcours = await assurerDossierParcours(projet);
   const signatairesPropres =
     d.signataires !== undefined
@@ -553,21 +556,143 @@ export async function enregistrerCDC(
   });
 }
 
+/**
+ * Enregistre les compléments de la Fiche Descriptive Produit saisis par la cellule.
+ * Les champs laissés vides restent alimentés automatiquement par les autres fiches du parcours.
+ */
+export async function enregistrerFicheDescriptive(
+  session: Session,
+  projetId: Id,
+  d: Omit<DonneesFicheDescriptive, "redigeParId" | "derniereMajLe">,
+) {
+  const projet = await chargerProjet(projetId);
+  const res = ressourceProjet(projet);
+  verifierAcces(session, "projet.modifier", res);
+  verifierAcces(session, "ficheDescriptive.telecharger", res);
+  exigerProjetModifiable(projet);
+  verifierImageDataUrl(d.photoDataUrl, "la photo du produit");
+  const note = (n: number | null) => (n === null ? null : Math.max(0, Math.min(5, Math.round(n * 2) / 2)));
+  const parcours = await assurerDossierParcours(projet);
+  const fiche: DonneesFicheDescriptive = {
+    ...d,
+    ...Object.fromEntries(
+      Object.entries(d).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]),
+    ),
+    photoDataUrl: d.photoDataUrl || null,
+    photoNom: d.photoNom ? d.photoNom.trim() : null,
+    ergonomie: { note: note(d.ergonomie.note), commentaire: d.ergonomie.commentaire.trim() },
+    robustesse: { note: note(d.robustesse.note), commentaire: d.robustesse.commentaire.trim() },
+    performances: { note: note(d.performances.note), commentaire: d.performances.commentaire.trim() },
+    redigeParId: session.utilisateur.id,
+    derniereMajLe: new Date().toISOString(),
+  };
+  await getRepositories().parcours.modifier(parcours.id, { ficheDescriptive: fiche });
+  await journaliser(session, {
+    action: "ficheDescriptive.modifier",
+    entiteType: TypeEntite.PARCOURS,
+    entiteId: parcours.id,
+    projet,
+    apres: { statut: fiche.statut || "AUTO" },
+  });
+}
+
 // -----------------------------------------------------------------------------
 // 2. Branche Administrative (Marché) : CCTP ⇄ SA → CCAP → Dépôt → Acte
 // -----------------------------------------------------------------------------
 
+const idPropre = (id: string, repli: string) => id.trim() || repli;
+
+function verifierImageDataUrl(dataUrl: string | null | undefined, libelle: string) {
+  if (
+    dataUrl &&
+    !dataUrl.startsWith("data:image/jpeg;base64,") &&
+    !dataUrl.startsWith("data:image/png;base64,")
+  ) {
+    throw new RegleMetierError(`Format d'image invalide pour ${libelle} (JPEG ou PNG uniquement).`);
+  }
+}
+
+function normaliserClause(c: ClauseCCTP, repli: string): ClauseCCTP {
+  return { id: idPropre(c.id, repli), texte: c.texte.trim(), points: c.points.trim() };
+}
+
+/** Nettoie le contenu CCTP saisi (espaces, identifiants manquants). */
+function normaliserContenuCctp(d: ContenuCCTP): ContenuCCTP {
+  return {
+    objet: d.objet.trim(),
+    justificationBesoin: d.justificationBesoin.trim(),
+    anneeNotificationMarche: d.anneeNotificationMarche.trim(),
+    modifications: d.modifications.map((m, i) => ({
+      id: idPropre(m.id, `mod_${i + 1}`),
+      indiceDate: m.indiceDate.trim(),
+      descriptif: m.descriptif.trim(),
+      partiesConcernees: m.partiesConcernees.trim(),
+    })),
+    documentsReference: d.documentsReference.trim(),
+    termes: d.termes.map((x, i) => ({ id: idPropre(x.id, `ter_${i + 1}`), terme: x.terme.trim(), definition: x.definition.trim() })),
+    sigles: d.sigles.map((x, i) => ({ id: idPropre(x.id, `sig_${i + 1}`), sigle: x.sigle.trim(), signification: x.signification.trim() })),
+    contexteBesoin: d.contexteBesoin.trim(),
+    pouvoirAdjudicateurNom: d.pouvoirAdjudicateurNom.trim(),
+    pouvoirAdjudicateurAdresse: d.pouvoirAdjudicateurAdresse.trim(),
+    titulaireSociete: d.titulaireSociete.trim(),
+    titulaireAdresse: d.titulaireAdresse.trim(),
+    correspondantAcheteur: d.correspondantAcheteur.trim(),
+    correspondantTitulaire: d.correspondantTitulaire.trim(),
+    rubriquesExigences: d.rubriquesExigences.map((r, ri) => ({
+      id: idPropre(r.id, `rub_${ri + 1}`),
+      titre: r.titre.trim(),
+      exigences: r.exigences.map((ex, ei) => ({
+        id: idPropre(ex.id, `exi_${ri + 1}_${ei + 1}`),
+        priorite: ex.priorite,
+        description: ex.description.trim(),
+      })),
+    })),
+    postes: d.postes.map((p, pi) => ({
+      id: idPropre(p.id, `poste_${pi + 1}`),
+      titre: p.titre.trim(),
+      echeances: p.echeances.map((e, ei) => ({
+        id: idPropre(e.id, `ech_${pi + 1}_${ei + 1}`),
+        echeance: e.echeance.trim(),
+        activite: e.activite.trim(),
+      })),
+    })),
+    clauseFournitureBase: d.clauseFournitureBase.trim(),
+    fournitures: d.fournitures.map((f, i) => ({
+      id: idPropre(f.id, `four_${i + 1}`),
+      intitule: f.intitule.trim(),
+      description: f.description.trim(),
+    })),
+    sdmaq: d.sdmaq.map((c, i) => normaliserClause(c, `sdmaq_${i + 1}`)),
+    livraisonReceveur: d.livraisonReceveur.trim(),
+    livraisonAdresse: d.livraisonAdresse.trim(),
+    livraisonVille: d.livraisonVille.trim(),
+    bordereauLivraison: normaliserClause(d.bordereauLivraison, "bordereau"),
+    criteresAcceptation: normaliserClause(d.criteresAcceptation, "criteres"),
+    operationsVerification: normaliserClause(d.operationsVerification, "verifications"),
+    decisionsVerification: d.decisionsVerification.trim(),
+    garantie: d.garantie.trim(),
+    annexeSchemaDescription: d.annexeSchemaDescription.trim(),
+    annexeSchemaImageDataUrl: d.annexeSchemaImageDataUrl || null,
+    annexeSchemaImageNom: d.annexeSchemaImageNom ? d.annexeSchemaImageNom.trim() : null,
+    annexePlanningPhases: d.annexePlanningPhases.map((p, pi) => ({
+      id: idPropre(p.id, `ph_${pi + 1}`),
+      titre: p.titre.trim(),
+      description: p.description.trim(),
+    })),
+    signataires: d.signataires.map((x, i) => ({
+      id: idPropre(x.id, `sig_${i + 1}`),
+      lieuDate: x.lieuDate.trim(),
+      titre: x.titre.trim(),
+      nom: x.nom.trim(),
+      fonction: x.fonction.trim(),
+    })),
+  };
+}
+
 export async function enregistrerCCTP(
   session: Session,
   projetId: Id,
-  d: {
-    objetMarche: string;
-    descriptionTechnique: string;
-    clausesTechniques: string;
-    delaisExecution: string;
-    criteresAttribution: string;
-    commentaireSoumission?: string;
-  },
+  d: ContenuCCTP & { commentaireSoumission?: string },
   soumettreASa: boolean,
 ) {
   const projet = await chargerProjet(projetId);
@@ -583,11 +708,12 @@ export async function enregistrerCCTP(
   ) {
     throw new RegleMetierError("Le CCTP a déjà été validé par la Section Administration et ne peut plus être modifié.");
   }
+  verifierImageDataUrl(d.annexeSchemaImageDataUrl, "l'Annexe 1 du CCTP");
+  const contenu = normaliserContenuCctp(d);
 
   if (soumettreASa) {
-    if (d.objetMarche.trim().length < 3 || d.descriptionTechnique.trim().length < 10) {
-      throw new RegleMetierError("Renseignez l'objet du marché et la description technique avant de soumettre le CCTP à la SA.");
-    }
+    const erreur = verifierCctpSoumettable(contenu);
+    if (erreur) throw new RegleMetierError(erreur);
   }
 
   const maintenant = new Date().toISOString();
@@ -616,14 +742,11 @@ export async function enregistrerCCTP(
   await getRepositories().parcours.modifier(parcours.id, {
     statutAdmin: nouveauStatut,
     cctp: {
+      ...contenu,
       version: prochaineVersion,
       redigeParId: session.utilisateur.id,
       soumisLe: soumettreASa ? maintenant : parcours.cctp.soumisLe,
-      objetMarche: d.objetMarche.trim(),
-      descriptionTechnique: d.descriptionTechnique.trim(),
-      clausesTechniques: d.clausesTechniques.trim(),
-      delaisExecution: d.delaisExecution.trim(),
-      criteresAttribution: d.criteresAttribution.trim(),
+      derniereMajLe: maintenant,
       historiqueSA: historique,
     },
   });

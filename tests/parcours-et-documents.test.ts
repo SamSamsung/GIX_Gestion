@@ -13,6 +13,8 @@ import {
   TypeNotification,
   calculerCompletionFicheDescriptive,
   calculerSyntheseEssais,
+  creerContenuCctpParDefaut,
+  type ContenuCCTP,
 } from "@/domain";
 import { CONFIG_ORGANISATION } from "@/config/organisation";
 import { AccesRefuseError } from "@/server/access/session";
@@ -47,6 +49,22 @@ import { creerProjet } from "@/server/services/projet/creation";
 import { deciderChangement, soumettreChangement } from "@/server/services/projet/gouvernance";
 import { listerProjetsVisibles } from "@/server/services/projets";
 import { reinitialiserDonnees, sessionDe } from "./aide-session";
+
+/** Contenu CCTP de test : valeurs par défaut (CONFIG_ORGANISATION) + champs précisés. */
+const cctpTest = (o: Partial<ContenuCCTP> & { exigence?: string; commentaireSoumission?: string }) => {
+  const { exigence, ...reste } = o;
+  return {
+    ...creerContenuCctpParDefaut({}),
+    ...(exigence !== undefined
+      ? {
+          rubriquesExigences: [
+            { id: "rub_t", titre: "Impression", exigences: [{ id: "exi_t", priorite: "P" as const, description: exigence }] },
+          ],
+        }
+      : {}),
+    ...reste,
+  };
+};
 
 let repos: Repositories;
 beforeEach(() => {
@@ -432,13 +450,11 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
       enregistrerCCTP(
         sa,
         projetId,
-        {
-          objetMarche: "Fourniture imprimantes",
-          descriptionTechnique: "20 imprimantes industrielles réseau",
-          clausesTechniques: "",
-          delaisExecution: "",
-          criteresAttribution: "",
-        },
+        cctpTest({
+          objet: "Fourniture imprimantes",
+          contexteBesoin: "20 imprimantes industrielles réseau",
+          exigence: "20 imprimantes industrielles réseau",
+        }),
         false,
       ),
     ).rejects.toThrow(AccesRefuseError);
@@ -448,13 +464,11 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     await enregistrerCCTP(
       lea,
       projetId,
-      {
-        objetMarche: "Acquisition et intégration de 20 imprimantes industrielles",
-        descriptionTechnique: "Fourniture, paramétrage réseau interne et pilotes ERP Linux/Windows.",
-        clausesTechniques: "Protocole IPP sécurisé et jeu de pièces de rechange sur 3 ans.",
-        delaisExecution: "8 semaines",
-        criteresAttribution: "Technique 60 %, Prix 40 %",
-      },
+      cctpTest({
+        objet: "Acquisition et intégration de 20 imprimantes industrielles",
+        contexteBesoin: "Fourniture, paramétrage réseau interne et pilotes ERP Linux/Windows.",
+        exigence: "Protocole IPP sécurisé et jeu de pièces de rechange sur 3 ans.",
+      }),
       true,
     );
     let vue = await obtenirParcoursProjet(lea, projetId);
@@ -479,14 +493,12 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
     await enregistrerCCTP(
       lea,
       projetId,
-      {
-        objetMarche: "Acquisition et intégration de 20 imprimantes industrielles",
-        descriptionTechnique: "Fourniture, paramétrage réseau interne et pilotes ERP Linux/Windows.",
-        clausesTechniques: "Protocole IPP sécurisé ; garantie SAV sur site sous J+1 ouvré pendant 3 ans.",
-        delaisExecution: "8 semaines",
-        criteresAttribution: "Technique 60 %, Prix 40 %",
+      cctpTest({
+        objet: "Acquisition et intégration de 20 imprimantes industrielles",
+        contexteBesoin: "Fourniture, paramétrage réseau interne et pilotes ERP Linux/Windows.",
+        exigence: "Protocole IPP sécurisé ; garantie SAV sur site sous J+1 ouvré pendant 3 ans.",
         commentaireSoumission: "Délai SAV J+1 ajouté en clauses techniques.",
-      },
+      }),
       true,
     );
     vue = await obtenirParcoursProjet(lea, projetId);
@@ -506,13 +518,11 @@ describe("étape 2 : frise parallèle, STB/CDC, marché SA, essais et documents"
       enregistrerCCTP(
         lea,
         projetId,
-        {
-          objetMarche: "Tentative modification après validation",
-          descriptionTechnique: "Description suffisante pour test",
-          clausesTechniques: "",
-          delaisExecution: "",
-          criteresAttribution: "",
-        },
+        cctpTest({
+          objet: "Tentative modification après validation",
+          contexteBesoin: "Description suffisante pour test",
+          exigence: "Description suffisante pour test",
+        }),
         false,
       ),
     ).rejects.toThrow(RegleMetierError);

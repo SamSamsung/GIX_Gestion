@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { AlertTriangle, Check, CheckCircle2, Clock, Download, Lock, RotateCcw, Save, Send, ShieldCheck } from "lucide-react";
 import type { EtatAction } from "@/lib/etat-action";
-import { LIBELLE_STATUT_ADMIN, StatutBrancheAdmin } from "@/domain";
+import { LIBELLE_STATUT_ADMIN, StatutBrancheAdmin, type ContenuCCTP } from "@/domain";
 import { construireDocumentCCAP, construireDocumentCCTP } from "@/lib/documents/templates";
 import { formaterDate, formaterMontant } from "@/lib/utils";
 import {
@@ -16,6 +16,7 @@ import {
 } from "@/app/(app)/projets/parcours-actions";
 import type { ParcoursProjetVue } from "@/server/services/parcours";
 import { ApercuDocument } from "./apercu-document";
+import { EditeurCctp } from "./editeur-cctp";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,11 +32,10 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
   const st = parcours.statutAdmin;
 
   // CCTP (cellule)
-  const [objetMarche, setObjetMarche] = useState(parcours.cctp.objetMarche);
-  const [descriptionTechnique, setDescriptionTechnique] = useState(parcours.cctp.descriptionTechnique);
-  const [clausesTechniques, setClausesTechniques] = useState(parcours.cctp.clausesTechniques);
-  const [delaisExecution, setDelaisExecution] = useState(parcours.cctp.delaisExecution);
-  const [criteresAttribution, setCriteresAttribution] = useState(parcours.cctp.criteresAttribution);
+  const [contenuCctp, setContenuCctp] = useState<ContenuCCTP>(() => {
+    const { version: _v, redigeParId: _r, soumisLe: _s, derniereMajLe: _d, historiqueSA: _h, ...contenu } = parcours.cctp;
+    return contenu;
+  });
   const [commentaireSoumission, setCommentaireSoumission] = useState("");
 
   // Relecture SA
@@ -60,18 +60,8 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
   const [commentaireActe, setCommentaireActe] = useState(parcours.marche.commentaireActe);
 
   const parcoursCCTPBrouillon = useMemo(
-    () => ({
-      ...parcours,
-      cctp: {
-        ...parcours.cctp,
-        objetMarche,
-        descriptionTechnique,
-        clausesTechniques,
-        delaisExecution,
-        criteresAttribution,
-      },
-    }),
-    [clausesTechniques, criteresAttribution, delaisExecution, descriptionTechnique, objetMarche, parcours],
+    () => ({ ...parcours, cctp: { ...parcours.cctp, ...contenuCctp } }),
+    [contenuCctp, parcours],
   );
 
   const parcoursCCAPBrouillon = useMemo(
@@ -118,7 +108,7 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
     st === StatutBrancheAdmin.MARCHE_DEPOSE ||
     st === StatutBrancheAdmin.ACTE_ENGAGEMENT_SIGNE;
   const cctpTelechargeable =
-    parcours.cctp.version > 0 || parcours.cctp.descriptionTechnique.trim().length > 0;
+    parcours.cctp.version > 0 || parcours.cctp.objet.trim().length > 0;
   const ccapValide =
     st === StatutBrancheAdmin.CCAP_REDIGE ||
     st === StatutBrancheAdmin.MARCHE_DEPOSE ||
@@ -197,49 +187,14 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
               </p>
             </CardHeader>
             <CardContent className="flex flex-col gap-3.5">
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="cctp-obj">Objet du marché *</Label>
-                <Input
-                  id="cctp-obj"
-                  value={objetMarche}
-                  onChange={(e) => setObjetMarche(e.target.value)}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="cctp-desc">Description technique des besoins *</Label>
-                <Textarea
-                  id="cctp-desc"
-                  className="min-h-24"
-                  value={descriptionTechnique}
-                  onChange={(e) => setDescriptionTechnique(e.target.value)}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="cctp-clauses">Clauses techniques et normes applicables</Label>
-                <Textarea
-                  id="cctp-clauses"
-                  value={clausesTechniques}
-                  onChange={(e) => setClausesTechniques(e.target.value)}
-                />
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="cctp-delais">Délais d&apos;exécution</Label>
-                  <Input
-                    id="cctp-delais"
-                    value={delaisExecution}
-                    onChange={(e) => setDelaisExecution(e.target.value)}
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="cctp-crit">Critères d&apos;attribution</Label>
-                  <Input
-                    id="cctp-crit"
-                    value={criteresAttribution}
-                    onChange={(e) => setCriteresAttribution(e.target.value)}
-                  />
-                </div>
-              </div>
+              <EditeurCctp
+                contenu={contenuCctp}
+                nomProjet={projet.nom}
+                celluleId={projet.celluleId}
+                cdc={parcours.cdc}
+                disabled={enCours}
+                onChange={setContenuCctp}
+              />
 
               <div className="flex flex-col gap-1">
                 <Label htmlFor="cctp-note">Note à l&apos;attention de la SA (facultative)</Label>
@@ -259,13 +214,7 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
                     lancer(() =>
                       actionEnregistrerCCTP(
                         projet.id,
-                        {
-                          objetMarche,
-                          descriptionTechnique,
-                          clausesTechniques,
-                          delaisExecution,
-                          criteresAttribution,
-                        },
+                        contenuCctp,
                         false,
                       ),
                     )
@@ -280,14 +229,7 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
                     lancer(() =>
                       actionEnregistrerCCTP(
                         projet.id,
-                        {
-                          objetMarche,
-                          descriptionTechnique,
-                          clausesTechniques,
-                          delaisExecution,
-                          criteresAttribution,
-                          commentaireSoumission,
-                        },
+                        { ...contenuCctp, commentaireSoumission },
                         true,
                       ),
                     )
@@ -369,7 +311,7 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
           <CardContent className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3.5 text-sm">
               <div className="flex flex-col gap-0.5">
-                <p className="font-medium">{parcours.cctp.objetMarche || projet.nom}</p>
+                <p className="font-medium">{parcours.cctp.objet || projet.nom}</p>
                 <p className="text-xs text-muted-foreground">
                   {parcours.cctp.soumisLe
                     ? `Dernière soumission le ${formaterDate(parcours.cctp.soumisLe)}`

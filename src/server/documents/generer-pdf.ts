@@ -1,7 +1,15 @@
 import "server-only";
-import { TypeDocumentGenere, formaterCodeExigenceCdc } from "@/domain";
+import { TypeDocumentGenere } from "@/domain";
 import { CONFIG_ORGANISATION, obtenirConfigCellule } from "@/config/organisation";
-import type { DocumentModele, DonneesDocumentCDC, DonneesDocumentSTB } from "@/lib/documents/types";
+import { contractuelDepuisCdc } from "@/lib/documents/contractuel";
+import type {
+  BlocContractuel,
+  DocumentModele,
+  DonneesDocumentCDC,
+  DonneesDocumentContractuel,
+  DonneesDocumentSTB,
+} from "@/lib/documents/types";
+import { dessinerFdpPdf } from "./generer-fdp-pdf";
 import { chargerImageConfig, decoderImageDataUrl } from "./assets";
 
 /** Table partielle WinAnsi pour encoder proprement le français et la ponctuation typographique en PDF 1.4. */
@@ -163,7 +171,14 @@ function extraireCdcSecours(doc: DocumentModele): DonneesDocumentCDC {
   };
 }
 
-type StylePolice = "normal" | "gras" | "italique" | boolean;
+function resoudreContractuelPdf(doc: DocumentModele): DonneesDocumentContractuel | null {
+  if (doc.contractuel) return doc.contractuel;
+  if (doc.cdcOfficiel) return contractuelDepuisCdc(doc.cdcOfficiel, doc.celluleId);
+  if (doc.type === TypeDocumentGenere.CDC) return contractuelDepuisCdc(extraireCdcSecours(doc), doc.celluleId);
+  return null;
+}
+
+export type StylePolice = "normal" | "gras" | "italique" | boolean;
 
 interface ImagePdf {
   nom: string;
@@ -185,7 +200,9 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
   const CONTENT_W = W - 2 * M;
 
   const estStb = Boolean(doc.stbOfficiel) || doc.type === TypeDocumentGenere.STB;
-  const estCdc = !estStb && (Boolean(doc.cdcOfficiel) || doc.type === TypeDocumentGenere.CDC);
+  const contractuel = estStb ? null : resoudreContractuelPdf(doc);
+  const estCdc = contractuel !== null;
+  const estFdp = !estStb && !estCdc && Boolean(doc.fdpOfficiel);
 
   const imagesPdf: ImagePdf[] = [];
   const enregistrerImagePdf = (nom: string, data: Buffer, width: number, height: number) => {
@@ -412,8 +429,8 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
 
     ecrireTitreSection("DIVERS :");
     for (const l of formaterPucesStb(stb.divers)) ecrireParagrapheWrap(l);
-  } else if (estCdc) {
-    const cdc = doc.cdcOfficiel ?? extraireCdcSecours(doc);
+  } else if (contractuel) {
+    const cdc = contractuel;
     const M_H = 48;
     const CDC_W = W - 2 * M_H;
     const TOP_Y = H - 62;
@@ -424,8 +441,6 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
 
     const logoCelluleImg = chargerImageConfig(cfg.images.logoCellulePdf);
     const logoEntiteImg = chargerImageConfig(cfg.images.logoEntitePdf);
-    const schemaImgBrute = decoderImageDataUrl(cdc.annexeSchemaImageDataUrl);
-    const schemaImg = schemaImgBrute && schemaImgBrute.ext === "jpg" ? schemaImgBrute : null;
     const imLogo1 =
       logoCelluleImg && logoCelluleImg.ext === "jpg"
         ? enregistrerImagePdf("ImCdc1", logoCelluleImg.data, logoCelluleImg.width, logoCelluleImg.height)
@@ -434,7 +449,6 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
       logoEntiteImg && logoEntiteImg.ext === "jpg"
         ? enregistrerImagePdf("ImCdc2", logoEntiteImg.data, logoEntiteImg.width, logoEntiteImg.height)
         : null;
-    const imSchema = schemaImg ? enregistrerImagePdf("ImCdcAnnexe", schemaImg.data, schemaImg.width, schemaImg.height) : null;
 
     y = TOP_Y;
     const nouvellePageCdc = () => {
@@ -471,7 +485,7 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
     const titreLignes = decouperLignes(titreProj, 54).slice(0, 2);
     const boxTitreH = titreLignes.length > 1 ? 78 : 66;
     rect(M_H, y - boxTitreH, CDC_W, boxTitreH, "1 1 1", NOIR, 0.75);
-    texteCentre(M_H, CDC_W, y - 24, "CAHIER DES CHARGES (CDC)", 14, "gras", NOIR);
+    texteCentre(M_H, CDC_W, y - 24, cdc.intitule, 14, "gras", NOIR);
     titreLignes.forEach((l, idx) => {
       texteCentre(M_H, CDC_W, y - 46 - idx * 15, l, titreLignes.length > 1 ? 12 : 13, "gras", NOIR);
     });
@@ -552,8 +566,13 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
       y -= 6;
       const label = `${numero}. ${titre}`;
       tocEntries.push({ titre: label, niveau: 1, page: pages.length });
-      texte(M_H, y, label.toUpperCase(), 11.5, "gras", BLEU_TITRE);
-      y -= 18;
+      const lignesTitre = decouperLignes(label.toUpperCase(), 70);
+      for (const l of lignesTitre) {
+        assurerEspaceCdc(16);
+        texte(M_H, y, l, 11.5, "gras", BLEU_TITRE);
+        y -= 15;
+      }
+      y -= 3;
     };
 
     const ecrireH2Cdc = (label: string) => {
@@ -578,144 +597,149 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
       y -= 4;
     };
 
-    // 1. Objet
-    ecrireH1Cdc(1, "Objet");
-    ecrireParagrapheCdc(cdc.objet || "—");
-
-    // 2. Principaux documents de référence
-    ecrireH1Cdc(2, "Principaux documents de référence");
-    if (cdc.documentsReference.length > 0) {
-      for (const d of cdc.documentsReference) {
-        ecrireParagrapheCdc(`• ${d}`, 10, 84);
+    /** Ligne « Libellé : texte » (libellé en gras, texte enchaîné puis renvoyé à la ligne avec retrait). */
+    const ecrireLibelleCdc = (libelle: string, txt: string, indent: number, puce: boolean) => {
+      const tag = `${puce ? "• " : ""}${libelle} :`;
+      const tagW = largeurApproxWinAnsi(tag, 9.5);
+      const retraitSuite = indent + (puce ? 10 : 8);
+      const maxSuite = Math.max(20, Math.floor((CDC_W - retraitSuite - 6) / 4.75));
+      const maxPremiere = Math.floor((CDC_W - indent - tagW - 10) / 4.75);
+      const mots = txt.trim().split(/\s+/).filter(Boolean);
+      let premiere = "";
+      while (mots.length > 0 && (premiere ? premiere.length + 1 : 0) + mots[0]!.length <= maxPremiere) {
+        premiere = premiere ? `${premiere} ${mots.shift()!}` : mots.shift()!;
       }
-    } else {
-      ecrireParagrapheCdc("—");
-    }
+      assurerEspaceCdc(16);
+      texte(M_H + indent, y, tag, 9.5, "gras", NOIR);
+      if (premiere) texte(M_H + indent + tagW + 5, y, premiere, 9.5, "normal", GRIS_TEXTE);
+      y -= 13.5;
+      for (const l of mots.length > 0 ? decouperLignes(mots.join(" "), maxSuite) : []) {
+        assurerEspaceCdc(15);
+        texte(M_H + retraitSuite, y, l, 9.5, "normal", GRIS_TEXTE);
+        y -= 13.5;
+      }
+      y -= 3;
+    };
 
-    // 3. Terminologie, sigles et abréviations
-    ecrireH1Cdc(3, "Terminologie, sigles et abréviations");
-    const sigW1 = 175;
-    const sigW2 = CDC_W - sigW1;
-    assurerEspaceCdc(40);
-    rect(M_H, y - 20, sigW1, 20, "0.95 0.96 0.98", NOIR, 0.75);
-    texte(M_H + 6, y - 13.5, "Sigle", 9.5, "gras", NOIR);
-    rect(M_H + sigW1, y - 20, sigW2, 20, "0.95 0.96 0.98", NOIR, 0.75);
-    texte(M_H + sigW1 + 6, y - 13.5, "Signification", 9.5, "gras", NOIR);
-    y -= 20;
-
-    const sigleRows = [...cdc.sigles];
-    while (sigleRows.length < 3) sigleRows.push({ sigle: "", signification: "" });
-    for (const s of sigleRows) {
-      const c1 = decouperLignes(s.sigle || " ", 28).slice(0, 3);
-      const c2 = decouperLignes(s.signification || " ", 52).slice(0, 4);
-      const nbL = Math.max(1, c1.length, c2.length);
-      const rH = 8 + nbL * 11;
-      assurerEspaceCdc(rH + 4);
-      rect(M_H, y - rH, sigW1, rH, "1 1 1", NOIR, 0.75);
-      rect(M_H + sigW1, y - rH, sigW2, rH, "1 1 1", NOIR, 0.75);
-      if (s.sigle) c1.forEach((l, li) => texte(M_H + 6, y - 12 - li * 11, l, 9, "gras", GRIS_TEXTE));
-      if (s.signification) c2.forEach((l, li) => texte(M_H + sigW1 + 6, y - 12 - li * 11, l, 9, "normal", GRIS_TEXTE));
-      y -= rH;
-    }
-    y -= 10;
-
-    // 4. Contexte du besoin
-    ecrireH1Cdc(4, "Contexte du besoin");
-    ecrireParagrapheCdc(cdc.contexteBesoin || "—");
-
-    // 5. Correspondants
-    ecrireH1Cdc(5, "Correspondants");
-    ecrireParagrapheCdc(cdc.correspondants || "—");
-
-    // 6. Exigences techniques
-    ecrireH1Cdc(6, "Exigences techniques");
-    ecrireParagrapheCdc("Les exigences sont à considérer et définies comme suit :");
-    ecrireParagrapheCdc(
-      "• Primordial (P) : c’est le noyau dur des exigences qui correspond au besoin prioritaire du système à réaliser ; leur satisfaction est obligatoire.",
-      10,
-      82,
-    );
-    ecrireParagrapheCdc(
-      "• Souhaitable (S) : ce niveau est affecté aux exigences correspondant au besoin que le système est destiné à remplir de manière occasionnelle et qu’il serait intéressant de réaliser si leur impact, en particulier financier, est acceptable ; leur satisfaction est facultative mais fait l’objet d’une évaluation. Les exigences en S pourront faire l’objet d’un avenant si nécessaire.",
-      10,
-      82,
-    );
-
-    cdc.rubriquesExigences.forEach((rub, ri) => {
-      ecrireH2Cdc(`6.${ri + 1}. ${rub.titre || `Rubrique ${ri + 1}`}`);
-      rub.exigences.forEach((ex, ei) => {
-        const tag = `${formaterCodeExigenceCdc(rub.titre, ri, ei)} : (${ex.priorite})`;
-        const tagLines = decouperLignes(tag, 78);
-        const tagW = largeurApproxWinAnsi(tag, 9.5);
-        const lines = decouperLignes(ex.description || "—", 80);
-        assurerEspaceCdc(20);
-        tagLines.forEach((tl, ti) => {
-          if (ti > 0) {
-            y -= 13;
-            assurerEspaceCdc(14);
-          }
-          texte(M_H + 14, y, tl, 9.5, "gras", NOIR);
+    const ecrireTableauCdc = (t: Extract<BlocContractuel, { type: "tableau" }>) => {
+      const total = t.largeurs.reduce((a2, b2) => a2 + b2, 0) || 1;
+      const largeurs = t.entetes.map((_, ci) => (CDC_W * (t.largeurs[ci] ?? 1 / t.entetes.length)) / total);
+      const xs = largeurs.map((_, ci) => M_H + largeurs.slice(0, ci).reduce((a2, b2) => a2 + b2, 0));
+      assurerEspaceCdc(40);
+      t.entetes.forEach((e, ci) => {
+        rect(xs[ci]!, y - 20, largeurs[ci]!, 20, "0.95 0.96 0.98", NOIR, 0.75);
+        texte(xs[ci]! + 6, y - 13.5, e, 9.5, "gras", NOIR);
+      });
+      y -= 20;
+      const lignesT = [...t.lignes];
+      while (lignesT.length < (t.lignesMin ?? 0)) lignesT.push(t.entetes.map(() => ""));
+      for (const l of lignesT) {
+        const cols = t.entetes.map((_, ci) =>
+          (l[ci] ?? "").trim() ? decouperLignes(l[ci]!, Math.max(8, Math.floor((largeurs[ci]! - 12) / 4.6))).slice(0, 6) : [],
+        );
+        const nbL = Math.max(1, ...cols.map((x) => x.length));
+        const rH = 8 + nbL * 11;
+        assurerEspaceCdc(rH + 4);
+        cols.forEach((lc, ci) => {
+          rect(xs[ci]!, y - rH, largeurs[ci]!, rH, "1 1 1", NOIR, 0.75);
+          lc.forEach((txt, li) => texte(xs[ci]! + 6, y - 12 - li * 11, txt, 9, ci === 0 ? "gras" : "normal", GRIS_TEXTE));
         });
-        const resteLigne = M_H + CDC_W - (M_H + 14 + tagW + 8);
-        if (
-          tagLines.length === 1 &&
-          lines.length === 1 &&
-          tagW < 190 &&
-          largeurApproxWinAnsi(lines[0] ?? "", 9.5) <= resteLigne
-        ) {
-          texte(M_H + 14 + tagW + 8, y, lines[0] ?? "", 9.5, "normal", GRIS_TEXTE);
-          y -= 14;
-        } else {
-          y -= 13;
-          lines.forEach((l) => {
-            assurerEspaceCdc(14);
-            texte(M_H + 22, y, l, 9.5, "normal", GRIS_TEXTE);
-            y -= 13;
+        y -= rH;
+      }
+      y -= 10;
+    };
+
+    let compteurImages = 0;
+    const ecrireBlocCdc = (b: BlocContractuel) => {
+      switch (b.type) {
+        case "paragraphe":
+          ecrireParagrapheCdc(b.texte);
+          break;
+        case "intertitre":
+          assurerEspaceCdc(30);
+          y -= 2;
+          texte(M_H, y, b.texte, 10, "gras", NOIR);
+          y -= 15;
+          break;
+        case "puces":
+          for (const el of b.elements) ecrireParagrapheCdc(`• ${el}`, 10, 84);
+          break;
+        case "libelle":
+          ecrireLibelleCdc(b.libelle, b.texte, b.puce ? 10 : b.retrait ? 14 : 0, Boolean(b.puce));
+          break;
+        case "exigence": {
+          const tag = `${b.code} : (${b.priorite})`;
+          const tagLines = decouperLignes(tag, 78);
+          const tagW = largeurApproxWinAnsi(tag, 9.5);
+          const lines = decouperLignes(b.description || "—", 80);
+          assurerEspaceCdc(20);
+          tagLines.forEach((tl, ti) => {
+            if (ti > 0) {
+              y -= 13;
+              assurerEspaceCdc(14);
+            }
+            texte(M_H + 14, y, tl, 9.5, "gras", NOIR);
           });
+          const resteLigne = M_H + CDC_W - (M_H + 14 + tagW + 8);
+          if (
+            tagLines.length === 1 &&
+            lines.length === 1 &&
+            tagW < 190 &&
+            largeurApproxWinAnsi(lines[0] ?? "", 9.5) <= resteLigne
+          ) {
+            texte(M_H + 14 + tagW + 8, y, lines[0] ?? "", 9.5, "normal", GRIS_TEXTE);
+            y -= 14;
+          } else {
+            y -= 13;
+            lines.forEach((l) => {
+              assurerEspaceCdc(14);
+              texte(M_H + 22, y, l, 9.5, "normal", GRIS_TEXTE);
+              y -= 13;
+            });
+          }
+          y -= 3;
+          break;
         }
-        y -= 3;
+        case "tableau":
+          ecrireTableauCdc(b);
+          break;
+        case "image": {
+          const brute = decoderImageDataUrl(b.dataUrl);
+          if (!brute || brute.ext !== "jpg") break;
+          compteurImages += 1;
+          const nom = enregistrerImagePdf(`ImCdcAnnexe${compteurImages}`, brute.data, brute.width, brute.height);
+          const maxW = 420;
+          const maxH = 260;
+          const ratio = brute.width / Math.max(1, brute.height);
+          let drawW = maxW;
+          let drawH = drawW / ratio;
+          if (drawH > maxH) {
+            drawH = maxH;
+            drawW = drawH * ratio;
+          }
+          assurerEspaceCdc(drawH + 14);
+          const imgX = M_H + (CDC_W - drawW) / 2;
+          const imgY = y - drawH;
+          pageCourante().push(
+            `q ${drawW.toFixed(1)} 0 0 ${drawH.toFixed(1)} ${imgX.toFixed(1)} ${imgY.toFixed(1)} cm ${nom} Do Q`,
+          );
+          y -= drawH + 12;
+          break;
+        }
+      }
+    };
+
+    cdc.sections.forEach((sec, si) => {
+      ecrireH1Cdc(si + 1, sec.titre);
+      sec.blocs.forEach(ecrireBlocCdc);
+      (sec.sousSections ?? []).forEach((ss, ssi) => {
+        ecrireH2Cdc(`${si + 1}.${ssi + 1}. ${ss.titre}`);
+        ss.blocs.forEach(ecrireBlocCdc);
       });
     });
 
-    // 7. Annexes
-    ecrireH1Cdc(7, "Annexes");
-    ecrireH2Cdc("7.1. Annexe 1 : Schéma générique.");
-    if (cdc.annexeSchemaDescription) {
-      ecrireParagrapheCdc(cdc.annexeSchemaDescription);
-    } else if (!imSchema) {
-      ecrireParagrapheCdc("—");
-    }
-    if (imSchema && schemaImg) {
-      const maxW = 420;
-      const maxH = 260;
-      const ratio = schemaImg.width / Math.max(1, schemaImg.height);
-      let drawW = maxW;
-      let drawH = drawW / ratio;
-      if (drawH > maxH) {
-        drawH = maxH;
-        drawW = drawH * ratio;
-      }
-      assurerEspaceCdc(drawH + 14);
-      const imgX = M_H + (CDC_W - drawW) / 2;
-      const imgY = y - drawH;
-      pageCourante().push(
-        `q ${drawW.toFixed(1)} 0 0 ${drawH.toFixed(1)} ${imgX.toFixed(1)} ${imgY.toFixed(1)} cm ${imSchema} Do Q`,
-      );
-      y -= drawH + 12;
-    }
-
-    ecrireH2Cdc("7.2. Annexe 2 : Planning prévisionnel");
-    if (cdc.annexePlanningPhases.length > 0) {
-      for (const ph of cdc.annexePlanningPhases) {
-        ecrireParagrapheCdc(`${ph.titre}${ph.titre ? " : " : ""}${ph.description}`, 8, 84);
-      }
-    } else {
-      ecrireParagrapheCdc("—");
-    }
-
     // Signatures (par rangées de 3 colonnes max, solidaires sur la même page)
-    const signatairesPdf =
-      cdc.signataires && cdc.signataires.length > 0 ? cdc.signataires : cfg.signatairesParDefaut;
+    const signatairesPdf = cdc.signataires.length > 0 ? cdc.signataires : cfg.signatairesParDefaut;
     const rangeesSignataires: (typeof signatairesPdf[number])[][] = [];
     for (let i = 0; i < signatairesPdf.length; i += 3) {
       rangeesSignataires.push(signatairesPdf.slice(i, i + 3));
@@ -729,7 +753,7 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
     }, 45);
     assurerEspaceCdc(Math.min(maxLignesBlocSign, 240));
     y -= 14;
-    texte(M_H, y, CONFIG_ORGANISATION.cdc.mentionApprobation, 10.5, "gras", NOIR);
+    texte(M_H, y, cdc.mentionApprobation, 10.5, "gras", NOIR);
     y -= 24;
 
     for (const row of rangeesSignataires) {
@@ -790,6 +814,19 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
     const mentionPage = `Le présent document comprend ${totalCdc} pages, y compris celle-ci, numérotées de 1 à ${totalCdc}.`;
     const mw = largeurApproxWinAnsi(mentionPage, 9.5);
     pages[0]!.push(texteCmd(M_H + (CDC_W - mw) / 2, mentionCoverY, mentionPage, 9.5, "italique", GRIS_TEXTE));
+  } else if (estFdp && doc.fdpOfficiel) {
+    dessinerFdpPdf(
+      {
+        texte: (x, py, str, taille, style, rgb) => texte(x, py, str, taille, style, rgb),
+        rect,
+        cmd: (c) => pageCourante().push(c),
+        image: (nom, img) => enregistrerImagePdf(nom, img.data, img.width, img.height),
+        largeur: largeurApproxWinAnsi,
+        decouper: decouperLignes,
+      },
+      doc.fdpOfficiel,
+      H,
+    );
   } else {
     // En-tête bleu ardoise sobre (autres documents)
     const headerH = 74;
@@ -900,7 +937,9 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
   // En-tête / Pied de page sur chaque page
   const totalPages = pages.length;
   pages.forEach((cmds, idx) => {
-    if (estStb) {
+    if (estFdp) {
+      // La fiche produit tient sur une page et porte sa propre mention de mise à jour.
+    } else if (estStb) {
       const mention = cfg.identite.mentionDiffusion;
       const mentionW = largeurApproxWinAnsi(mention, 9.5);
       const mentionX = (W - mentionW) / 2;
@@ -909,14 +948,14 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
       const pagination = `${idx + 1}/${totalPages}`;
       const pagW = largeurApproxWinAnsi(pagination, 9.5);
       cmds.push(texteCmd(W - M - pagW, 22, pagination, 9.5, "normal", "0 0 0"));
-    } else if (estCdc) {
+    } else if (contractuel) {
       const M_H = 48;
       const CDC_W = W - 2 * M_H;
       cmds.push(rectCmd(M_H, H - 44, CDC_W, 22, "1 1 1", "1 0.259 0.055", 0.75));
       const mention = cfg.identite.mentionDiffusion;
       const mW = largeurApproxWinAnsi(mention, 13);
       cmds.push(texteCmd(M_H + (CDC_W - mW) / 2, H - 37.5, mention, 13, "gras", "0.788 0.129 0.118"));
-      cmds.push(texteCmd(M_H, 26, cfg.identite.piedDePageCellule, 8.5, "normal", "0.25 0.30 0.38"));
+      cmds.push(texteCmd(M_H, 26, contractuel.piedDePage || cfg.identite.piedDePageCellule, 8.5, "normal", "0.25 0.30 0.38"));
       const pagCdc = `Page ${idx + 1} sur ${totalPages}`;
       const pW = largeurApproxWinAnsi(pagCdc, 8.5);
       cmds.push(texteCmd(M_H + CDC_W - pW, 26, pagCdc, 8.5, "normal", "0.25 0.30 0.38"));

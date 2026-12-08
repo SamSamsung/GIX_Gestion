@@ -7,6 +7,7 @@ import { CONFIG_ORGANISATION, obtenirConfigCellule } from "@/config/organisation
 import type { DocumentModele, DonneesDocumentCDC, DonneesDocumentSTB } from "@/lib/documents/types";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { FeuilleContractuelleOfficielle, FeuilleFdpOfficielle } from "./feuilles-officielles";
 
 function lignesPuces(texte: string): string[] {
   const propre = texte.replaceAll("\r\n", "\n").trim();
@@ -418,7 +419,8 @@ export function ApercuDocument({
 
   const cfg = obtenirConfigCellule(doc.celluleId);
   const estStbOfficiel = Boolean(doc.stbOfficiel);
-  const estOfficiel = estStbOfficiel || Boolean(doc.cdcOfficiel);
+  const estOfficiel =
+    estStbOfficiel || Boolean(doc.cdcOfficiel) || Boolean(doc.contractuel) || Boolean(doc.fdpOfficiel);
   const formatLibreOffice = estStbOfficiel ? "ods" : "odt";
 
   const telecharger = async (format: "pdf" | "odt" | "ods") => {
@@ -498,6 +500,10 @@ export function ApercuDocument({
         <FeuilleStbOfficielle stb={doc.stbOfficiel} celluleId={doc.celluleId} />
       ) : doc.cdcOfficiel ? (
         <FeuilleCdcOfficielle cdc={doc.cdcOfficiel} celluleId={doc.celluleId} />
+      ) : doc.contractuel ? (
+        <FeuilleContractuelleOfficielle doc={doc.contractuel} celluleId={doc.celluleId} />
+      ) : doc.fdpOfficiel ? (
+        <FeuilleFdpOfficielle fdp={doc.fdpOfficiel} />
       ) : (
         <div className="overflow-hidden rounded-lg border bg-white text-slate-900 shadow-xs">
           <div className="bg-[#2a5482] px-5 py-4 text-white">
