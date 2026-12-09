@@ -330,10 +330,142 @@ export function verifierCctpSoumettable(cctp: Pick<ContenuCCTP, "objet" | "rubri
 export interface DonneesCCAP {
   redigeParId: Id | null;
   redigeLe: DateHeureISO | null;
+  /** Champs libres de l'ancien formulaire (conservés pour les dossiers existants). */
   clausesAdministratives: string;
   penalitesRetard: string;
   modalitesPaiement: string;
   garantiesAssurances: string;
+  /** Saisies de la SA dans le CCAP valant acte d'engagement ; absent tant que le formulaire n'a pas été enregistré. */
+  redaction?: ContenuCCAP;
+}
+
+/** Choix « non / oui » d'une case à cocher de l'article 24 (null = non renseigné). */
+export type ChoixOuiNonCCAP = "oui" | "non" | null;
+
+/** Listes à puces du CCAP : une ligne par puce ; vide = liste par défaut (CCTP ou modèle). */
+export type CleListeCCAP = "prestations" | "resultats" | "cessionDroits" | "documentsTechniques" | "defautsCouverts";
+
+export interface LigneEcheancierCCAP {
+  id: Id;
+  libelle: string;
+  /** Montant HT en euros, tel que saisi (« 15 750,00 »). */
+  montantHT: string;
+}
+
+export interface LigneLibreCCAP {
+  id: Id;
+  a: string;
+  b: string;
+}
+
+/**
+ * Contenu du CCAP saisi par la SA. Règle commune aux documents : un champ vide reprend la valeur
+ * automatique (CCTP, marché, projet, configuration) ; un champ rempli la remplace.
+ */
+export interface ContenuCCAP {
+  // Couverture & annexes
+  titreProjet: string;
+  numeroMarche: string;
+  titulaireSociete: string;
+  devisNumero: string;
+  devisDate: string;
+  annexesSupplementaires: LigneLibreCCAP[];
+  // 3. Facturation
+  siret: string;
+  codeServiceChorus: string;
+  numeroEngagement: string;
+  emailFactures: string;
+  // 4. Documents contractuels
+  documentsReference: string;
+  ndaNumero: string;
+  ndaDate: string;
+  // 5. Définitions (vide = sigles et termes du CCTP)
+  definitions: LigneLibreCCAP[];
+  designationFournitures: string;
+  // 6. Objet et montant
+  designationProjet: string;
+  beneficiaire: string;
+  montantHT: string;
+  montantTTC: string;
+  // 7. Durée et jalons (une ligne par jalon)
+  dureeMois: string;
+  jalons: string;
+  // 8. Paiement
+  echeancier: LigneEcheancierCCAP[];
+  delaiPaiementJours: string;
+  // 9. Livraison
+  livraisonDestinataire: string;
+  livraisonAdresse: string;
+  // 11.3 Documentation
+  documentsTechniquesProjet: string;
+  // 15. Garantie
+  garantieMois: string;
+  delaiPriseEnChargeJours: string;
+  delaiReparationJours: string;
+  // 16. Pénalités
+  penaliteTauxJour: string;
+  penalitePlafond: string;
+  delaiObservationsJours: string;
+  tableauLibre: LigneLibreCCAP[];
+  // 21. Nantissement
+  nantissementContact: string;
+  nantissementCourriel: string;
+  // 24. Engagement et signatures
+  avance: ChoixOuiNonCCAP;
+  reconduction: ChoixOuiNonCCAP;
+  titulaireSignataire: string;
+  titulaireFonction: string;
+  lieuDateTitulaire: string;
+  lieuDateRPA: string;
+  // Listes à puces
+  listes: Partial<Record<CleListeCCAP, string>>;
+}
+
+export function creerContenuCCAPVide(): ContenuCCAP {
+  return {
+    titreProjet: "",
+    numeroMarche: "",
+    titulaireSociete: "",
+    devisNumero: "",
+    devisDate: "",
+    annexesSupplementaires: [],
+    siret: "",
+    codeServiceChorus: "",
+    numeroEngagement: "",
+    emailFactures: "",
+    documentsReference: "",
+    ndaNumero: "",
+    ndaDate: "",
+    definitions: [],
+    designationFournitures: "",
+    designationProjet: "",
+    beneficiaire: "",
+    montantHT: "",
+    montantTTC: "",
+    dureeMois: "",
+    jalons: "",
+    echeancier: [],
+    delaiPaiementJours: "",
+    livraisonDestinataire: "",
+    livraisonAdresse: "",
+    documentsTechniquesProjet: "",
+    garantieMois: "",
+    delaiPriseEnChargeJours: "",
+    delaiReparationJours: "",
+    penaliteTauxJour: "",
+    penalitePlafond: "",
+    delaiObservationsJours: "",
+    tableauLibre: [],
+    nantissementContact: "",
+    nantissementCourriel: "",
+    avance: null,
+    reconduction: null,
+    titulaireSignataire: "",
+    titulaireFonction: "",
+    lieuDateTitulaire: "",
+    lieuDateRPA: "",
+    listes: {},
+  };
 }
 
 export interface DonneesMarche {

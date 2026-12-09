@@ -9,6 +9,7 @@ import type {
   DonneesDocumentContractuel,
   DonneesDocumentSTB,
 } from "@/lib/documents/types";
+import { MARGES_CCAP_PDF, dessinerCcapPdf, hexVersRgbCcap, largeurHelvetica } from "./generer-ccap-pdf";
 import { dessinerFdpPdf } from "./generer-fdp-pdf";
 import { dessinerFePdf } from "./generer-fe-pdf";
 import { dessinerPePdf, dessinerRePdf, type ToilePdfMulti } from "./generer-pe-pdf";
@@ -208,6 +209,7 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
   const estPe = !estStb && !estCdc && !estFdp && Boolean(doc.peOfficiel);
   const estFe = !estStb && !estCdc && !estFdp && !estPe && Boolean(doc.feOfficiel);
   const estRe = !estStb && !estCdc && !estFdp && !estPe && !estFe && Boolean(doc.reOfficiel);
+  const estCcap = !estStb && !estCdc && !estFdp && !estPe && !estFe && !estRe && Boolean(doc.ccapOfficiel);
 
   const imagesPdf: ImagePdf[] = [];
   const enregistrerImagePdf = (nom: string, data: Buffer, width: number, height: number) => {
@@ -832,7 +834,7 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
       doc.fdpOfficiel,
       H,
     );
-  } else if ((estPe && doc.peOfficiel) || (estFe && doc.feOfficiel) || (estRe && doc.reOfficiel)) {
+  } else if ((estPe && doc.peOfficiel) || (estFe && doc.feOfficiel) || (estRe && doc.reOfficiel) || (estCcap && doc.ccapOfficiel)) {
     const toileMulti: ToilePdfMulti = {
       W,
       H,
@@ -857,6 +859,8 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
       dessinerFePdf(toileMulti, doc.feOfficiel, doc.celluleId);
     } else if (estRe && doc.reOfficiel) {
       dessinerRePdf(toileMulti, doc.reOfficiel, doc.celluleId);
+    } else if (estCcap && doc.ccapOfficiel) {
+      dessinerCcapPdf(toileMulti, doc.ccapOfficiel);
     }
   } else {
     // En-tête bleu ardoise sobre (autres documents)
@@ -968,7 +972,23 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
   // En-tête / Pied de page sur chaque page
   const totalPages = pages.length;
   pages.forEach((cmds, idx) => {
-    if (estFdp) {
+    if (estCcap && doc.ccapOfficiel) {
+      // Pied du modèle CCAP : « Marché n° … Cahier des clauses… » en bleu, pagination blanche sur pavé bleu
+      const cc = CONFIG_ORGANISATION.ccap;
+      const bleuCcap = hexVersRgbCcap(cc.couleurs.bleu);
+      const G = MARGES_CCAP_PDF.gauche;
+      const yPied = 26;
+      cmds.push(`q ${bleuCcap} RG 0.4 w ${G} ${yPied + 14} m ${W - MARGES_CCAP_PDF.droite} ${yPied + 14} l S Q`);
+      cmds.push(texteCmd(G, yPied, "Marché n°", 6.5, "normal", bleuCcap));
+      const xNum = G + largeurHelvetica("Marché n°", 6.5);
+      cmds.push(texteCmd(xNum, yPied, doc.ccapOfficiel.numeroMarche, 6.5, "gras", bleuCcap));
+      cmds.push(texteCmd(G + 215, yPied, cc.titre, 6.5, "normal", bleuCcap));
+      const pag = `${idx + 1} / ${totalPages}`;
+      const boiteW = 62;
+      const bx = W - MARGES_CCAP_PDF.droite - boiteW;
+      cmds.push(rectCmd(bx, yPied - 4, boiteW, 12, bleuCcap));
+      cmds.push(texteCmd(bx + (boiteW - largeurHelvetica(pag, 6.5)) / 2, yPied, pag, 6.5, "normal", "1 1 1"));
+    } else if (estFdp) {
       // La fiche produit tient sur une page et porte sa propre mention de mise à jour.
     } else if (estPe || estRe) {
       // Page 1 (couverture) sans en-tête/pied ; pages suivantes alignées sur PE_Modele_BOULANGIX.odt

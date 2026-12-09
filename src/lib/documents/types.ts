@@ -100,6 +100,54 @@ export interface DonneesDocumentContractuel {
   piedDePage?: string;
 }
 
+/** Fragment de texte du CCAP ; `manquant` = valeur à compléter (surlignée en jaune comme dans le modèle). */
+export interface SegmentCCAP {
+  t: string;
+  manquant?: boolean;
+  gras?: boolean;
+  italique?: boolean;
+}
+
+export type BlocCCAP =
+  | { type: "p"; segments: SegmentCCAP[]; retrait?: boolean; italique?: boolean }
+  | { type: "puces"; items: SegmentCCAP[][] }
+  | { type: "numeros"; items: SegmentCCAP[][] }
+  /** Tableau à bordures fines ; `largeurs` en fractions (somme = 1) ; `alignDroite` = index des colonnes alignées à droite. */
+  | {
+      type: "tableau";
+      entetes: string[] | null;
+      largeurs: number[];
+      lignes: string[][];
+      alignDroite?: number[];
+      derniereLigneGras?: boolean;
+    }
+  /** Ligne « non ☐  oui ☐ » de l'article 24. */
+  | { type: "cases"; valeur: "oui" | "non" | null };
+
+export interface SousArticleCCAP {
+  numero: string;
+  titre: string;
+  blocs: BlocCCAP[];
+}
+
+export interface ArticleCCAP {
+  numero: number;
+  /** Identifiant d'ancre pour l'aperçu (« art-6 »). */
+  id: string;
+  titre: string;
+  blocs: BlocCCAP[];
+  sousArticles: SousArticleCCAP[];
+}
+
+/** CCAP valant acte d'engagement résolu (`CCAP_VALANT_BOULANGIX.odt`), rendu à l'identique en aperçu, ODT et PDF. */
+export interface DonneesDocumentCCAP {
+  numeroMarche: string;
+  titreProjet: string;
+  procedurePassation: string;
+  annexes: { intitule: string; libelle: SegmentCCAP[] }[];
+  articles: ArticleCCAP[];
+}
+
 /** Note d'évaluation affichée en étoiles (0 à 5) dans la Fiche Descriptive Produit. */
 export interface EvaluationFdp {
   critere: string;
@@ -319,4 +367,5 @@ export interface DocumentModele {
   peOfficiel?: DonneesDocumentPE;
   feOfficiel?: DonneesDocumentFE;
   reOfficiel?: DonneesDocumentRE;
+  ccapOfficiel?: DonneesDocumentCCAP;
 }

@@ -27,7 +27,8 @@ import { formaterDate, formaterMontant } from "@/lib/utils";
 import { contractuelDepuisCctp } from "./contractuel";
 import { LIBELLE_STATUT_FDP, compterCadresRenseignes, resoudreFicheProduit } from "./fiche-produit";
 import { formaterNoteRE, resoudreRapportEssai } from "./rapport-evaluation";
-import type { BlocContractuel, DocumentModele, DonneesDocumentFE, DonneesDocumentPE } from "./types";
+import { resoudreCCAP, texteSegments } from "./ccap";
+import type { BlocCCAP, BlocContractuel, DocumentModele, DonneesDocumentFE, DonneesDocumentPE } from "./types";
 
 const v = (s: string | null | undefined, defaut = "Non renseigné") => (s && s.trim() ? s.trim() : defaut);
 const LIBELLE_CDC: Record<DossierParcours["cdc"]["statut"], string> = {
@@ -316,16 +317,31 @@ export function construireDocumentCCAP(
   parcours: DossierParcours,
 ): DocumentModele {
   const cfg = obtenirConfigCellule(ctx.celluleId);
-  const { ccap, marche, statutAdmin } = parcours;
+  const { marche, statutAdmin } = parcours;
   const nonRetour = estPointNonRetourFinancement(parcours);
+  const ccap = resoudreCCAP({ projetNom: ctx.projetNom, projetCode: ctx.projetCode, parcours });
+  const texteBlocCcap = (b: BlocCCAP): string => {
+    switch (b.type) {
+      case "p":
+        return texteSegments(b.segments);
+      case "puces":
+      case "numeros":
+        return b.items.map((i) => `• ${texteSegments(i)}`).join("\n");
+      case "tableau":
+        return b.lignes.filter((l) => l.some(Boolean)).map((l) => l.join(" | ")).join("\n");
+      case "cases":
+        return b.valeur === "oui" ? "☒ Oui ☐ Non" : b.valeur === "non" ? "☐ Oui ☒ Non" : "☐ Oui ☐ Non";
+    }
+  };
   return {
     type: TypeDocumentGenere.CCAP,
     celluleId: ctx.celluleId,
-    titre: "Cahier des Clauses Administratives Particulières (CCAP)",
+    titre: CONFIG_ORGANISATION.ccap.titre,
     sousTitre: `${ctx.projetCode} — ${ctx.projetNom}`,
-    reference: marche.referenceMarche || `CCAP-${ctx.projetCode}`,
+    reference: ccap.numeroMarche,
     dateGeneration: aujourdhuiISO(),
     badgeStatut: LIBELLE_STATUT_ADMIN[statutAdmin],
+    ccapOfficiel: ccap,
     avertissement: nonRetour
       ? {
           variante: "succes",
@@ -335,29 +351,17 @@ export function construireDocumentCCAP(
       : undefined,
     metadonnees: [
       { label: "Projet", valeur: `${ctx.projetCode} · ${ctx.projetNom}` },
-      { label: "Cellule bénéficiaire", valeur: ctx.celluleNom },
-      { label: "Référence marché", valeur: v(marche.referenceMarche, "En attente de dépôt") },
-      { label: "Date de dépôt du marché", valeur: marche.dateDepot ? formaterDate(marche.dateDepot) : "Non déposé" },
-      {
-        label: "Montant engagé",
-        valeur: marche.montantEngageCentimes !== null ? formaterMontant(marche.montantEngageCentimes) : "Non chiffré",
-      },
+      { label: "Marché n°", valeur: ccap.numeroMarche },
+      { label: "Procédure", valeur: ccap.procedurePassation },
       { label: "Statut juridique", valeur: nonRetour ? "Acte d'engagement signé" : "En préparation / validation" },
     ],
-    sections: [
-      {
-        titre: "1. Clauses administratives générales",
-        paragraphes: [v(ccap.clausesAdministratives)],
-      },
-      {
-        titre: "2. Conditions financières, pénalités et garanties",
-        champs: [
-          { label: "Modalités de paiement", valeur: v(ccap.modalitesPaiement) },
-          { label: "Pénalités de retard", valeur: v(ccap.penalitesRetard) },
-          { label: "Garanties et assurances", valeur: v(ccap.garantiesAssurances) },
-        ],
-      },
-    ],
+    sections: ccap.articles.map((a) => ({
+      titre: `Article ${a.numero}. ${a.titre}`,
+      paragraphes: [
+        ...a.blocs.map(texteBlocCcap),
+        ...a.sousArticles.flatMap((s) => [`${s.numero} – ${s.titre}`, ...s.blocs.map(texteBlocCcap)]),
+      ].filter(Boolean),
+    })),
     piedDePage: `${cfg.identite.nomApplication} · ${ctx.projetCode} · CCAP`,
   };
 }

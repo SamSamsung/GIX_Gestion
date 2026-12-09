@@ -25,6 +25,7 @@ import {
   type CritereTestObjectif,
   type DonneesFicheDescriptive,
   type DelaiSTB,
+  type ContenuCCAP,
   type ContenuRapportEssai,
   type DossierParcours,
   type Id,
@@ -868,6 +869,7 @@ export async function enregistrerCCAPParSA(
     penalitesRetard: string;
     modalitesPaiement: string;
     garantiesAssurances: string;
+    redaction?: ContenuCCAP;
   },
 ) {
   const projet = await chargerProjet(projetId);
@@ -881,7 +883,7 @@ export async function enregistrerCCAPParSA(
   ) {
     throw new RegleMetierError("Le CCTP doit d'abord être validé par la SA avant de rédiger le CCAP.");
   }
-  if (d.clausesAdministratives.trim().length < 10) {
+  if (!d.redaction && d.clausesAdministratives.trim().length < 10) {
     throw new RegleMetierError("Renseignez les clauses administratives du CCAP (au moins 10 caractères).");
   }
 
@@ -894,6 +896,7 @@ export async function enregistrerCCAPParSA(
       penalitesRetard: d.penalitesRetard.trim(),
       modalitesPaiement: d.modalitesPaiement.trim(),
       garantiesAssurances: d.garantiesAssurances.trim(),
+      redaction: d.redaction ?? parcours.ccap.redaction,
     },
   });
 

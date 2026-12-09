@@ -8,6 +8,7 @@ import type { DocumentModele, DonneesDocumentCDC, DonneesDocumentSTB } from "@/l
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
+  FeuilleCcapOfficielle,
   FeuilleContractuelleOfficielle,
   FeuilleFdpOfficielle,
   FeuilleFeOfficielle,
@@ -531,7 +532,8 @@ export function ApercuDocument({
     Boolean(doc.contractuel) ||
     Boolean(doc.fdpOfficiel) ||
     Boolean(doc.peOfficiel) ||
-    Boolean(doc.reOfficiel);
+    Boolean(doc.reOfficiel) ||
+    Boolean(doc.ccapOfficiel);
   const formatLibreOffice = estOdsOfficiel ? "ods" : "odt";
 
   const telecharger = async (format: "pdf" | "odt" | "ods") => {
@@ -621,6 +623,8 @@ export function ApercuDocument({
         <FeuilleContractuelleOfficielle doc={doc.contractuel} celluleId={doc.celluleId} />
       ) : doc.fdpOfficiel ? (
         <FeuilleFdpOfficielle fdp={doc.fdpOfficiel} />
+      ) : doc.ccapOfficiel ? (
+        <FeuilleCcapOfficielle ccap={doc.ccapOfficiel} />
       ) : doc.reOfficiel ? (
         <FeuilleReOfficielle re={doc.reOfficiel} celluleId={doc.celluleId} />
       ) : doc.peOfficiel ? (

@@ -4,12 +4,15 @@ import { Star, StarHalf } from "lucide-react";
 import { CONFIG_ORGANISATION, obtenirConfigCellule } from "@/config/organisation";
 import { entreesSommaire } from "@/lib/documents/contractuel";
 import type {
+  BlocCCAP,
   BlocContractuel,
+  DonneesDocumentCCAP,
   DonneesDocumentContractuel,
   DonneesDocumentFDP,
   DonneesDocumentFE,
   DonneesDocumentPE,
   DonneesDocumentRE,
+  SegmentCCAP,
 } from "@/lib/documents/types";
 import { formaterNoteRE, symboleComparatif } from "@/lib/documents/rapport-evaluation";
 import { cn } from "@/lib/utils";
@@ -1476,6 +1479,228 @@ export function FeuilleReOfficielle({ re, celluleId }: { re: DonneesDocumentRE; 
           <p className="whitespace-pre-line">{re.annexesTexte || "\u00A0"}</p>
         </section>,
       )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// CCAP valant acte d'engagement
+// ---------------------------------------------------------------------------------------------
+
+const CCAP = CONFIG_ORGANISATION.ccap;
+
+function SegmentsCcap({ segments }: { segments: SegmentCCAP[] }) {
+  return (
+    <>
+      {segments.map((s, i) => (
+        <span
+          key={i}
+          className={cn(s.gras && "font-bold", s.italique && "italic")}
+          style={s.manquant ? { backgroundColor: CCAP.couleurs.aCompleter } : undefined}
+        >
+          {s.t}
+        </span>
+      ))}
+    </>
+  );
+}
+
+function BlocCcap({ bloc }: { bloc: BlocCCAP }) {
+  switch (bloc.type) {
+    case "p":
+      return (
+        <p className={cn("text-justify", bloc.retrait && "pl-8", bloc.italique && "italic")}>
+          <SegmentsCcap segments={bloc.segments} />
+        </p>
+      );
+    case "puces":
+      return (
+        <ul className="list-disc space-y-0.5 pl-9">
+          {bloc.items.map((it, i) => (
+            <li key={i} className="text-justify">
+              <SegmentsCcap segments={it} />
+            </li>
+          ))}
+        </ul>
+      );
+    case "numeros":
+      return (
+        <ol className="list-decimal space-y-0.5 pl-9">
+          {bloc.items.map((it, i) => (
+            <li key={i} className="text-justify">
+              <SegmentsCcap segments={it} />
+            </li>
+          ))}
+        </ol>
+      );
+    case "tableau":
+      return (
+        <table className="w-full border-collapse text-[11px]">
+          {bloc.entetes && (
+            <thead>
+              <tr>
+                {bloc.entetes.map((e, i) => (
+                  <th
+                    key={i}
+                    className="border border-black px-2 py-1 text-left font-bold"
+                    style={{ width: `${(bloc.largeurs[i] ?? 0) * 100}%` }}
+                  >
+                    {e}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+          )}
+          <tbody>
+            {bloc.lignes.map((l, li) => (
+              <tr key={li} className={cn(bloc.derniereLigneGras && li === bloc.lignes.length - 1 && "font-bold")}>
+                {l.map((c, ci) => (
+                  <td
+                    key={ci}
+                    className={cn("h-5 border border-black px-2 py-0.5", bloc.alignDroite?.includes(ci) && "text-right")}
+                    style={!bloc.entetes ? { width: `${(bloc.largeurs[ci] ?? 0) * 100}%` } : undefined}
+                  >
+                    {c}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      );
+    case "cases":
+      return (
+        <div className="flex flex-col gap-0.5 pl-8">
+          <span>{bloc.valeur === "non" ? "☒" : "☐"} NON</span>
+          <span>{bloc.valeur === "oui" ? "☒" : "☐"} OUI</span>
+        </div>
+      );
+  }
+}
+
+function PiedPageCcap({ numero, num }: { numero: string; num?: number }) {
+  return (
+    <div className="mt-8 flex items-end justify-between gap-4 border-t pt-2 text-[9px]" style={{ color: CCAP.couleurs.bleu }}>
+      <span>
+        Marché n°<span className="font-bold">{numero}</span>
+      </span>
+      <span>{CCAP.titre}</span>
+      <span className="min-w-12 px-3 py-0.5 text-center text-white" style={{ backgroundColor: CCAP.couleurs.bleu }}>
+        {num ?? "…"}
+      </span>
+    </div>
+  );
+}
+
+export function FeuilleCcapOfficielle({ ccap }: { ccap: DonneesDocumentCCAP }) {
+  const bleu = CCAP.couleurs.bleu;
+  const annexes = [...ccap.annexes];
+  while (annexes.length < 5) annexes.push({ intitule: "", libelle: [] });
+
+  return (
+    <div className="mx-auto flex max-w-[760px] flex-col gap-6 font-sans text-[11px] leading-[1.45] text-black">
+      {/* Page 1 : couverture */}
+      <div data-section="couverture" className="flex min-h-[900px] flex-col justify-between border border-slate-300 bg-white px-10 py-8 shadow-xs">
+        <div className="flex flex-col gap-8">
+          <div className="flex items-start justify-between">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={CCAP.logoWeb} alt={CCAP.logoAlt} className="h-20 w-auto object-contain" />
+            <div className="text-right text-[10px]">
+              <p className="mb-3 font-bold" style={{ color: CCAP.couleurs.organisme }}>
+                {CCAP.entete.organisme}
+              </p>
+              {CCAP.entete.lignes.map((l) => (
+                <p key={l}>{l}</p>
+              ))}
+            </div>
+          </div>
+          <p className="mt-6 text-center text-[20px] font-bold">{ccap.titreProjet}</p>
+          <div className="px-4 py-8 text-center text-[16px] font-bold text-white" style={{ backgroundColor: bleu }}>
+            {CCAP.titreCouverture.map((l) => (
+              <p key={l}>{l}</p>
+            ))}
+          </div>
+          <div className="grid grid-cols-[30%_1fr] text-[10.5px]">
+            <div className="py-3 pr-3 text-right text-white" style={{ backgroundColor: bleu }}>
+              <p>Marché n°</p>
+              <p>Procédure de passation</p>
+            </div>
+            <div className="py-3 pl-3">
+              <p className="font-bold" style={{ color: bleu }}>
+                {ccap.numeroMarche}
+              </p>
+              <p className="text-justify" style={{ color: CCAP.couleurs.procedure }}>
+                {ccap.procedurePassation}
+              </p>
+            </div>
+          </div>
+          <div data-section="annexes">
+            <p className="mb-2">
+              Le présent CCAP comporte les {ccap.annexes.length} annexe{ccap.annexes.length > 1 ? "s" : ""} suivante
+              {ccap.annexes.length > 1 ? "s" : ""} :
+            </p>
+            <table className="mx-6 w-[calc(100%-3rem)] border-collapse">
+              <tbody>
+                {annexes.map((a, i) => (
+                  <tr key={i}>
+                    <td className="h-5 w-[18%] border border-black px-2 py-0.5">{a.intitule}</td>
+                    <td className="border border-black px-2 py-0.5">
+                      <SegmentsCcap segments={a.libelle} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <PiedPageCcap numero={ccap.numeroMarche} num={1} />
+      </div>
+
+      {/* Page 2 : sommaire */}
+      <div data-section="sommaire" className="flex flex-col justify-between border border-slate-300 bg-white px-10 py-8 shadow-xs">
+        <div>
+          <p className="mb-5 text-[16px] font-bold">SOMMAIRE</p>
+          <ul className="space-y-1">
+            {ccap.articles.map((a) => (
+              <li key={a.id} className="flex items-baseline gap-1">
+                <span className="shrink-0">
+                  ARTICLE {a.numero}. {a.titre}
+                </span>
+                <span className="flex-1 border-b border-dotted border-slate-500" />
+              </li>
+            ))}
+          </ul>
+        </div>
+        <PiedPageCcap numero={ccap.numeroMarche} num={2} />
+      </div>
+
+      {/* Corps : 24 articles */}
+      <div className="flex flex-col border border-slate-300 bg-white px-10 py-8 shadow-xs">
+        <div className="flex flex-col gap-2">
+          {ccap.articles.map((a) => (
+            <section key={a.id} data-section={a.id} className="flex flex-col gap-2 pt-4">
+              <h4 className="flex gap-4 text-[14px] font-bold" style={{ color: bleu }}>
+                <span className="shrink-0">ARTICLE {a.numero}.</span>
+                <span>{a.titre}</span>
+              </h4>
+              {a.blocs.map((b, i) => (
+                <BlocCcap key={i} bloc={b} />
+              ))}
+              {a.sousArticles.map((s) => (
+                <div key={s.numero} data-section={`${a.id}-${s.numero}`} className="flex flex-col gap-2">
+                  <p className="mt-1 pl-[1.2cm] text-[13px]">
+                    {s.numero} - {s.titre}
+                  </p>
+                  {s.blocs.map((b, i) => (
+                    <BlocCcap key={i} bloc={b} />
+                  ))}
+                </div>
+              ))}
+            </section>
+          ))}
+        </div>
+        <PiedPageCcap numero={ccap.numeroMarche} />
+      </div>
     </div>
   );
 }

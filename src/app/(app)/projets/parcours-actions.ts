@@ -364,11 +364,65 @@ export async function actionRelireCCTP(
   return res;
 }
 
+const texteCcap = (max = 400) => z.string().max(max).default("");
+const ligneLibreCcap = z.object({ id: z.string().max(60), a: z.string().max(600), b: z.string().max(600) });
+const choixCcap = z.enum(["oui", "non"]).nullable().default(null);
+const schemaRedactionCcap = z.object({
+  titreProjet: texteCcap(),
+  numeroMarche: texteCcap(120),
+  titulaireSociete: texteCcap(),
+  devisNumero: texteCcap(120),
+  devisDate: texteCcap(60),
+  annexesSupplementaires: z.array(ligneLibreCcap).max(20).default([]),
+  siret: texteCcap(60),
+  codeServiceChorus: texteCcap(60),
+  numeroEngagement: texteCcap(60),
+  emailFactures: texteCcap(200),
+  documentsReference: texteCcap(2000),
+  ndaNumero: texteCcap(60),
+  ndaDate: texteCcap(60),
+  definitions: z.array(ligneLibreCcap).max(60).default([]),
+  designationFournitures: texteCcap(),
+  designationProjet: texteCcap(),
+  beneficiaire: texteCcap(),
+  montantHT: texteCcap(40),
+  montantTTC: texteCcap(40),
+  dureeMois: texteCcap(10),
+  jalons: texteCcap(4000),
+  echeancier: z
+    .array(z.object({ id: z.string().max(60), libelle: z.string().max(300), montantHT: z.string().max(40) }))
+    .max(30)
+    .default([]),
+  delaiPaiementJours: texteCcap(10),
+  livraisonDestinataire: texteCcap(),
+  livraisonAdresse: texteCcap(1000),
+  documentsTechniquesProjet: texteCcap(600),
+  garantieMois: texteCcap(10),
+  delaiPriseEnChargeJours: texteCcap(10),
+  delaiReparationJours: texteCcap(10),
+  penaliteTauxJour: texteCcap(10),
+  penalitePlafond: texteCcap(10),
+  delaiObservationsJours: texteCcap(10),
+  tableauLibre: z.array(ligneLibreCcap).max(60).default([]),
+  nantissementContact: texteCcap(1000),
+  nantissementCourriel: texteCcap(200),
+  avance: choixCcap,
+  reconduction: choixCcap,
+  titulaireSignataire: texteCcap(),
+  titulaireFonction: texteCcap(),
+  lieuDateTitulaire: texteCcap(),
+  lieuDateRPA: texteCcap(),
+  listes: z
+    .partialRecord(z.enum(["prestations", "resultats", "cessionDroits", "documentsTechniques", "defautsCouverts"]), z.string().max(6000))
+    .default({}),
+});
+
 const schemaCCAP = z.object({
-  clausesAdministratives: z.string().trim().min(10, "Renseignez les clauses administratives (10 caractères min.).").max(6000),
-  penalitesRetard: z.string().trim().max(2000),
-  modalitesPaiement: z.string().trim().max(2000),
-  garantiesAssurances: z.string().trim().max(2000),
+  clausesAdministratives: z.string().trim().max(6000).default(""),
+  penalitesRetard: z.string().trim().max(2000).default(""),
+  modalitesPaiement: z.string().trim().max(2000).default(""),
+  garantiesAssurances: z.string().trim().max(2000).default(""),
+  redaction: schemaRedactionCcap.optional(),
 });
 
 export async function actionEnregistrerCCAP(projetId: string, input: z.input<typeof schemaCCAP>): Promise<EtatAction> {

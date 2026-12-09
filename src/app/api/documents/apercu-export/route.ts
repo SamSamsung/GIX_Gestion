@@ -275,6 +275,46 @@ const schemaFeOfficiel = z.object({
   ),
 });
 
+const schemaSegmentCcap = z.object({
+  t: z.string().max(4000),
+  manquant: z.boolean().optional(),
+  gras: z.boolean().optional(),
+  italique: z.boolean().optional(),
+});
+const schemaBlocCcap = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("p"), segments: z.array(schemaSegmentCcap).max(200), retrait: z.boolean().optional(), italique: z.boolean().optional() }),
+  z.object({ type: z.literal("puces"), items: z.array(z.array(schemaSegmentCcap).max(200)).max(200) }),
+  z.object({ type: z.literal("numeros"), items: z.array(z.array(schemaSegmentCcap).max(200)).max(200) }),
+  z.object({
+    type: z.literal("tableau"),
+    entetes: z.array(z.string().max(500)).max(10).nullable(),
+    largeurs: z.array(z.number()).max(10),
+    lignes: z.array(z.array(z.string().max(2000)).max(10)).max(200),
+    alignDroite: z.array(z.number()).max(10).optional(),
+    derniereLigneGras: z.boolean().optional(),
+  }),
+  z.object({ type: z.literal("cases"), valeur: z.enum(["oui", "non"]).nullable() }),
+]);
+const schemaCcapOfficiel = z.object({
+  numeroMarche: z.string().max(500),
+  titreProjet: z.string().max(1000),
+  procedurePassation: z.string().max(2000),
+  annexes: z.array(z.object({ intitule: z.string().max(200), libelle: z.array(schemaSegmentCcap).max(50) })).max(50),
+  articles: z
+    .array(
+      z.object({
+        numero: z.number(),
+        id: z.string().max(50),
+        titre: z.string().max(500),
+        blocs: z.array(schemaBlocCcap).max(200),
+        sousArticles: z
+          .array(z.object({ numero: z.string().max(20), titre: z.string().max(500), blocs: z.array(schemaBlocCcap).max(200) }))
+          .max(50),
+      }),
+    )
+    .max(60),
+});
+
 const schemaReOfficiel = z.object({
   nomProjet: z.string(),
   auteur: z.string(),
@@ -376,6 +416,7 @@ const schemaBody = z.object({
     peOfficiel: schemaPeOfficiel.optional(),
     feOfficiel: schemaFeOfficiel.optional(),
     reOfficiel: schemaReOfficiel.optional(),
+    ccapOfficiel: schemaCcapOfficiel.optional(),
   }),
 });
 

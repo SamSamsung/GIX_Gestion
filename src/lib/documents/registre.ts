@@ -96,7 +96,7 @@ export function construireRegistreDocuments(
     onglet: "/marche",
   });
 
-  const ccapRempli = ccap.clausesAdministratives.trim() !== "";
+  const ccapRempli = ccap.clausesAdministratives.trim() !== "" || Boolean(ccap.redaction);
   entrees.push({
     cle: TypeDocumentGenere.CCAP,
     branche: "Administratif",

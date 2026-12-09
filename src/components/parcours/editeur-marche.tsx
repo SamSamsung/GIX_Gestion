@@ -4,7 +4,9 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { AlertTriangle, Check, CheckCircle2, Clock, Download, Lock, RotateCcw, Save, Send, ShieldCheck } from "lucide-react";
 import type { EtatAction } from "@/lib/etat-action";
-import { LIBELLE_STATUT_ADMIN, StatutBrancheAdmin, type ContenuCCTP } from "@/domain";
+import { CONFIG_ORGANISATION } from "@/config/organisation";
+import { LIBELLE_STATUT_ADMIN, StatutBrancheAdmin, creerContenuCCAPVide, type ContenuCCAP, type ContenuCCTP } from "@/domain";
+import { valeursAutoCCAP } from "@/lib/documents/ccap";
 import { construireDocumentCCAP, construireDocumentCCTP } from "@/lib/documents/templates";
 import { formaterDate, formaterMontant } from "@/lib/utils";
 import {
@@ -16,6 +18,7 @@ import {
 } from "@/app/(app)/projets/parcours-actions";
 import type { ParcoursProjetVue } from "@/server/services/parcours";
 import { ApercuDocument } from "./apercu-document";
+import { EditeurCcap, SECTION_APERCU_CCAP } from "./editeur-ccap";
 import { EditeurCctp } from "./editeur-cctp";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -55,11 +58,15 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
   // Relecture SA
   const [commentaireSA, setCommentaireSA] = useState("");
 
-  // CCAP (SA)
-  const [clausesAdministratives, setClausesAdministratives] = useState(parcours.ccap.clausesAdministratives);
-  const [penalitesRetard, setPenalitesRetard] = useState(parcours.ccap.penalitesRetard);
-  const [modalitesPaiement, setModalitesPaiement] = useState(parcours.ccap.modalitesPaiement);
-  const [garantiesAssurances, setGarantiesAssurances] = useState(parcours.ccap.garantiesAssurances);
+  // CCAP (SA) : sans rédaction enregistrée, l'échéancier part des trois échéances du modèle
+  const [redactionCcap, setRedactionCcap] = useState<ContenuCCAP>(
+    () =>
+      parcours.ccap.redaction ?? {
+        ...creerContenuCCAPVide(),
+        echeancier: CONFIG_ORGANISATION.ccap.parDefaut.echeancier.map((libelle, i) => ({ id: `ech_${i + 1}`, libelle, montantHT: "" })),
+      },
+  );
+  const [etapeCcap, setEtapeCcap] = useState<string>();
 
   // Dépôt marché + Acte d'engagement signé (SA)
   const [referenceMarche, setReferenceMarche] = useState(parcours.marche.referenceMarche);
@@ -81,19 +88,17 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
   const parcoursCCAPBrouillon = useMemo(
     () => ({
       ...parcoursCCTPBrouillon,
-      ccap: {
-        ...parcours.ccap,
-        clausesAdministratives,
-        penalitesRetard,
-        modalitesPaiement,
-        garantiesAssurances,
-      },
+      ccap: { ...parcours.ccap, redaction: redactionCcap },
     }),
-    [clausesAdministratives, garantiesAssurances, modalitesPaiement, parcours.ccap, parcoursCCTPBrouillon, penalitesRetard],
+    [parcours.ccap, parcoursCCTPBrouillon, redactionCcap],
   );
 
   const docCCTP = useMemo(() => construireDocumentCCTP(vue.contexteDoc, parcoursCCTPBrouillon), [parcoursCCTPBrouillon, vue.contexteDoc]);
   const docCCAP = useMemo(() => construireDocumentCCAP(vue.contexteDoc, parcoursCCAPBrouillon), [parcoursCCAPBrouillon, vue.contexteDoc]);
+  const autoCcap = useMemo(
+    () => valeursAutoCCAP({ projetNom: vue.contexteDoc.projetNom, projetCode: vue.contexteDoc.projetCode, parcours: parcoursCCAPBrouillon }),
+    [parcoursCCAPBrouillon, vue.contexteDoc.projetCode, vue.contexteDoc.projetNom],
+  );
 
   const lancer = (fn: () => Promise<EtatAction>) => {
     setNotice(null);
@@ -417,74 +422,43 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
       {/* 2. CCAP, Dépôt du marché & Acte d'engagement (SA) */}
       {droitsParcours.peutGererSA ? (
         <div className="grid gap-6 xl:grid-cols-2">
-          <div className="flex flex-col gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>2. Rédaction du CCAP (Section Administration)</CardTitle>
-                <p className="text-sm text-muted-foreground">
-                  Débloqué une fois le CCTP validé par la SA. Rédigé par la SA avant dépôt du marché.
-                </p>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="ccap-clauses">Clauses administratives particulières *</Label>
-                  <Textarea
-                    id="ccap-clauses"
-                    value={clausesAdministratives}
-                    onChange={(e) => setClausesAdministratives(e.target.value)}
-                    disabled={!ccapEditableParSA}
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="ccap-paiement">Modalités de paiement</Label>
-                  <Input
-                    id="ccap-paiement"
-                    value={modalitesPaiement}
-                    onChange={(e) => setModalitesPaiement(e.target.value)}
-                    disabled={!ccapEditableParSA}
-                  />
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="ccap-penalites">Pénalités de retard</Label>
-                    <Input
-                      id="ccap-penalites"
-                      value={penalitesRetard}
-                      onChange={(e) => setPenalitesRetard(e.target.value)}
-                      disabled={!ccapEditableParSA}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="ccap-garanties">Garanties et assurances</Label>
-                    <Input
-                      id="ccap-garanties"
-                      value={garantiesAssurances}
-                      onChange={(e) => setGarantiesAssurances(e.target.value)}
-                      disabled={!ccapEditableParSA}
-                    />
-                  </div>
-                </div>
-                {ccapEditableParSA && (
+          <div className="flex min-w-0 flex-col gap-6">
+            <EditeurCcap
+              titre="2. Rédaction du CCAP valant acte d'engagement (Section Administration)"
+              sousTitre={
+                ccapEditableParSA
+                  ? "Une catégorie à la fois. Les champs vides reprennent les informations déjà connues (projet, CCTP, marché) ; le reste apparaît surligné « [À compléter] » dans le document."
+                  : "Débloqué une fois le CCTP validé par la SA."
+              }
+              contenu={redactionCcap}
+              auto={autoCcap}
+              disabled={!ccapEditableParSA}
+              onChange={setRedactionCcap}
+              onEtapeActive={(id) => setEtapeCcap(SECTION_APERCU_CCAP[id])}
+              className="xl:static xl:self-stretch"
+              actions={
+                ccapEditableParSA ? (
                   <Button
                     type="button"
+                    size="sm"
                     disabled={enCours}
-                    className="w-fit"
                     onClick={() =>
                       lancer(() =>
                         actionEnregistrerCCAP(projet.id, {
-                          clausesAdministratives,
-                          penalitesRetard,
-                          modalitesPaiement,
-                          garantiesAssurances,
+                          clausesAdministratives: parcours.ccap.clausesAdministratives,
+                          penalitesRetard: parcours.ccap.penalitesRetard,
+                          modalitesPaiement: parcours.ccap.modalitesPaiement,
+                          garantiesAssurances: parcours.ccap.garantiesAssurances,
+                          redaction: redactionCcap,
                         }),
                       )
                     }
                   >
                     <Save className="size-4" aria-hidden /> Enregistrer le CCAP
                   </Button>
-                )}
-              </CardContent>
-            </Card>
+                ) : undefined
+              }
+            />
 
             <Card>
               <CardHeader>
@@ -603,7 +577,7 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
             </Card>
           </div>
 
-          <ApercuDocument document={docCCAP} urlEnregistreBase={`/api/projets/${projet.id}/documents/CCAP`} />
+          <ApercuDocument document={docCCAP} section={etapeCcap} urlEnregistreBase={`/api/projets/${projet.id}/documents/CCAP`} />
         </div>
       ) : (
         <div className="grid gap-6 md:grid-cols-2">

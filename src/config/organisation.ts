@@ -388,6 +388,122 @@ export const CONFIG_ORGANISATION = {
   },
 
   /**
+   * Cahier des Clauses Administratives Particulières (CCAP) valant acte d'engagement,
+   * fidèle à `CCAP_VALANT_BOULANGIX.odt`. Tout ce qui est propre à l'organisation (texte vert
+   * du modèle) se règle ici ; ce qui est propre à un marché est saisi par la SA dans l'application.
+   */
+  ccap: {
+    /** Pied de page et en-tête de section. */
+    titre: "Cahier des clauses administratives particulières",
+    /** Bandeau bleu de la couverture (une ligne par entrée). */
+    titreCouverture: ["Cahier des clauses administratives particulières", "(CCAP)", "Valant acte d’engagement"],
+    couleurs: {
+      /** Titres d'articles, bandeau de couverture, pied de page. */
+      bleu: "#4472c4",
+      /** Nom de l'organisme en haut à droite de la couverture. */
+      organisme: "#158466",
+      /** Texte de la procédure de passation (couverture). */
+      procedure: "#00a933",
+      /** Surlignage des éléments restant à compléter. */
+      aCompleter: "#ffff00",
+    },
+    /** Logo en haut à gauche de la couverture (aperçu web / exports PDF-ODT). */
+    logoWeb: "/images/cdc-logo-boulangerie.png",
+    logoPdf: "src/server/documents/templates/cdc-logo-boulangerie.jpg",
+    logoAlt: "La Boulangerie de l'X",
+    /** Bloc en haut à droite de la couverture. */
+    entete: { organisme: "Boulangerie", lignes: ["MARCHES PUBLICS", "MARCHES DE SERVICES"] },
+    procedurePassation:
+      "Marché passé sans publicité ni mise en concurrence préalables, en application des dispositions de l’article R2322-16 du Code de la commande publique",
+    /** Article 4.1 : forme du marché. */
+    formeMarche:
+      "Le présent marché est un marché passé sans publicité ni mise en concurrence préalables, en application des dispositions des articles L1113-1 4° et R 2322-16 du Code de la commande publique.",
+    /** Parties contractantes (article 1 et suivants). */
+    administration: {
+      /** « Le présent marché est conclu au nom de … ». */
+      nom: "la Boulangerie nationale",
+      /** « L'accès aux locaux et emprises de … » (article 20). */
+      locaux: "la Boulangerie nationale",
+      /** Destinataire par défaut des livraisons (article 9). */
+      destinataireLivraison: "Boulangerie Nationale",
+      /** Représentant, sans article (« représentée par BOULANGIX »). */
+      representant: "BOULANGIX",
+      /** Représentant avec son article (« la BOULANGIX assure le suivi… »). */
+      representantArticle: "la BOULANGIX",
+    },
+    /** Représentant du Pouvoir Adjudicateur (RPA) habilité à signer. */
+    rpa: { identite: "polytechnicien Samuel LELOUCH", fonction: "commandant de BOULANGIX" },
+    /** « … financé sur les crédits budgétaires de l’Agence, désigné ci-après « Service gestionnaire » ». */
+    serviceGestionnaire: "l’Agence",
+    /** Article 18. */
+    tribunal: "tribunal administratif de Versailles",
+    /** Valeurs par défaut proposées à la SA (modifiables par marché). */
+    parDefaut: {
+      tvaPourcent: 20,
+      delaiPaiementJours: 30,
+      garantieMois: 12,
+      penaliteTauxJourPourcent: 0.5,
+      penalitePlafondPourcent: 10,
+      reponseReclamationJours: 30,
+      tableauLibreLignes: 12,
+      documentsTechniquesProjet: "le tech pack, la fiche technique, le brief produit",
+      designationFournitures: "les équipements et accessoires",
+      echeancier: [
+        "Versement initial – début du contrat",
+        "Échéance intermédiaire – réalisation des prestations correspondantes",
+        "Solde – clôture du contrat",
+      ],
+    },
+    /** Listes à puces du modèle (une entrée par puce), reprises tant que la SA ne les modifie pas. */
+    listesParDefaut: {
+      /** 6.1 : utilisée seulement si le CCTP ne liste aucune fourniture. */
+      prestations: [
+        "la conception et la mise au point des équipements ;",
+        "la sélection des matières et accessoires nécessaires à leur réalisation ;",
+        "la réalisation et la fourniture des équipements.",
+      ],
+      /** 14.2 : résultats réalisés dans le cadre du marché. */
+      resultats: [
+        "Les dessins et modèles des équipements ;",
+        "Les plans, croquis et représentations techniques ;",
+        "Les patrons, gabarits et gradations ;",
+        "Les dossiers de fabrication et fiches techniques ;",
+        "Les documents de conception et de réalisation ;",
+        "Les prototypes et leurs évolutions ;",
+        "Les documents et supports nécessaires à la reproduction des équipements.",
+      ],
+      /** 14.2 : droits cédés. */
+      cessionDroits: [
+        "Reproduction des résultats, en tout ou partie, sur tout support ;",
+        "Représentation et communication des résultats aux personnes autorisées par l'acheteur ;",
+        "Adaptation, modification, évolution et transformation des dessins, modèles et documents techniques ;",
+        "Utilisation des résultats pour les besoins opérationnels de la Boulangerie nationale ;",
+        "Transmission des résultats à tout prestataire ou industriel mandaté par l'acheteur pour les besoins de maintenance, d'évolution ou de fabrication des équipements.",
+      ],
+      /** 14.4 : documents techniques remis. */
+      documentsTechniques: [
+        "Les dessins et représentations des équipements ;",
+        "Les patrons et gabarits de fabrication ;",
+        "Les gradations et tableaux de tailles ;",
+        "Les fiches techniques des matières et composants ;",
+        "Les nomenclatures des fournitures et accessoires ;",
+        "Les instructions de fabrication et d'assemblage ;",
+        "Les documents nécessaires à l'entretien et à la maintenance des équipements.",
+      ],
+      /** 15.2 : défauts couverts par la garantie. */
+      defautsCouverts: [
+        "Les défauts de confection et d'assemblage ;",
+        "Les défauts de couture, de piquage et de finition ;",
+        "Les défauts affectant les fermetures, attaches, boucles et accessoires ;",
+        "Les défauts de résistance ou de tenue des matières dans des conditions normales d'utilisation ;",
+        "Les défauts de conformité aux caractéristiques techniques définies dans le CCTP ;",
+        "Les défauts dimensionnels ou de gradation imputables à la fabrication ;",
+        "Toute non-conformité constatée par rapport aux échantillons ou prototypes validés, dans les conditions prévues au marché.",
+      ],
+    },
+  },
+
+  /**
    * Fiche Descriptive Produit (FDP) : 1 page A4 mise à jour automatiquement à partir
    * de la STB, du CDC, du CCTP, du marché et des essais, puis complétée par la cellule.
    */
