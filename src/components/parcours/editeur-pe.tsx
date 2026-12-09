@@ -381,13 +381,12 @@ export function EditeurPE({
 
   const etapes: EtapeFormulaire[] = [
     {
-      id: "identification",
-      titre: "Identification",
-      description: "Page de garde et fiche matériel.",
-      complete: nomProduit.trim() !== "" && titreEvaluation.trim() !== "",
+      id: "garde",
+      titre: "Page de garde",
+      description: "Page 1 : intitulé de l'évaluation, auteur et numéro du document.",
+      complete: titreEvaluation.trim() !== "" && auteur.trim() !== "",
       contenu: (
         <>
-          <AideRedaction texte="Ces informations alimentent la couverture, la fiche matériel du PE et la Fiche Descriptive Produit (FDP)." />
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1 sm:col-span-2">
               <Label htmlFor="pe-titre-eval">Intitulé de l&apos;évaluation</Label>
@@ -418,6 +417,83 @@ export function EditeurPE({
                 placeholder="001/26/CELLULE/D-001"
               />
             </div>
+          </div>
+        </>
+      ),
+    },
+    {
+      id: "evolution",
+      titre: "Évolution du document",
+      description: "Page 2 : historique des éditions.",
+      complete: evolutions.length > 0,
+      contenu: (
+        <>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between">
+              <Label>Évolution du document</Label>
+              {peutModifier && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setEvolutions((prev) => [...prev, { id: uid("ev"), edition: "", date: "", nature: "" }])
+                  }
+                >
+                  <Plus className="size-3.5" aria-hidden /> Ajouter une révision
+                </Button>
+              )}
+            </div>
+            {evolutions.map((ev, i) => (
+              <div key={ev.id || i} className="grid gap-2 sm:grid-cols-[5rem_8rem_1fr_auto]">
+                <Input
+                  value={ev.edition}
+                  disabled={!peutModifier}
+                  placeholder="Édition"
+                  onChange={(e) =>
+                    setEvolutions((prev) => prev.map((x, idx) => (idx === i ? { ...x, edition: e.target.value } : x)))
+                  }
+                />
+                <Input
+                  value={ev.date}
+                  disabled={!peutModifier}
+                  placeholder="Date"
+                  onChange={(e) =>
+                    setEvolutions((prev) => prev.map((x, idx) => (idx === i ? { ...x, date: e.target.value } : x)))
+                  }
+                />
+                <Input
+                  value={ev.nature}
+                  disabled={!peutModifier}
+                  placeholder="Nature de la modification"
+                  onChange={(e) =>
+                    setEvolutions((prev) => prev.map((x, idx) => (idx === i ? { ...x, nature: e.target.value } : x)))
+                  }
+                />
+                {peutModifier && (
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    onClick={() => setEvolutions((prev) => prev.filter((_, idx) => idx !== i))}
+                  >
+                    <Trash2 className="size-4 text-rose-600" aria-hidden />
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        </>
+      ),
+    },
+    {
+      id: "produit",
+      titre: "Produit & photos",
+      description: "Page 3 : nom du produit, photos et fiche matériel (reprises dans la FDP).",
+      complete: nomProduit.trim() !== "" && photos.length > 0,
+      contenu: (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1">
               <Label htmlFor="pe-produit">Nom du produit</Label>
               <Input
@@ -474,16 +550,6 @@ export function EditeurPE({
               />
             </div>
           </div>
-        </>
-      ),
-    },
-    {
-      id: "photos",
-      titre: "Photos",
-      description: "Les photos alimentent la Fiche Descriptive Produit.",
-      complete: photos.length > 0,
-      contenu: (
-        <>
           <Rubrique
             titre="Photos du produit (alimente la Fiche Descriptive Produit)"
             action={
@@ -584,68 +650,9 @@ export function EditeurPE({
       ),
     },
     {
-      id: "contexte",
-      titre: "Contexte & matériel",
-      description: "Sections 4 et 5.",
-      complete: contexteGeneral.trim() !== "" && descriptionMateriel.trim() !== "",
-      contenu: (
-        <>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="pe-ctx">4 - Contexte général</Label>
-            <AideRedaction texte={AIDES_REDACTION_PE.contexteGeneral} />
-            <Textarea
-              id="pe-ctx"
-              value={contexteGeneral}
-              disabled={!peutModifier}
-              onChange={(e) => setContexteGeneral(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="pe-desc-mat">5 - Description du matériel (reprise dans la FDP)</Label>
-            <AideRedaction texte={AIDES_REDACTION_PE.descriptionMateriel} />
-            <Textarea
-              id="pe-desc-mat"
-              value={descriptionMateriel}
-              disabled={!peutModifier}
-              onChange={(e) => setDescriptionMateriel(e.target.value)}
-            />
-          </div>
-        </>
-      ),
-    },
-    {
-      id: "objectif",
-      titre: "Objectif des essais",
-      description: "Section 6 : objectif général, puis critères par catégorie aux étapes suivantes.",
-      complete: objectifGeneral.trim() !== "",
-      contenu: (
-        <>
-          <AideRedaction texte={`${AIDES_REDACTION_PE.programmeEssais} ${AIDES_REDACTION_PE.criteres}`} />
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="pe-obj-gen">Objectif général des essais</Label>
-            <Textarea
-              id="pe-obj-gen"
-              value={objectifGeneral}
-              disabled={!peutModifier}
-              onChange={(e) => setObjectifGeneral(e.target.value)}
-            />
-          </div>
-        </>
-      ),
-    },
-    ...CATEGORIES_EVALUATION.map(
-      (cat): EtapeFormulaire => ({
-        id: `cat-${cat.id}`,
-        titre: cat.libelle,
-        description: `Section 6 — critères ${cat.libelle.toLowerCase()}.`,
-        complete: criteres.some((c) => c.categorie === cat.id && c.intitule.trim() !== ""),
-        contenu: blocCategorie(cat),
-      }),
-    ),
-    {
       id: "diffusion",
       titre: "Diffusion & références",
-      description: "Sections 1 à 3 et évolution du document.",
+      description: "Sections 1 à 3 : destinataires, documents de référence et abréviations.",
       complete: destinatairesInternes.trim() !== "" || destinatairesExternes.trim() !== "",
       contenu: (
         <>
@@ -695,71 +702,57 @@ export function EditeurPE({
               onChange={setAbreviations}
             />
           </div>
-
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <Label>Évolution du document</Label>
-              {peutModifier && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    setEvolutions((prev) => [...prev, { id: uid("ev"), edition: "", date: "", nature: "" }])
-                  }
-                >
-                  <Plus className="size-3.5" aria-hidden /> Ajouter une révision
-                </Button>
-              )}
-            </div>
-            {evolutions.map((ev, i) => (
-              <div key={ev.id || i} className="grid gap-2 sm:grid-cols-[5rem_8rem_1fr_auto]">
-                <Input
-                  value={ev.edition}
-                  disabled={!peutModifier}
-                  placeholder="Édition"
-                  onChange={(e) =>
-                    setEvolutions((prev) => prev.map((x, idx) => (idx === i ? { ...x, edition: e.target.value } : x)))
-                  }
-                />
-                <Input
-                  value={ev.date}
-                  disabled={!peutModifier}
-                  placeholder="Date"
-                  onChange={(e) =>
-                    setEvolutions((prev) => prev.map((x, idx) => (idx === i ? { ...x, date: e.target.value } : x)))
-                  }
-                />
-                <Input
-                  value={ev.nature}
-                  disabled={!peutModifier}
-                  placeholder="Nature de la modification"
-                  onChange={(e) =>
-                    setEvolutions((prev) => prev.map((x, idx) => (idx === i ? { ...x, nature: e.target.value } : x)))
-                  }
-                />
-                {peutModifier && (
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    onClick={() => setEvolutions((prev) => prev.filter((_, idx) => idx !== i))}
-                  >
-                    <Trash2 className="size-4 text-rose-600" aria-hidden />
-                  </Button>
-                )}
-              </div>
-            ))}
+        </>
+      ),
+    },
+    {
+      id: "contexte",
+      titre: "Contexte & matériel",
+      description: "Sections 4 et 5.",
+      complete: contexteGeneral.trim() !== "" && descriptionMateriel.trim() !== "",
+      contenu: (
+        <>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="pe-ctx">4 - Contexte général</Label>
+            <AideRedaction texte={AIDES_REDACTION_PE.contexteGeneral} />
+            <Textarea
+              id="pe-ctx"
+              value={contexteGeneral}
+              disabled={!peutModifier}
+              onChange={(e) => setContexteGeneral(e.target.value)}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="pe-desc-mat">5 - Description du matériel (reprise dans la FDP)</Label>
+            <AideRedaction texte={AIDES_REDACTION_PE.descriptionMateriel} />
+            <Textarea
+              id="pe-desc-mat"
+              value={descriptionMateriel}
+              disabled={!peutModifier}
+              onChange={(e) => setDescriptionMateriel(e.target.value)}
+            />
           </div>
         </>
       ),
     },
     {
-      id: "configurations",
-      titre: "Configurations & protocole",
-      complete: configurations.length > 0 || protocole.trim() !== "",
+      id: "objectif",
+      titre: "Objectif & configurations",
+      description:
+        "Section 6 : objectif général et configurations testées, puis critères par catégorie aux étapes suivantes.",
+      complete: objectifGeneral.trim() !== "",
       contenu: (
         <>
+          <AideRedaction texte={`${AIDES_REDACTION_PE.programmeEssais} ${AIDES_REDACTION_PE.criteres}`} />
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="pe-obj-gen">Objectif général des essais</Label>
+            <Textarea
+              id="pe-obj-gen"
+              value={objectifGeneral}
+              disabled={!peutModifier}
+              onChange={(e) => setObjectifGeneral(e.target.value)}
+            />
+          </div>
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
               <Label>Configurations testées</Label>
@@ -846,6 +839,15 @@ export function EditeurPE({
         </>
       ),
     },
+    ...CATEGORIES_EVALUATION.map(
+      (cat): EtapeFormulaire => ({
+        id: `cat-${cat.id}`,
+        titre: cat.libelle,
+        description: `Section 6 — critères ${cat.libelle.toLowerCase()}.`,
+        complete: criteres.some((c) => c.categorie === cat.id && c.intitule.trim() !== ""),
+        contenu: blocCategorie(cat),
+      }),
+    ),
     {
       id: "calendrier",
       titre: "Calendrier & annexes",
@@ -901,7 +903,7 @@ export function EditeurPE({
     <div className="grid gap-6 xl:grid-cols-[1.08fr_0.92fr]">
       <FormulaireEtapes
         titre="Programme d'Évaluation (PE)"
-        sousTitre="Une catégorie à la fois : fiche produit, photos, puis critères Installation, Ergonomie, Performance et Robustesse. L'aperçu à droite se met à jour en direct."
+        sousTitre="Une catégorie à la fois, dans l'ordre du document : page de garde, évolution, produit, sections 1 à 10. L'aperçu à droite se met à jour en direct."
         etapes={etapes}
         actions={
           peutModifier && (

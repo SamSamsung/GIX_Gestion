@@ -7,23 +7,48 @@ import { obtenirLivrablesProjet } from "@/server/services/projet/livrables-proje
 import { actionCreerLivrable } from "../../actions";
 import { Champ, Formulaire } from "@/components/formulaire";
 import { CarteLivrable } from "@/components/projet/carte-livrable";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { RegistreDocuments } from "@/components/parcours/registre-documents";
+import { obtenirRegistreProjet } from "@/server/services/registre-documents";
 import { Input, Select } from "@/components/ui/input";
 import { Repli } from "@/components/ui/repli";
 
-export const metadata: Metadata = { title: "Livrables du projet" };
+export const metadata: Metadata = { title: "Documents du projet" };
 
 export default async function PageLivrablesProjet({ params }: { params: Promise<{ id: string }> }) {
   const session = await exigerPermission("livrable.lire");
   const { id } = await params;
   const projet = await ouAccesRefuse(() => projetAutorise(session, id, "livrable.lire"));
   const droits = droitsSurProjet(session, projet);
-  const { livrables, types, taches, personnes } = await obtenirLivrablesProjet(session, id);
+  const [{ livrables, types, taches, personnes }, registre] = await Promise.all([
+    obtenirLivrablesProjet(session, id),
+    obtenirRegistreProjet(session, id),
+  ]);
 
   return (
     <div className="flex flex-col gap-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Documents officiels du projet</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Dans l&apos;ordre chronologique du parcours : besoin, administratif, essais puis synthèse. Chaque document se
+            télécharge dès qu&apos;il est commencé.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <RegistreDocuments registre={registre} />
+        </CardContent>
+      </Card>
+
+      <div className="flex flex-col gap-1">
+        <h2 className="text-base font-semibold">Pièces à déposer</h2>
+        <p className="text-sm text-muted-foreground">
+          Fichiers déposés et validés en dehors des documents générés (PV de recette, devis, note de cadrage…), exigés
+          pour certaines validations de phase.
+        </p>
+      </div>
       {droits["projet.modifier"] && (
-        <Repli titre={<span className="flex items-center gap-2"><Plus className="size-4" aria-hidden /> Ajouter un livrable attendu</span>}>
+        <Repli titre={<span className="flex items-center gap-2"><Plus className="size-4" aria-hidden /> Ajouter une pièce attendue</span>}>
           <Formulaire action={actionCreerLivrable} libelle="Ajouter" reinitialiser champsCaches={{ projetId: id }}>
             <div className="grid gap-4 sm:grid-cols-2">
               <Champ id="nl-titre" libelle="Titre" className="sm:col-span-2">
@@ -60,7 +85,7 @@ export default async function PageLivrablesProjet({ params }: { params: Promise<
       <Card>
         <CardContent className="divide-y">
           {livrables.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Aucun livrable.</p>
+            <p className="text-sm text-muted-foreground">Aucune pièce à déposer.</p>
           ) : (
             livrables.map((l) => <CarteLivrable key={l.id} l={l} />)
           )}

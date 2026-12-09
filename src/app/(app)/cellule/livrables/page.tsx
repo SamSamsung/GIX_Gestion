@@ -4,6 +4,8 @@ import { FileUp } from "lucide-react";
 import { LIBELLE_PHASE } from "@/domain";
 import { exigerPermission } from "@/server/access/session";
 import { listerMesLivrables, type LivrableVue } from "@/server/services/livrables";
+import { listerRegistresVisibles } from "@/server/services/registre-documents";
+import { RegistreCompact } from "@/components/parcours/registre-documents";
 import { PageHeader } from "@/components/page-header";
 import { StatutLivrableBadge } from "@/components/cellule/statut-livrable-badge";
 import { Alert } from "@/components/ui/alert";
@@ -12,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formaterDate } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Mes livrables" };
+export const metadata: Metadata = { title: "Documents & livrables" };
 
 function Groupe({ titre, description, livrables }: { titre: string; description: string; livrables: LivrableVue[] }) {
   if (livrables.length === 0) return null;
@@ -70,21 +72,55 @@ function Groupe({ titre, description, livrables }: { titre: string; description:
 
 export default async function PageMesLivrables({ searchParams }: { searchParams: Promise<{ depot?: string }> }) {
   const session = await exigerPermission("livrable.deposer");
-  const [livrables, { depot }] = await Promise.all([listerMesLivrables(session), searchParams]);
+  const [livrables, registres, { depot }] = await Promise.all([
+    listerMesLivrables(session),
+    listerRegistresVisibles(session),
+    searchParams,
+  ]);
   const par = (...s: LivrableVue["statut"][]) => livrables.filter((l) => s.includes(l.statut));
 
   return (
     <>
-      <PageHeader titre="Mes livrables" description="Livrables dont vous êtes responsable ou liés à vos tâches." />
+      <PageHeader
+        titre="Documents & livrables"
+        description="Où en sont les documents officiels de vos projets, dans l'ordre du parcours, et les pièces que vous devez déposer."
+      />
       {depot === "ok" && (
         <Alert variant="succes" className="mb-4">
           <p>Livrable déposé. Le suiveur du projet (ou le service administratif) a été prévenu et va le valider.</p>
         </Alert>
       )}
+      <Card className="mb-6 gap-2">
+        <CardHeader>
+          <CardTitle className="text-base">Documents officiels de vos projets</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            STB → CDC → CCTP → CCAP → Acte d&apos;engagement → PE → FE → Rapport d&apos;essai → FDP. Cliquez sur un
+            document terminé ou en cours pour télécharger son PDF.
+          </p>
+        </CardHeader>
+        <CardContent>
+          {registres.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Aucun projet visible.</p>
+          ) : (
+            <ul className="divide-y">
+              {registres.map((r) => (
+                <li key={r.projetId} className="flex flex-col gap-2 py-3 lg:flex-row lg:items-center lg:justify-between">
+                  <Link href={`/projets/${r.projetId}/livrables`} className="min-w-0 hover:underline">
+                    <span className="text-xs text-muted-foreground">{r.code}</span>{" "}
+                    <span className="font-medium">{r.nom}</span>
+                  </Link>
+                  <RegistreCompact registre={r} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+      <h2 className="mb-3 text-base font-semibold">Pièces à déposer</h2>
       <div className="flex flex-col gap-6">
         {livrables.length === 0 && (
           <Card>
-            <CardContent className="py-6 text-center text-sm text-muted-foreground">Aucun livrable attendu de votre part.</CardContent>
+            <CardContent className="py-6 text-center text-sm text-muted-foreground">Aucune pièce attendue de votre part.</CardContent>
           </Card>
         )}
         <Groupe titre="À déposer" description="Rejetés à corriger en priorité, puis livrables attendus." livrables={[...par("REJETE"), ...par("ATTENDU")]} />

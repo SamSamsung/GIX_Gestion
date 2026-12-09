@@ -77,7 +77,7 @@ export default async function LayoutProjet({ children, params }: { children: Rea
     { href: "/equipe", libelle: "Équipe", ok: droits["ressource.lire"] },
     { href: "/budget", libelle: "Budget", ok: droits["budget.lire"] },
     { href: "/risques", libelle: "Points d'attention", ok: droits["risque.lire"] },
-    { href: "/livrables", libelle: "Livrables", ok: droits["livrable.lire"] },
+    { href: "/livrables", libelle: "Documents", ok: droits["livrable.lire"] },
     { href: "/gouvernance", libelle: "Validations", ok: !lectureSeulePorteur, alerte: (droits["gate.soumettre"] || droits["gate.valider"]) && gate.pret && !gate.demandeEnAttente },
     { href: "/meteo", libelle: "Point d'état", ok: droits["meteo.lire"], alerte: droits["meteo.publier"] && e.etatMeteo === "EN_RETARD" },
   ].filter((o) => o.ok);
