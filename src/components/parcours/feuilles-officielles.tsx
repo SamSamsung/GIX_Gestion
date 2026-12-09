@@ -524,7 +524,7 @@ export function FeuillePeOfficielle({ pe, celluleId }: { pe: DonneesDocumentPE; 
   return (
     <div className="mx-auto flex max-w-[760px] flex-col gap-6 font-sans text-[12px] leading-snug text-black">
       {/* Page 1 : Couverture (Tableau8 encadré finement sans en-tête ni pied de page) */}
-      <div className="border border-slate-300 bg-white px-10 py-9 shadow-xs">
+      <div data-section="garde" className="border border-slate-300 bg-white px-10 py-9 shadow-xs">
         <table className="w-full border-collapse border border-slate-400">
           <tbody>
             <tr>
@@ -613,7 +613,7 @@ export function FeuillePeOfficielle({ pe, celluleId }: { pe: DonneesDocumentPE; 
       </div>
 
       {/* Page 2 : ÉVOLUTION DU DOCUMENT (Tableau9 blanc) */}
-      <div className="flex min-h-[760px] flex-col justify-between border border-slate-300 bg-white px-10 py-8 shadow-xs">
+      <div data-section="evolution" className="flex min-h-[760px] flex-col justify-between border border-slate-300 bg-white px-10 py-8 shadow-xs">
         <div>
           <EntetePagePe texte={cfg.identite.entetePe} color={cPe.couleurs.enteteGris} />
           <h3 className="mb-8 text-center text-[17px] font-bold text-black">ÉVOLUTION DU DOCUMENT</h3>
@@ -640,7 +640,7 @@ export function FeuillePeOfficielle({ pe, celluleId }: { pe: DonneesDocumentPE; 
       </div>
 
       {/* Page 3 : NOM DU PRODUIT + Photos + Tableau7 */}
-      <div className="flex min-h-[760px] flex-col justify-between border border-slate-300 bg-white px-10 py-8 shadow-xs">
+      <div data-section="produit" className="flex min-h-[760px] flex-col justify-between border border-slate-300 bg-white px-10 py-8 shadow-xs">
         <div>
           <EntetePagePe texte={cfg.identite.entetePe} color={cPe.couleurs.enteteGris} />
           <h3
@@ -731,7 +731,7 @@ export function FeuillePeOfficielle({ pe, celluleId }: { pe: DonneesDocumentPE; 
         <div>
           <EntetePagePe texte={cfg.identite.entetePe} color={cPe.couleurs.enteteGris} />
 
-          <section>
+          <section data-section="diffusion">
             <TitreSectionPe color={cPe.couleurs.bandeau} texte="1 - Destinataires" />
             <p className="mt-1">Diffusion externe :</p>
             <ul className="list-disc pl-8">
@@ -789,7 +789,7 @@ export function FeuillePeOfficielle({ pe, celluleId }: { pe: DonneesDocumentPE; 
             </table>
           </section>
 
-          <section>
+          <section data-section="contexte">
             <TitreSectionPe color={cPe.couleurs.bandeau} texte="4 - Contexte général" />
             <p className="whitespace-pre-line">{pe.contexteGeneral || aides.contexteGeneral}</p>
           </section>
@@ -799,7 +799,7 @@ export function FeuillePeOfficielle({ pe, celluleId }: { pe: DonneesDocumentPE; 
             <p className="whitespace-pre-line">{pe.descriptionMateriel || aides.descriptionMateriel}</p>
           </section>
 
-          <section>
+          <section data-section="objectif">
             <TitreSectionPe color={cPe.couleurs.bandeau} texte="6 - Programme détaillé des essais" />
             <p className="whitespace-pre-line">{pe.objectifGeneral || aides.programmeEssais}</p>
 
@@ -855,7 +855,11 @@ export function FeuillePeOfficielle({ pe, celluleId }: { pe: DonneesDocumentPE; 
                       ? g.criteres
                       : [{ intitule: "", methodologie: "", configuration: "", mesures: "", materielNecessaire: "" }];
                   return rows.map((cr, ri) => (
-                    <tr key={`${g.categorie}-${ri}`} className="bg-white">
+                    <tr
+                      key={`${g.categorie}-${ri}`}
+                      data-section={ri === 0 ? `cat-${g.categorie}` : undefined}
+                      className="bg-white"
+                    >
                       {ri === 0 && (
                         <td
                           rowSpan={rows.length}
@@ -902,7 +906,7 @@ export function FeuillePeOfficielle({ pe, celluleId }: { pe: DonneesDocumentPE; 
         <div>
           <EntetePagePe texte={cfg.identite.entetePe} color={cPe.couleurs.enteteGris} />
 
-          <section>
+          <section data-section="calendrier">
             <TitreSectionPe color={cPe.couleurs.bandeau} texte="7 - Objectifs calendaires" />
             <p className="whitespace-pre-line">{pe.objectifsCalendaires || aides.objectifsCalendaires}</p>
           </section>

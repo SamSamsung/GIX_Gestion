@@ -469,6 +469,24 @@ function useSuiviSaisie(zoneRef: React.RefObject<HTMLDivElement | null>) {
 }
 
 /**
+ * Fait défiler l'aperçu (sans faire défiler la page) jusqu'à la section du document
+ * correspondant à la catégorie du formulaire en cours.
+ */
+function useDefilementSection(zoneRef: React.RefObject<HTMLDivElement | null>, section: string | undefined) {
+  useEffect(() => {
+    const zone = zoneRef.current;
+    if (!zone || !section) return;
+    const el = zone.querySelector<HTMLElement>(`[data-section="${CSS.escape(section)}"]`);
+    if (!el) return;
+    // Pour une ligne de tableau, on garde l'en-tête du tableau visible au-dessus.
+    const entete = el.tagName === "TR" ? el.closest("table")?.querySelector("thead") : null;
+    const marge = 12 + (entete ? entete.getBoundingClientRect().height : 0);
+    const haut = zone.scrollTop + (el.getBoundingClientRect().top - zone.getBoundingClientRect().top) - marge;
+    zone.scrollTo({ top: Math.max(0, haut), behavior: "smooth" });
+  }, [zoneRef, section]);
+}
+
+/**
  * Aperçu en direct d'un document générable, synchronisé avec les champs saisis.
  * Permet de télécharger la version PDF ou LibreOffice (.ods pour la STB, .odt sinon).
  */
@@ -476,8 +494,11 @@ export function ApercuDocument({
   document: doc,
   urlEnregistreBase,
   className,
+  section,
 }: {
   document: DocumentModele;
+  /** Section à afficher (attribut `data-section` de la feuille) : l'aperçu y défile à chaque changement. */
+  section?: string;
   /** Si fourni (projet existant), permet aussi le téléchargement serveur de la version enregistrée. */
   urlEnregistreBase?: string;
   className?: string;
@@ -486,6 +507,7 @@ export function ApercuDocument({
   const [erreur, setErreur] = useState<string | null>(null);
   const zoneRef = useRef<HTMLDivElement>(null);
   useSuiviSaisie(zoneRef);
+  useDefilementSection(zoneRef, section);
 
   const cfg = obtenirConfigCellule(doc.celluleId);
   const estOdsOfficiel = Boolean(doc.stbOfficiel) || Boolean(doc.feOfficiel);

@@ -239,6 +239,8 @@ export function EditeurPE({
     });
   };
 
+  const [etape, setEtape] = useState(0);
+
   const blocCategorie = (cat: (typeof CATEGORIES_EVALUATION)[number]) => {
     const liste = criteres.filter((c) => c.categorie === cat.id);
     return (
@@ -905,6 +907,8 @@ export function EditeurPE({
         titre="Programme d'Évaluation (PE)"
         sousTitre="Une catégorie à la fois, dans l'ordre du document : page de garde, évolution, produit, sections 1 à 10. L'aperçu à droite se met à jour en direct."
         etapes={etapes}
+        etape={etape}
+        onEtapeChange={setEtape}
         actions={
           peutModifier && (
             <Button type="button" size="sm" disabled={enCours} onClick={enregistrer}>
@@ -914,7 +918,11 @@ export function EditeurPE({
         }
       />
 
-      <ApercuDocument document={docPe} urlEnregistreBase={`/api/projets/${projetId}/documents/PROGRAMME_ESSAI`} />
+      <ApercuDocument
+        document={docPe}
+        section={etapes[etape]?.id}
+        urlEnregistreBase={`/api/projets/${projetId}/documents/PROGRAMME_ESSAI`}
+      />
     </div>
   );
 }
