@@ -108,9 +108,8 @@ export function resoudreFicheProduit(
     re.fournisseur.find((f) => f.cle === cle)?.valeur ?? "";
 
   // 1. Identification & statut
-  // Le statut suit la « Décision » du RE dès que la cellule a commencé à le rédiger.
-  const statut: StatutFicheProduit =
-    manuel.statut || (reCommence ? STATUT_DEPUIS_AVIS[rapportEssai.recommandation] : "EN_EVALUATION");
+  // Le statut est la « Décision » choisie dans le RE (partie 11) ; « En évaluation » tant qu'aucune n'est choisie.
+  const statut: StatutFicheProduit = manuel.statut || (re.decision ? STATUT_DEPUIS_AVIS[re.decision] : "EN_EVALUATION");
   const identification = {
     nomMateriel: t(manuel.nomMateriel) || re.nomProduit || projet.nom,
     reference:
@@ -312,7 +311,9 @@ export function resoudreFicheProduit(
   const avisCellule =
     t(manuel.avisCellule) ||
     (re.justification
-      ? `${CONFIG_ORGANISATION.re.decisions[re.decision].libelle} : ${re.justification}`
+      ? re.decision
+        ? `${CONFIG_ORGANISATION.re.decisions[re.decision].libelle} : ${re.justification}`
+        : re.justification
       : "") ||
     re.preconisations ||
     (parcours.statutEssais !== StatutBrancheEssais.NON_DEMARREE

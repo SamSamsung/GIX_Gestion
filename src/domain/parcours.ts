@@ -585,6 +585,8 @@ export interface ContenuRapportEssai {
   comparatifMarche: string;
   /** 9. Analyse comparative. */
   sansMaterielActuel: boolean;
+  /** Vrai dès que la cellule a choisi une décision (partie 11) ; sinon le RE et la FDP restent « En évaluation ». */
+  decisionChoisie?: boolean;
   materielActuel: string;
   comparatif: Partial<Record<CleComparatifRE, { actuel: NiveauComparatifRE | null; nouveau: NiveauComparatifRE | null }>>;
   /** 10. Notes sur 10 saisies (les catégories vides reprennent la moyenne FE × 2). */

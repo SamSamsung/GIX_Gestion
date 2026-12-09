@@ -13,7 +13,7 @@ import {
   type NiveauComparatifRE,
   type ReponseTestSubjectif,
 } from "@/domain";
-import { formaterNoteRE } from "@/lib/documents/rapport-evaluation";
+import { decisionEffectiveRE, formaterNoteRE } from "@/lib/documents/rapport-evaluation";
 import { construireDocumentRapportEssai, type ContexteDocument } from "@/lib/documents/templates";
 import type { DonneesDocumentRE } from "@/lib/documents/types";
 import { cn } from "@/lib/utils";
@@ -164,12 +164,18 @@ function construireRe(
   reponses: readonly ReponseTestSubjectif[],
   noms: ReadonlyMap<string, string>,
   redaction: ContenuRapportEssai,
-  recommandation: AvisRapportEssai,
+  decision: AvisRapportEssai | null,
   conclusion: string,
 ) {
+  const rapportEssai = {
+    ...parcours.rapportEssai,
+    recommandation: decision ?? parcours.rapportEssai.recommandation,
+    conclusion,
+    redaction: { ...redaction, decisionChoisie: decision !== null },
+  };
   return construireDocumentRapportEssai(
     contexteDoc,
-    { ...parcours, rapportEssai: { ...parcours.rapportEssai, recommandation, conclusion, redaction } },
+    { ...parcours, rapportEssai: decision === null ? { ...rapportEssai, finalise: false } : rapportEssai },
     reponses,
     noms,
   );
@@ -197,7 +203,8 @@ export function EditeurRE({
     ...creerContenuRapportVide(),
     ...(rap.redaction ?? {}),
   }));
-  const [decision, setDecision] = useState<AvisRapportEssai>(rap.recommandation);
+  // Aucune carte n'est sélectionnée tant que la cellule n'a pas choisi : la FDP reste alors « En évaluation ».
+  const [decision, setDecision] = useState<AvisRapportEssai | null>(() => decisionEffectiveRE(rap));
   const [justification, setJustification] = useState(rap.conclusion);
   const [etape, setEtape] = useState(0);
   const [section, setSection] = useState<string>();
@@ -210,7 +217,7 @@ export function EditeurRE({
   /** Valeurs automatiques (PE, FE, marché) affichées en indication dans les champs vides. */
   const auto: DonneesDocumentRE = useMemo(
     () =>
-      construireRe(contexteDoc, parcours, reponses, noms, creerContenuRapportVide(), parcours.rapportEssai.recommandation, "")
+      construireRe(contexteDoc, parcours, reponses, noms, creerContenuRapportVide(), null, "")
         .reOfficiel!,
     [contexteDoc, parcours, reponses, noms],
   );
@@ -713,7 +720,7 @@ export function EditeurRE({
       id: "conclusion",
       titre: "Conclusion & décision",
       description: "Partie 11 : points forts et limites pré-remplis depuis les tests (une ligne par point), puis la décision.",
-      complete: justification.trim().length >= 15,
+      complete: decision !== null && justification.trim().length >= 15,
       contenu: (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -734,7 +741,7 @@ export function EditeurRE({
                     role="radio"
                     aria-checked={actif}
                     disabled={off}
-                    onClick={() => setDecision(cle)}
+                    onClick={() => setDecision(actif ? null : cle)}
                     className={cn(
                       "flex items-center gap-2 rounded-lg border-2 px-3 py-2 text-left text-sm font-medium transition-colors",
                       actif ? "bg-white shadow-xs" : "border-transparent bg-muted/50 text-muted-foreground hover:bg-muted",
@@ -747,6 +754,17 @@ export function EditeurRE({
                 );
               })}
             </div>
+            <p className="text-xs text-muted-foreground">
+              {decision ? (
+                <>
+                  Statut repris dans la fiche descriptive produit :{" "}
+                  <strong style={{ color: RE.decisions[decision].couleur }}>{RE.decisions[decision].libelle}</strong>
+                  {" "}(après enregistrement).
+                </>
+              ) : (
+                "Aucune décision choisie : la fiche descriptive produit affiche « En évaluation »."
+              )}
+            </p>
             <Textarea
               aria-label="Justification de la décision"
               className="min-h-16"
@@ -778,7 +796,12 @@ export function EditeurRE({
   ];
 
   const enregistrer = (finaliser: boolean) =>
-    onEnregistrer({ conclusion: justification, recommandation: decision, finaliser, redaction });
+    onEnregistrer({
+      conclusion: justification,
+      recommandation: decision ?? rap.recommandation,
+      finaliser,
+      redaction: { ...redaction, decisionChoisie: decision !== null },
+    });
 
   return (
     <div className="grid gap-6 xl:grid-cols-[1.08fr_0.92fr]">
@@ -801,7 +824,13 @@ export function EditeurRE({
         }
         actionFinale={
           peutModifier && (
-            <Button type="button" size="sm" disabled={enCours} onClick={() => enregistrer(true)}>
+            <Button
+              type="button"
+              size="sm"
+              disabled={enCours || decision === null}
+              title={decision === null ? "Choisissez d'abord une décision (étape Conclusion & décision)" : undefined}
+              onClick={() => enregistrer(true)}
+            >
               <CheckCircle2 className="size-4" aria-hidden /> {rap.finalise ? "Mettre à jour" : "Finaliser le RE"}
             </Button>
           )

@@ -642,7 +642,7 @@ export function construireDocumentRapportEssai(
     reponses,
     nomsParticipants,
   });
-  const decision = cRe.decisions[re.decision].libelle;
+  const decision = re.decision ? cRe.decisions[re.decision].libelle : "En évaluation";
   const note = (n: number | null, sur: number) => (n !== null ? `${formaterNoteRE(n)} / ${sur}` : "—");
 
   return {

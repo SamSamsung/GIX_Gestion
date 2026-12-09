@@ -101,8 +101,16 @@ describe("Rapport d'Évaluation (RE)", () => {
       conclusion: "Le matériel répond aux besoins exprimés par les opérateurs.",
       recommandation: AvisRapportEssai.FAVORABLE_AVEC_RESERVES,
       finaliser: false,
-      redaction: { ...creerContenuRapportVide(), preconisations: "Prévoir une formation d'une demi-journée." },
+      redaction: { ...creerContenuRapportVide(), decisionChoisie: true, preconisations: "Prévoir une formation d'une demi-journée." },
     });
+    await expect(
+      enregistrerRapportEssai(session, "prj_crm", {
+        conclusion: "Le matériel répond aux besoins exprimés par les opérateurs.",
+        recommandation: AvisRapportEssai.FAVORABLE,
+        finaliser: true,
+        redaction: creerContenuRapportVide(),
+      }),
+    ).rejects.toThrow(/Choisissez une décision/);
     const vue = await obtenirParcoursProjet(session, "prj_crm");
     expect(vue.parcours.rapportEssai.redaction?.preconisations).toBe("Prévoir une formation d'une demi-journée.");
 

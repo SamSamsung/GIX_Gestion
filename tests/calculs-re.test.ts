@@ -226,9 +226,23 @@ describe("Vérification des calculs FE → RE → FDP", () => {
     const statut = (p: DossierParcours) =>
       resoudreFicheProduit({ projet, parcours: p, reponses, celluleNom: "", programmeNom: "" }, creerFicheDescriptiveVide()).statut;
     const brouillon = { ...parcours.rapportEssai, finalise: false };
+    const choisie = { ...creerContenuRapportVide(), decisionChoisie: true };
+    // Valeur par défaut non choisie par la cellule : ni le RE ni la FDP n'affichent de décision.
     expect(statut({ ...parcours, rapportEssai: { ...brouillon, redaction: undefined } })).toBe("EN_EVALUATION");
-    expect(statut({ ...parcours, rapportEssai: { ...brouillon, recommandation: "DEFAVORABLE" } })).toBe("NON_RECOMMANDE");
-    expect(statut({ ...parcours, rapportEssai: { ...brouillon, recommandation: "FAVORABLE_AVEC_RESERVES" } })).toBe("SOUS_CONDITIONS");
-    expect(statut({ ...parcours, rapportEssai: { ...brouillon, recommandation: "FAVORABLE" } })).toBe("VALIDE");
+    expect(statut({ ...parcours, rapportEssai: { ...brouillon, redaction: creerContenuRapportVide() } })).toBe("EN_EVALUATION");
+    const reNonChoisi = resoudreRapportEssai({ projetNom: "x", projetCode: "x", parcours: { ...parcours, rapportEssai: { ...brouillon, redaction: creerContenuRapportVide() } }, reponses });
+    expect(reNonChoisi.decision).toBeNull();
+    // Décision cliquée dans le RE → même statut, même libellé et même couleur dans la FDP.
+    const cas = [
+      ["DEFAVORABLE", "NON_RECOMMANDE"],
+      ["FAVORABLE_AVEC_RESERVES", "SOUS_CONDITIONS"],
+      ["FAVORABLE", "VALIDE"],
+    ] as const;
+    for (const [decision, attendu] of cas) {
+      expect(statut({ ...parcours, rapportEssai: { ...brouillon, recommandation: decision, redaction: choisie } })).toBe(attendu);
+      expect(CONFIG_ORGANISATION.fdp.statuts[attendu]).toEqual(CONFIG_ORGANISATION.re.decisions[decision]);
+    }
+    // Un RE finalisé garde sa décision.
+    expect(statut({ ...parcours, rapportEssai: { ...brouillon, finalise: true, recommandation: "FAVORABLE", redaction: undefined } })).toBe("VALIDE");
   });
 });

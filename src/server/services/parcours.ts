@@ -1828,6 +1828,10 @@ export async function enregistrerRapportEssai(
     );
   }
 
+  if (d.finaliser && d.redaction && !d.redaction.decisionChoisie) {
+    throw new RegleMetierError("Choisissez une décision (Validé, Validé sous conditions ou Non recommandé) pour finaliser le rapport d'évaluation.");
+  }
+
   const maintenant = new Date().toISOString();
   const nouveauStatut = d.finaliser
     ? StatutBrancheEssais.RAPPORT_FINALISE

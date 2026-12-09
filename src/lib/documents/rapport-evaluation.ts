@@ -70,6 +70,16 @@ function fusionner(manuel: string, auto: string[], max = 6): string[] {
   return res;
 }
 
+/**
+ * Décision réellement choisie dans le RE : celle d'un rapport finalisé, ou celle cliquée par la cellule.
+ * Tant qu'aucune n'a été choisie, `null` : le RE n'en surligne aucune et la FDP reste « En évaluation ».
+ */
+export function decisionEffectiveRE(
+  rap: Pick<DossierParcours["rapportEssai"], "finalise" | "recommandation" | "redaction">,
+): DossierParcours["rapportEssai"]["recommandation"] | null {
+  return rap.finalise || rap.redaction?.decisionChoisie ? rap.recommandation : null;
+}
+
 export function formaterNoteRE(n: number | null, decimales = 1): string {
   if (n === null) return "";
   return n.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
@@ -308,7 +318,7 @@ export function resoudreRapportEssai(src: SourcesRapportEssai): DonneesDocumentR
     pointsForts: fusionner(r.pointsForts, pointsFortsAuto),
     limites: fusionner(r.limites, limitesAuto),
     preconisations: t(r.preconisations),
-    decision: rap.recommandation,
+    decision: decisionEffectiveRE(rap),
     justification: t(rap.conclusion),
     finalise: rap.finalise,
     annexesTexte: t(r.annexesTexte) || t(pe.annexesTexte),

@@ -695,6 +695,7 @@ const schemaRedactionRe = z.object({
     .default({ nom: "", adresse: "", contact: "", telephone: "", email: "", prixTTC: "" }),
   comparatifMarche: texteRe(8000),
   sansMaterielActuel: z.boolean().default(false),
+  decisionChoisie: z.boolean().optional(),
   materielActuel: texteRe(200),
   comparatif: z
     .partialRecord(

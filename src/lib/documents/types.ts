@@ -239,7 +239,8 @@ export interface DonneesDocumentRE {
   pointsForts: string[];
   limites: string[];
   preconisations: string;
-  decision: "FAVORABLE" | "FAVORABLE_AVEC_RESERVES" | "DEFAVORABLE";
+  /** Décision choisie par la cellule ; `null` tant qu'aucune n'a été choisie (« En évaluation »). */
+  decision: "FAVORABLE" | "FAVORABLE_AVEC_RESERVES" | "DEFAVORABLE" | null;
   justification: string;
   finalise: boolean;
   annexesTexte: string;

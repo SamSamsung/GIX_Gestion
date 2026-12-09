@@ -143,6 +143,16 @@ export interface CelluleOrganisation {
   signatairesParDefaut?: readonly SignataireDocument[];
 }
 
+/**
+ * Décision du RE (partie 11) : source unique des libellés et couleurs, reprise telle quelle
+ * comme statut de la Fiche Descriptive Produit pour que les deux restent synchronisés.
+ */
+const DECISIONS_EVALUATION = {
+  FAVORABLE: { libelle: "Validé", couleur: "#127622" },
+  FAVORABLE_AVEC_RESERVES: { libelle: "Validé sous conditions", couleur: "#ff860d" },
+  DEFAVORABLE: { libelle: "Non recommandé", couleur: "#c9211e" },
+} as const;
+
 export const CONFIG_ORGANISATION = {
   identite: {
     nomApplication: "GIX Gestion",
@@ -410,9 +420,9 @@ export const CONFIG_ORGANISATION = {
       limites: { web: "/images/fdp/limites.png", pdf: "src/server/documents/templates/fdp-limites.jpg" },
     } satisfies Record<string, IconeFdp>,
     statuts: {
-      VALIDE: { libelle: "Validé", couleur: "#127622" },
-      SOUS_CONDITIONS: { libelle: "Validé sous conditions", couleur: "#ff860d" },
-      NON_RECOMMANDE: { libelle: "Non recommandé", couleur: "#c9211e" },
+      VALIDE: DECISIONS_EVALUATION.FAVORABLE,
+      SOUS_CONDITIONS: DECISIONS_EVALUATION.FAVORABLE_AVEC_RESERVES,
+      NON_RECOMMANDE: DECISIONS_EVALUATION.DEFAVORABLE,
       EN_EVALUATION: { libelle: "En évaluation", couleur: "#94a3b8" },
     },
     /** Textes gris affichés dans les cadres tant qu'aucune information n'est disponible. */
@@ -577,11 +587,7 @@ export const CONFIG_ORGANISATION = {
       { cle: "QUALITE_PRIX", libelle: "Rapport qualité/prix", auto: false },
     ] as const,
     /** Décision de la partie 11 (mêmes libellés et couleurs que le statut de la FDP). */
-    decisions: {
-      FAVORABLE: { libelle: "Validé", couleur: "#127622" },
-      FAVORABLE_AVEC_RESERVES: { libelle: "Validé sous conditions", couleur: "#ff860d" },
-      DEFAVORABLE: { libelle: "Non recommandé", couleur: "#c9211e" },
-    },
+    decisions: DECISIONS_EVALUATION,
     /** Seuils de reprise automatique des critères en points forts / limites (moyenne sur 5). */
     seuilPointFort: 4,
     seuilLimite: 2.5,
