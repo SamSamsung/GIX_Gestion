@@ -40,6 +40,7 @@ export function FormulaireEtapes({
   actionFinale,
   etape: etapeControlee,
   onEtapeChange,
+  onEtapeActive,
   onSubmit,
   className,
 }: {
@@ -55,6 +56,8 @@ export function FormulaireEtapes({
   actionFinale?: ReactNode;
   etape?: number;
   onEtapeChange?: (index: number) => void;
+  /** Appelé avec l'identifiant de l'étape affichée (ex. pour synchroniser l'aperçu). */
+  onEtapeActive?: (id: string) => void;
   /** Si fourni, le cadre est un <form>. */
   onSubmit?: (e: FormEvent<HTMLFormElement>) => void;
   className?: string;
@@ -73,6 +76,15 @@ export function FormulaireEtapes({
     if (etapeControlee === undefined) setEtapeInterne(cible);
     onEtapeChange?.(cible);
   };
+
+  const idCourant = courante?.id;
+  const onEtapeActiveRef = useRef(onEtapeActive);
+  useEffect(() => {
+    onEtapeActiveRef.current = onEtapeActive;
+  });
+  useEffect(() => {
+    if (idCourant) onEtapeActiveRef.current?.(idCourant);
+  }, [idCourant]);
 
   useEffect(() => {
     corpsRef.current?.scrollTo({ top: 0 });

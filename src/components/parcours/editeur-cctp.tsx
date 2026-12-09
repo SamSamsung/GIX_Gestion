@@ -48,6 +48,7 @@ export function EditeurCctp({
   sousTitre,
   actions,
   etapesApres = [],
+  onEtapeActive,
 }: {
   contenu: ContenuCCTP;
   nomProjet: string;
@@ -61,6 +62,8 @@ export function EditeurCctp({
   actions?: ReactNode;
   /** Catégories ajoutées après les sections du gabarit (ex. envoi à la SA). */
   etapesApres?: EtapeFormulaire[];
+  /** Identifiant de l’étape affichée, pour synchroniser l’aperçu. */
+  onEtapeActive?: (id: string) => void;
 }) {
   const c = contenu;
   const set = <K extends keyof ContenuCCTP>(k: K, v: ContenuCCTP[K]) => onChange({ ...c, [k]: v });
@@ -597,6 +600,7 @@ export function EditeurCctp({
 
   return (
     <FormulaireEtapes
+      onEtapeActive={onEtapeActive}
       titre={titre}
       badge={badge}
       sousTitre={sousTitre ?? `Projet : ${nomProjet} — une catégorie à la fois, passez à la suivante avec la flèche.`}

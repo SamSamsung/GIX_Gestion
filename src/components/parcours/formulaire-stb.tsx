@@ -53,6 +53,7 @@ export function FormulaireNouveauBesoinSTB({
     divers: "",
   }));
   const [etape, setEtape] = useState(0);
+  const [sectionApercu, setSectionApercu] = useState<string>();
 
   const celluleNom = cellules.find((c) => c.id === celluleId)?.libelle ?? "Cellule";
   const progNom = programmes.find((p) => p.id === programmeId)?.nom ?? null;
@@ -221,6 +222,7 @@ export function FormulaireNouveauBesoinSTB({
         sousTitre="Remplissez chaque catégorie puis passez à la suivante avec la flèche. Le document officiel se met en forme à droite."
         etape={etape}
         onEtapeChange={setEtape}
+        onEtapeActive={setSectionApercu}
         onSubmit={soumettre}
         entete={
           erreur && (
@@ -238,7 +240,7 @@ export function FormulaireNouveauBesoinSTB({
         }
       />
 
-      <ApercuDocument document={documentApercu} />
+      <ApercuDocument document={documentApercu} section={sectionApercu} />
     </div>
   );
 }

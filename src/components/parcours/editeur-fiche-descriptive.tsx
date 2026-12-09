@@ -30,6 +30,7 @@ export function EditeurFicheDescriptive({
   onChange,
   etapesAvant = [],
   actions,
+  onEtapeActive,
 }: {
   fiche: DonneesFicheDescriptive;
   auto: DonneesDocumentFDP;
@@ -38,6 +39,8 @@ export function EditeurFicheDescriptive({
   /** Catégories affichées avant les compléments (ex. avancement automatique). */
   etapesAvant?: EtapeFormulaire[];
   actions?: ReactNode;
+  /** Identifiant de l’étape affichée, pour synchroniser l’aperçu. */
+  onEtapeActive?: (id: string) => void;
 }) {
   const set = <K extends keyof DonneesFicheDescriptive>(k: K, v: DonneesFicheDescriptive[K]) =>
     onChange({ ...fiche, [k]: v });
@@ -277,6 +280,7 @@ export function EditeurFicheDescriptive({
 
   return (
     <FormulaireEtapes
+      onEtapeActive={onEtapeActive}
       titre="Fiche descriptive produit"
       sousTitre="Se complète automatiquement au fil du projet ; ajoutez ici vos compléments catégorie par catégorie."
       etapes={etapes}

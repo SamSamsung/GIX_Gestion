@@ -27,6 +27,7 @@ export function EditeurCdc({
   onChange,
   onEnregistrer,
   enCours,
+  onEtapeActive,
 }: {
   cdc: DonneesCDC;
   statutAffiche: DonneesCDC["statut"];
@@ -35,6 +36,8 @@ export function EditeurCdc({
   onChange: (next: DonneesCDC) => void;
   onEnregistrer: (statutForce?: "EN_COURS" | "FINALISE" | "NON_REQUIS") => void;
   enCours: boolean;
+  /** Identifiant de l’étape affichée, pour synchroniser l’aperçu. */
+  onEtapeActive?: (id: string) => void;
 }) {
   const nonRequis = cdc.statut === "NON_REQUIS";
   const cfg = obtenirConfigCellule(celluleId);
@@ -274,6 +277,7 @@ export function EditeurCdc({
 
   return (
     <FormulaireEtapes
+      onEtapeActive={onEtapeActive}
       titre="Cahier des Charges (CDC)"
       badge={badge}
       sousTitre={`Gabarit officiel ${cfg.identite.nomMarque} — une catégorie à la fois, passez à la suivante avec la flèche.`}

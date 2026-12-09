@@ -59,6 +59,10 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
     divers: vue.parcours.stb.divers,
   }));
   const [etapeStb, setEtapeStb] = useState(0);
+  // Étape affichée dans chaque formulaire : l’aperçu défile jusqu’à la section correspondante.
+  const [sectionStb, setSectionStb] = useState<string>();
+  const [sectionCdc, setSectionCdc] = useState<string>();
+  const [sectionFiche, setSectionFiche] = useState<string>();
 
   // Compléments de la Fiche Descriptive Produit
   const [fiche, setFiche] = useState<DonneesFicheDescriptive>(
@@ -101,7 +105,14 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
         avancement: vue.avancement,
         budgetConsommeCentimes: vue.budgetConsommeCentimes,
       }),
-    [parcoursBrouillon, vue.avancement, vue.budgetConsommeCentimes, vue.contexteDoc, vue.projet, vue.reponsesSubjectives],
+    [
+      parcoursBrouillon,
+      vue.avancement,
+      vue.budgetConsommeCentimes,
+      vue.contexteDoc,
+      vue.projet,
+      vue.reponsesSubjectives,
+    ],
   );
 
   const ficheAuto = useMemo(
@@ -273,6 +284,7 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
               sousTitre="Seul le porteur de projet peut modifier cette fiche. Les changements apparaissent en direct à droite."
               etape={etapeStb}
               onEtapeChange={setEtapeStb}
+              onEtapeActive={setSectionStb}
               onSubmit={sauverSTB}
               etapes={etapesSTB({ valeur: saisieStb, onChange: setSaisieStb, prefixe: "e-stb", avecDate: true })}
               actions={
@@ -283,7 +295,11 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
               }
             />
 
-            <ApercuDocument document={docSTB} urlEnregistreBase={`/api/projets/${vue.projet.id}/documents/STB`} />
+            <ApercuDocument
+              document={docSTB}
+              section={sectionStb}
+              urlEnregistreBase={`/api/projets/${vue.projet.id}/documents/STB`}
+            />
           </div>
         ) : (
           <Card>
@@ -321,7 +337,9 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
                     </Button>
                   </div>
 
-                  {docSTB.stbOfficiel && <FeuilleStbOfficielle stb={docSTB.stbOfficiel} celluleId={vue.projet.celluleId} />}
+                  {docSTB.stbOfficiel && (
+                    <FeuilleStbOfficielle stb={docSTB.stbOfficiel} celluleId={vue.projet.celluleId} />
+                  )}
                 </>
               ) : (
                 <p className="text-sm text-muted-foreground">
@@ -343,9 +361,14 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
               onChange={setCdcDraft}
               onEnregistrer={sauverCDC}
               enCours={enCours}
+              onEtapeActive={setSectionCdc}
             />
 
-            <ApercuDocument document={docCDC} urlEnregistreBase={`/api/projets/${vue.projet.id}/documents/CDC`} />
+            <ApercuDocument
+              document={docCDC}
+              section={sectionCdc}
+              urlEnregistreBase={`/api/projets/${vue.projet.id}/documents/CDC`}
+            />
           </div>
         ) : (
           <Card>
@@ -362,9 +385,7 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
                         : "Non démarré"}
                 </Badge>
               </div>
-              <p className="text-sm text-muted-foreground">
-                Document facultatif préparé par la cellule.
-              </p>
+              <p className="text-sm text-muted-foreground">Document facultatif préparé par la cellule.</p>
             </CardHeader>
             <CardContent>
               {vue.parcours.cdc.statut === "EN_COURS" || vue.parcours.cdc.statut === "FINALISE" ? (
@@ -394,7 +415,9 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
       {ongletDoc === "fiche" && (
         <div
           className={
-            vue.droitsParcours.peutTelechargerFicheDescriptive ? "grid gap-6 xl:grid-cols-[0.95fr_1.05fr]" : "grid gap-6"
+            vue.droitsParcours.peutTelechargerFicheDescriptive
+              ? "grid gap-6 xl:grid-cols-[0.95fr_1.05fr]"
+              : "grid gap-6"
           }
         >
           {vue.droitsParcours.peutEditerFicheDescriptive ? (
@@ -403,6 +426,7 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
               auto={ficheAuto}
               disabled={enCours}
               onChange={setFiche}
+              onEtapeActive={setSectionFiche}
               etapesAvant={[
                 {
                   id: "avancement",
@@ -434,6 +458,7 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
           {vue.droitsParcours.peutTelechargerFicheDescriptive && (
             <ApercuDocument
               document={docFiche}
+              section={sectionFiche}
               urlEnregistreBase={`/api/projets/${vue.projet.id}/documents/FICHE_DESCRIPTIVE`}
             />
           )}

@@ -23,6 +23,19 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
 
+/** Catégorie du formulaire CCTP → section numérotée du gabarit, pour le défilement de l’aperçu. */
+const SECTION_APERCU_CCTP: Record<string, string> = {
+  objet: "objet",
+  references: "s2",
+  contexte: "s4",
+  exigences: "s7",
+  execution: "s8",
+  qualite: "s9",
+  livraison: "s10",
+  annexes: "s13",
+  "envoi-sa": "signataires",
+};
+
 export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
   const router = useRouter();
   const [enCours, startTransition] = useTransition();
@@ -37,6 +50,7 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
     return contenu;
   });
   const [commentaireSoumission, setCommentaireSoumission] = useState("");
+  const [etapeCctp, setEtapeCctp] = useState<string>();
 
   // Relecture SA
   const [commentaireSA, setCommentaireSA] = useState("");
@@ -186,6 +200,7 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
             cdc={parcours.cdc}
             disabled={enCours}
             onChange={setContenuCctp}
+            onEtapeActive={setEtapeCctp}
             etapesApres={[
               {
                 id: "envoi-sa",
@@ -269,7 +284,11 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
             }
           />
 
-          <ApercuDocument document={docCCTP} urlEnregistreBase={`/api/projets/${projet.id}/documents/CCTP`} />
+          <ApercuDocument
+            document={docCCTP}
+            section={etapeCctp ? SECTION_APERCU_CCTP[etapeCctp] : undefined}
+            urlEnregistreBase={`/api/projets/${projet.id}/documents/CCTP`}
+          />
         </div>
       ) : (
         <Card>

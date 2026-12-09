@@ -111,7 +111,7 @@ export function FeuilleContractuelleOfficielle({
         <div className="flex items-center justify-end p-3 text-sm font-bold">{cfg.identite.entite}</div>
       </div>
 
-      <div className="border border-slate-800 px-4 py-5 text-center">
+      <div data-section="objet" className="border border-slate-800 px-4 py-5 text-center">
         <p className="text-sm font-bold uppercase">{doc.intitule}</p>
         <p className="mt-2 text-sm font-bold">{doc.nomProjet.trim() || "NOM DU PROJET"}</p>
       </div>
@@ -168,7 +168,7 @@ export function FeuilleContractuelleOfficielle({
 
       <div className="flex flex-col gap-3.5 border-t pt-4">
         {doc.sections.map((sec, si) => (
-          <section key={si} className="flex flex-col gap-1.5">
+          <section key={si} data-section={`s${si + 1}`} className="flex flex-col gap-1.5">
             <h4 className="text-xs font-bold uppercase tracking-wide text-[#006699]">
               {si + 1}. {sec.titre}
             </h4>
@@ -188,7 +188,7 @@ export function FeuilleContractuelleOfficielle({
           </section>
         ))}
 
-        <section className="border-t pt-3">
+        <section data-section="signataires" className="border-t pt-3">
           <p className="mb-3 font-bold">{doc.mentionApprobation}</p>
           <div
             className={cn(
@@ -302,7 +302,7 @@ export function FeuilleFdpOfficielle({ fdp }: { fdp: DonneesDocumentFDP }) {
   const id = fdp.identification;
   return (
     <div className="flex flex-col gap-1.5 rounded-lg border bg-white p-3 text-slate-900 shadow-xs">
-      <div className="grid grid-cols-[1fr_120px] gap-1.5">
+      <div data-section="avancement identification" className="grid grid-cols-[1fr_120px] gap-1.5">
         <div className="flex flex-col gap-1">
           <div className="py-1.5 text-center text-sm font-bold text-white" style={{ background: FDP.couleurs.bandeau }}>
             {FDP.titre}
@@ -341,7 +341,7 @@ export function FeuilleFdpOfficielle({ fdp }: { fdp: DonneesDocumentFDP }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-1.5">
+      <div data-section="fabricant description" className="grid grid-cols-3 gap-1.5">
         <Cadre titre="2. Fabricant" icone="fabricant">
           <Champ l="Nom" v={fdp.fabricant.nom} />
           <Champ l="Pays" v={fdp.fabricant.pays} />
@@ -372,7 +372,7 @@ export function FeuilleFdpOfficielle({ fdp }: { fdp: DonneesDocumentFDP }) {
         <Cadre titre="6. Caractéristiques techniques" icone="caracteristiques">
           <Liste items={fdp.caracteristiques} aide={aides.caracteristiques} />
         </Cadre>
-        <div className="flex flex-col gap-1.5">
+        <div data-section="evaluation" className="flex flex-col gap-1.5">
           <Cadre titre="7. Résultats de l’évaluation" icone="resultats">
             <table className="w-full border-collapse text-[10px]">
               <thead>
@@ -402,7 +402,7 @@ export function FeuilleFdpOfficielle({ fdp }: { fdp: DonneesDocumentFDP }) {
               </tbody>
             </table>
           </Cadre>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div data-section="bilan" className="grid grid-cols-2 gap-1.5">
             <Cadre titre="8. Points forts" icone="pointsForts" fond={FDP.couleurs.pointsForts} couleurTitre={FDP.couleurs.pointsFortsTitre}>
               <Liste items={fdp.pointsForts} aide={aides.pointsForts} />
             </Cadre>
@@ -413,7 +413,7 @@ export function FeuilleFdpOfficielle({ fdp }: { fdp: DonneesDocumentFDP }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-1.5">
+      <div data-section="retours" className="grid grid-cols-3 gap-1.5">
         <Cadre titre="10. Conditions d’emploi">
           <Liste items={fdp.conditionsEmploi} aide={aides.conditionsEmploi} />
         </Cadre>

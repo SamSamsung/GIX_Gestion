@@ -32,7 +32,7 @@ export function FeuilleStbOfficielle({ stb, celluleId }: { stb: DonneesDocumentS
   const cfg = obtenirConfigCellule(celluleId);
   return (
     <div className="overflow-hidden rounded-lg border border-slate-700/80 bg-white text-slate-900 shadow-xs">
-      <div className="grid grid-cols-3 text-center text-xs">
+      <div data-section="projet reperes" className="grid grid-cols-3 text-center text-xs">
         <div className="col-span-3 border-b border-slate-800/80 bg-[#2a6099] px-3 py-1.5 font-medium tracking-wide text-white">
           SPECIFICATION TECHNIQUE DU BESOIN
         </div>
@@ -85,7 +85,7 @@ export function FeuilleStbOfficielle({ stb, celluleId }: { stb: DonneesDocumentS
         />
 
         <div className="relative z-10 flex flex-col gap-4">
-          <div>
+          <div data-section="besoin">
             <p className="font-medium italic text-slate-500">CAS USAGE :</p>
             <div className="mt-1 flex flex-col gap-0.5 text-slate-800">
               {lignesPuces(stb.casUsage).map((l, idx) => (
@@ -107,7 +107,7 @@ export function FeuilleStbOfficielle({ stb, celluleId }: { stb: DonneesDocumentS
             </div>
           </div>
 
-          <div>
+          <div data-section="developpement">
             <p className="font-medium italic text-slate-500">DEVELOPPEMENT :</p>
             <div className="mt-1 flex flex-col gap-2 text-slate-800">
               <p className="whitespace-pre-line">
@@ -183,7 +183,7 @@ export function FeuilleCdcOfficielle({ cdc, celluleId }: { cdc: DonneesDocumentC
         </div>
       </div>
 
-      <div className="border border-slate-800 px-4 py-5 text-center">
+      <div data-section="objet" className="border border-slate-800 px-4 py-5 text-center">
         <p className="text-sm font-bold">CAHIER DES CHARGES (CDC)</p>
         <p className="mt-2 text-sm font-bold">{cdc.nomProjet.trim() || "NOM DU PROJET"}</p>
       </div>
@@ -255,7 +255,7 @@ export function FeuilleCdcOfficielle({ cdc, celluleId }: { cdc: DonneesDocumentC
           <p className="mt-1 whitespace-pre-line">{cdc.objet || "—"}</p>
         </section>
 
-        <section>
+        <section data-section="references">
           <h4 className="text-xs font-bold uppercase tracking-wide text-[#006699]">
             2. Principaux documents de référence
           </h4>
@@ -292,7 +292,7 @@ export function FeuilleCdcOfficielle({ cdc, celluleId }: { cdc: DonneesDocumentC
           </table>
         </section>
 
-        <section>
+        <section data-section="contexte">
           <h4 className="text-xs font-bold uppercase tracking-wide text-[#006699]">4. Contexte du besoin</h4>
           <p className="mt-1 whitespace-pre-line">{cdc.contexteBesoin || "—"}</p>
         </section>
@@ -302,7 +302,7 @@ export function FeuilleCdcOfficielle({ cdc, celluleId }: { cdc: DonneesDocumentC
           <p className="mt-1 whitespace-pre-line">{cdc.correspondants || "—"}</p>
         </section>
 
-        <section className="flex flex-col gap-2">
+        <section data-section="exigences" className="flex flex-col gap-2">
           <h4 className="text-xs font-bold uppercase tracking-wide text-[#006699]">6. Exigences techniques</h4>
           <p>Les exigences sont à considérer et définies comme suit :</p>
           <ul className="list-disc space-y-1 pl-5 text-[11px] leading-relaxed">
@@ -334,7 +334,7 @@ export function FeuilleCdcOfficielle({ cdc, celluleId }: { cdc: DonneesDocumentC
           ))}
         </section>
 
-        <section className="flex flex-col gap-2">
+        <section data-section="annexes" className="flex flex-col gap-2">
           <h4 className="text-xs font-bold uppercase tracking-wide text-[#006699]">7. Annexes</h4>
           <div>
             <p className="font-bold">7.1. Annexe 1 : Schéma générique.</p>
@@ -368,7 +368,7 @@ export function FeuilleCdcOfficielle({ cdc, celluleId }: { cdc: DonneesDocumentC
           </div>
         </section>
 
-        <section className="border-t pt-3">
+        <section data-section="signataires" className="border-t pt-3">
           <p className="mb-3 font-bold">{CONFIG_ORGANISATION.cdc.mentionApprobation}</p>
           <div className={cn("grid gap-4 text-center text-[11px]", colsClasse)}>
             {signataires.map((sig, idx) => {
@@ -470,19 +470,32 @@ function useSuiviSaisie(zoneRef: React.RefObject<HTMLDivElement | null>) {
 
 /**
  * Fait défiler l'aperçu (sans faire défiler la page) jusqu'à la section du document
- * correspondant à la catégorie du formulaire en cours.
+ * correspondant à la catégorie du formulaire en cours, puis la signale par un bref liseré.
  */
 function useDefilementSection(zoneRef: React.RefObject<HTMLDivElement | null>, section: string | undefined) {
+  const precedente = useRef<string | undefined>(undefined);
   useEffect(() => {
+    // Pas de liseré à l'ouverture : seulement quand on change de catégorie.
+    const changement = precedente.current !== undefined && precedente.current !== section;
+    precedente.current = section;
     const zone = zoneRef.current;
     if (!zone || !section) return;
-    const el = zone.querySelector<HTMLElement>(`[data-section="${CSS.escape(section)}"]`);
+    const el = zone.querySelector<HTMLElement>(`[data-section~="${CSS.escape(section)}"]`);
     if (!el) return;
     // Pour une ligne de tableau, on garde l'en-tête du tableau visible au-dessus.
     const entete = el.tagName === "TR" ? el.closest("table")?.querySelector("thead") : null;
     const marge = 12 + (entete ? entete.getBoundingClientRect().height : 0);
     const haut = zone.scrollTop + (el.getBoundingClientRect().top - zone.getBoundingClientRect().top) - marge;
     zone.scrollTo({ top: Math.max(0, haut), behavior: "smooth" });
+    if (changement) {
+      el.animate?.(
+        [
+          { outline: "2px solid rgba(42, 96, 153, 0.6)", outlineOffset: "3px" },
+          { outline: "2px solid rgba(42, 96, 153, 0)", outlineOffset: "3px" },
+        ],
+        { duration: 1400, easing: "ease-out" },
+      );
+    }
   }, [zoneRef, section]);
 }
 
