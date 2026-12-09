@@ -666,7 +666,7 @@ export function construireDocumentRapportEssai(
         titre: `${cRe.sections.resultats} — ${c.titre}`,
         tableau: {
           entetes: ["Critère", "Note /5", c.colonneLibre],
-          lignes: c.criteres.map((cr) => [cr.intitule, note(cr.note, 5), v(cr.commentaire, "—")]),
+          lignes: c.criteres.map((cr) => [cr.intitule, note(cr.note, 5), v([cr.resume, ...cr.commentaires.map((c) => `${c.etiquette} : ${c.texte}`)].filter(Boolean).join("\n"), "—")]),
         },
       })),
       {

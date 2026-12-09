@@ -21,7 +21,7 @@ import {
   type ReponseTestSubjectif,
 } from "@/domain";
 import { formaterMontant } from "@/lib/utils";
-import type { DonneesDocumentRE } from "./types";
+import type { CommentaireRE, DonneesDocumentRE } from "./types";
 
 export interface SourcesRapportEssai {
   projetNom: string;
@@ -35,6 +35,8 @@ export interface SourcesRapportEssai {
 }
 
 const t = (s: string | null | undefined) => (s ?? "").trim();
+/** Arrondi au dixième, à l'unité supérieure pour les demis (8,25 → 8,3), sans erreur de virgule flottante. */
+const arrondi1 = (x: number) => Math.round((x + Number.EPSILON) * 10) / 10;
 
 function lignes(texte: string | null | undefined): string[] {
   return t(texte)
@@ -120,6 +122,21 @@ export function resoudreRapportEssai(src: SourcesRapportEssai): DonneesDocumentR
     .map((a) => ({ sigle: t(a.sigle), signification: t(a.signification) }));
   const dateRef = rap.finaliseLe ?? src.dateReference ?? new Date().toISOString();
 
+  // 6. Couleurs des commentaires : cellule puis opérateurs triés par trigramme (stable d'un rapport à l'autre)
+  const couleurs = cfg.couleursCommentaires;
+  const operateursTries = [
+    ...new Map(
+      synthese.categories
+        .flatMap((c) => c.criteres)
+        .flatMap((c) => c.notesOperateurs)
+        .map((o) => [o.participantId, { id: o.participantId, nom: o.nom, tri: o.trigramme || genererTrigramme(o.nom) }]),
+    ).values(),
+  ].sort((a, b) => a.tri.localeCompare(b.tri, "fr") || a.nom.localeCompare(b.nom, "fr"));
+  const couleurOperateur = new Map(
+    operateursTries.map((o, i) => [o.id, couleurs.operateurs[i % couleurs.operateurs.length]!]),
+  );
+  const auteursAyantCommente = new Set<string>();
+
   // 6. Résultats détaillés : une sous-partie par catégorie évaluée
   const categoriesAvecCriteres = synthese.categories.filter((c) => c.criteres.length > 0);
   const categoriesRetenues = categoriesAvecCriteres.length > 0 ? categoriesAvecCriteres : synthese.categories;
@@ -143,18 +160,42 @@ export function resoudreRapportEssai(src: SourcesRapportEssai): DonneesDocumentR
       description: t(r.descriptionsCategories[cat.categorie]) || descriptionAuto,
       moyenne: cat.moyenne,
       criteres: cat.criteres.map((c) => {
-        const observations = [
-          c.observationCellule ? c.observationCellule : "",
+        const commentaires: CommentaireRE[] = [
+          ...(c.observationCellule
+            ? [{ cle: "cellule", etiquette: "Cellule", auteur: "Cellule", texte: c.observationCellule, couleur: couleurs.cellule }]
+            : []),
           ...c.notesOperateurs
             .filter((o) => o.observation)
-            .map((o) => `${o.trigramme || genererTrigramme(o.nom)} : ${o.observation}`),
-        ].filter(Boolean);
+            .map((o) => ({
+              cle: o.participantId,
+              etiquette: o.trigramme || genererTrigramme(o.nom),
+              auteur: o.nom,
+              texte: o.observation,
+              couleur: couleurOperateur.get(o.participantId) ?? couleurs.operateurs[0]!,
+            }))
+            .sort((a, b) => a.etiquette.localeCompare(b.etiquette, "fr")),
+        ];
+        commentaires.forEach((x) => auteursAyantCommente.add(x.cle));
+        const notes =
+          c.noteCellule !== null
+            ? [{ cle: "cellule", etiquette: "Cellule", note: c.noteCellule, couleur: couleurs.cellule }]
+            : c.notesOperateurs
+                .filter((o): o is typeof o & { note: number } => o.note !== null)
+                .map((o) => ({
+                  cle: o.participantId,
+                  etiquette: o.trigramme || genererTrigramme(o.nom),
+                  note: o.note,
+                  couleur: couleurOperateur.get(o.participantId) ?? couleurs.operateurs[0]!,
+                }))
+                .sort((a, b) => a.etiquette.localeCompare(b.etiquette, "fr"));
         return {
           id: c.id,
           intitule: c.intitule,
           note: c.moyenne,
           nbNotes: c.nbNotes,
-          commentaire: t(r.commentairesCriteres[c.id]) || observations.join(" · "),
+          notes,
+          resume: t(r.commentairesCriteres[c.id]),
+          commentaires,
         };
       }),
     };
@@ -197,13 +238,15 @@ export function resoudreRapportEssai(src: SourcesRapportEssai): DonneesDocumentR
   const lignesSynthese = cfg.lignesSynthese.map((l) => {
     const saisie = r.notesSynthese[l.cle as CleSyntheseRE];
     const auto = l.auto ? moyenneCat(l.cle as CategorieEvaluation) : null;
-    const noteAuto = auto !== null ? Math.round(auto * 2 * 10) / 10 : null;
+    const noteAuto = auto !== null ? arrondi1(auto * 2) : null;
     const note = typeof saisie === "number" ? saisie : noteAuto;
     return { cle: l.cle, libelle: l.libelle, note, auto: typeof saisie !== "number" && noteAuto !== null };
   });
   const notesValides = lignesSynthese.map((l) => l.note).filter((n): n is number => n !== null);
-  const noteFinale =
-    notesValides.length > 0 ? Math.round((notesValides.reduce((s, x) => s + x, 0) / notesValides.length) * 10) / 10 : null;
+  // Note finale = moyenne des notes /10 affichées (lignes renseignées uniquement), arrondie au dixième.
+  // Calcul en dixièmes entiers : évite qu'une somme flottante (29,799999…) ne fasse arrondir 7,45 à 7,4.
+  const sommeDixiemes = notesValides.reduce((s, x) => s + Math.round(x * 10), 0);
+  const noteFinale = notesValides.length > 0 ? Math.round(sommeDixiemes / notesValides.length) / 10 : null;
 
   // 11. Conclusion : critères les mieux / moins bien notés et retours des opérateurs
   const tousCriteres = synthese.categories.flatMap((c) => c.criteres);
@@ -251,6 +294,12 @@ export function resoudreRapportEssai(src: SourcesRapportEssai): DonneesDocumentR
     descriptionMateriel: t(r.descriptionMateriel) || t(pe.descriptionMateriel),
     introductionResultats: t(r.introductionResultats) || t(pe.objectifGeneral),
     categories,
+    legendeCommentaires: [
+      ...(auteursAyantCommente.has("cellule") ? [{ cle: "cellule", libelle: "Cellule", couleur: couleurs.cellule }] : []),
+      ...operateursTries
+        .filter((o) => auteursAyantCommente.has(o.id))
+        .map((o) => ({ cle: o.id, libelle: `${o.tri} (${o.nom})`, couleur: couleurOperateur.get(o.id)! })),
+    ],
     texteFournisseur: t(r.texteFournisseur),
     fournisseur,
     comparatifMarche: t(r.comparatifMarche),

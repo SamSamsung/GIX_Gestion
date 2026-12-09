@@ -476,12 +476,21 @@ function dessinerEvaluationPdf(
       );
     };
 
-    type Cellule = { texte: string; centre?: boolean; style?: StylePdfMulti; rgb?: string; fond?: string };
+    type Paragraphe = { texte: string; style?: StylePdfMulti; rgb?: string };
+    /** `paras` : contenu multi-couleurs (un paragraphe par auteur), prioritaire sur `texte`. */
+    type Cellule = { texte: string; centre?: boolean; style?: StylePdfMulti; rgb?: string; fond?: string; paras?: Paragraphe[] };
     /** Tableau à bordures noires fines ; l'en-tête est répété en cas de saut de page. */
     const tableau = (x0: number, largeurs: number[], entete: Cellule[] | null, lignesT: Cellule[][]) => {
       const taille = 9;
       const prep = (row: Cellule[]) => {
-        const ls = row.map((c, ci) => (c.texte ? t.decouper(pdfTxt(c.texte), Math.max(6, Math.floor(largeurs[ci]! / 4.7))) : [""]));
+        const ls = row.map((c, ci) => {
+          const largeur = Math.max(6, Math.floor((largeurs[ci]! - 8) / 4.9));
+          const paras: Paragraphe[] = c.paras ?? [{ texte: c.texte, style: c.style, rgb: c.rgb }];
+          const res = paras.flatMap((pa) =>
+            pa.texte ? t.decouper(pdfTxt(pa.texte), largeur).map((l) => ({ l, style: pa.style ?? c.style, rgb: pa.rgb ?? c.rgb })) : [],
+          );
+          return res.length > 0 ? res : [{ l: "", style: c.style, rgb: c.rgb }];
+        });
         return { row, ls, h: Math.max(18, 8 + Math.max(...ls.map((l) => l.length)) * 11) };
       };
       const dessinerLigne = (lp: ReturnType<typeof prep>) => {
@@ -489,10 +498,10 @@ function dessinerEvaluationPdf(
         lp.row.forEach((c, ci) => {
           const w = largeurs[ci]!;
           t.rect(x, y - lp.h, w, lp.h, c.fond ?? BLANC, NOIR, 0.5);
-          lp.ls[ci]!.forEach((l, li) => {
+          lp.ls[ci]!.forEach(({ l, style, rgb }, li) => {
             const py = y - 12 - li * 11;
-            if (c.centre) t.texteCentre(x, w, py, l, taille, c.style ?? "normal", c.rgb ?? NOIR);
-            else t.texte(x + 4, py, l, taille, c.style ?? "normal", c.rgb ?? NOIR);
+            if (c.centre) t.texteCentre(x, w, py, l, taille, style ?? "normal", rgb ?? NOIR);
+            else t.texte(x + 4, py, l, taille, style ?? "normal", rgb ?? NOIR);
           });
           x += w;
         });
@@ -538,13 +547,18 @@ function dessinerEvaluationPdf(
     y -= 10;
 
     titreSection(`3. ${sec.abreviations}`);
-    for (const a of re.abreviations) {
-      assurerEspace(14);
-      t.texteCentre(M, 150, y, a.sigle, 10, "normal", NOIR);
-      t.texte(M + 170, y, t.decouper(a.signification, 60)[0] ?? "", 10, "normal", NOIR);
-      y -= 14;
-    }
-    y -= 12;
+    tableau(
+      M + CW * 0.05,
+      [CW * 0.9 * 0.35, CW * 0.9 * 0.65],
+      [
+        { texte: "Sigle", centre: true, style: "gras" },
+        { texte: "Signification", centre: true, style: "gras" },
+      ],
+      (re.abreviations.length > 0 ? re.abreviations : [{ sigle: "", signification: "" }]).map((a) => [
+        { texte: a.sigle, centre: true, style: "gras" },
+        { texte: a.signification },
+      ]),
+    );
 
     titreSection(`4. ${sec.contexte}`);
     texteOuAide(re.contexteGeneral, ar.contexteGeneral);
@@ -555,10 +569,27 @@ function dessinerEvaluationPdf(
     nouvellePage();
     titreSection(`6. ${sec.resultats}`);
     texteOuAide(re.introductionResultats, ar.resultats);
+    if (re.legendeCommentaires.length > 0) {
+      assurerEspace(16);
+      t.texte(M, y, "Légende des commentaires :", 8.5, "normal", "0.28 0.33 0.41");
+      let lx = M + 118;
+      for (const l of re.legendeCommentaires) {
+        const larg = l.libelle.length * 4.4 + 16;
+        if (lx + larg > M + CW) {
+          y -= 12;
+          assurerEspace(14);
+          lx = M + 118;
+        }
+        t.rect(lx, y - 1, 6, 6, hexVersRgb(l.couleur), hexVersRgb(l.couleur), 0.1);
+        t.texte(lx + 9, y, pdfTxt(l.libelle), 8.5, "gras", hexVersRgb(l.couleur));
+        lx += larg;
+      }
+      y -= 16;
+    }
     re.categories.forEach((cat, ci) => {
       sousTitreSection(`6.${ci + 1}.   ${cat.titre}`);
       texteOuAide(cat.description, ar.descriptionCategorie);
-      const lignesCat = cat.criteres.length > 0 ? cat.criteres : [{ intitule: "", note: null, commentaire: "" }];
+      const lignesCat = cat.criteres.length > 0 ? cat.criteres : [{ intitule: "", note: null, resume: "", commentaires: [] }];
       tableau(
         M,
         [110, 56, CW - 166],
@@ -570,7 +601,13 @@ function dessinerEvaluationPdf(
         lignesCat.map((cr) => [
           { texte: cr.intitule },
           { texte: note(cr.note, 5), centre: true },
-          { texte: cr.commentaire },
+          {
+            texte: "",
+            paras: [
+              ...cr.resume.split(/\r?\n/).map((l) => ({ texte: l })),
+              ...cr.commentaires.map((c) => ({ texte: `${c.etiquette} : ${c.texte}`, rgb: hexVersRgb(c.couleur) })),
+            ],
+          },
         ]),
       );
     });

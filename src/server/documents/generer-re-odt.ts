@@ -30,10 +30,30 @@ export function genererReOdt(doc: DocumentModele, re: DonneesDocumentRE): Uint8A
       : p("ReTxtCGris", "- / +");
   };
 
+  // 6. Couleurs des commentaires : un style de texte par couleur de la palette
+  const paletteCom: string[] = [cRe.couleursCommentaires.cellule, ...cRe.couleursCommentaires.operateurs];
+  const styleCom = (couleur: string) => `ReCom${Math.max(0, paletteCom.indexOf(couleur))}`;
+  const commentairesXml = (cr: DonneesDocumentRE["categories"][number]["criteres"][number]) => {
+    const lignes = [
+      ...(cr.resume ? cr.resume.split(/\r?\n/).map((l) => p("ReTxtL", l)) : []),
+      ...cr.commentaires.map(
+        (c) =>
+          `<text:p text:style-name="${cr.resume ? "ReTxtLPetit" : "ReTxtL"}"><text:span text:style-name="${styleCom(c.couleur)}G">${xmlEscape(c.etiquette)} :</text:span> <text:span text:style-name="${styleCom(c.couleur)}">${xmlEscape(c.texte)}</text:span></text:p>`,
+      ),
+    ];
+    return lignes.length > 0 ? lignes.join("") : p("ReTxtL", "");
+  };
+  const legendeXml =
+    re.legendeCommentaires.length > 0
+      ? `<text:p text:style-name="ReLegende">Légende des commentaires : ${re.legendeCommentaires
+          .map((l) => `<text:span text:style-name="${styleCom(l.couleur)}G">■ ${xmlEscape(l.libelle)}</text:span>`)
+          .join("   ")}</text:p>`
+      : "";
+
   // 6. Résultats détaillés
   const resultatsXml = re.categories
     .map((cat, ci) => {
-      const lignes = cat.criteres.length > 0 ? cat.criteres : [{ intitule: "", note: null, commentaire: "" }];
+      const lignes = cat.criteres.length > 0 ? cat.criteres : [{ id: "vide", intitule: "", note: null, nbNotes: 0, notes: [], resume: "", commentaires: [] }];
       return `<text:h text:style-name="ReH2" text:outline-level="2">6.${ci + 1}.  ${xmlEscape(cat.titre)}</text:h>
       ${cat.description ? paras(cat.description, "PeBody") : p("ReAide", aides.descriptionCategorie)}
       <table:table table:name="ReResultats${ci + 1}" table:style-name="ReTbl">
@@ -46,7 +66,7 @@ export function genererReOdt(doc: DocumentModele, re: DonneesDocumentRE): Uint8A
         ${lignes
           .map(
             (cr) =>
-              `<table:table-row>${cellule("ReCell", p("ReTxtL", cr.intitule))}${cellule("ReCell", p("ReTxtC", note(cr.note, 5)))}${cellule("ReCell", p("ReTxtL", cr.commentaire))}</table:table-row>`,
+              `<table:table-row>${cellule("ReCell", p("ReTxtL", cr.intitule))}${cellule("ReCell", p("ReTxtC", note(cr.note, 5)))}${cellule("ReCell", commentairesXml(cr))}</table:table-row>`,
           )
           .join("")}
       </table:table>`;
@@ -124,8 +144,9 @@ export function genererReOdt(doc: DocumentModele, re: DonneesDocumentRE): Uint8A
       <text:h text:style-name="Heading_20_1" text:outline-level="1">3. ${xmlEscape(sec.abreviations)}</text:h>
       <table:table table:name="ReAbreviations" table:style-name="ReTblAbrev">
         <table:table-column table:style-name="ReColAbrevL"/><table:table-column table:style-name="ReColAbrevR"/>
+        <table:table-header-rows><table:table-row>${cellule("ReCell", p("ReTxtCBold", "Sigle"))}${cellule("ReCell", p("ReTxtCBold", "Signification"))}</table:table-row></table:table-header-rows>
         ${(re.abreviations.length > 0 ? re.abreviations : [{ sigle: "", signification: "" }])
-          .map((a) => `<table:table-row>${cellule("ReCellNue", p("ReTxtC", a.sigle))}${cellule("ReCellNue", p("ReTxtC", a.signification))}</table:table-row>`)
+          .map((a) => `<table:table-row>${cellule("ReCell", p("ReTxtCBold", a.sigle))}${cellule("ReCell", p("ReTxtL", a.signification))}</table:table-row>`)
           .join("")}
       </table:table>
       <text:h text:style-name="Heading_20_1" text:outline-level="1">4. ${xmlEscape(sec.contexte)}</text:h>
@@ -135,6 +156,7 @@ export function genererReOdt(doc: DocumentModele, re: DonneesDocumentRE): Uint8A
 
       <text:h text:style-name="Heading1Break" text:outline-level="1">6. ${xmlEscape(sec.resultats)}</text:h>
       ${texteOuAide(re.introductionResultats, aides.resultats)}
+      ${legendeXml}
       ${resultatsXml}
 
       <text:h text:style-name="Heading1Break" text:outline-level="1">7. ${xmlEscape(sec.fournisseur)}</text:h>
@@ -185,6 +207,14 @@ export function genererReOdt(doc: DocumentModele, re: DonneesDocumentRE): Uint8A
     <style:style style:name="ReTxtCBold" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="10pt" fo:font-weight="bold"/></style:style>
     <style:style style:name="ReTxtCGris" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="10pt" fo:color="#808080"/></style:style>
     <style:style style:name="ReTxtBlanc" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0cm"/><style:text-properties fo:font-size="10pt" fo:color="#ffffff"/></style:style>
+    <style:style style:name="ReTxtLPetit" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0cm"/><style:text-properties fo:font-size="9pt"/></style:style>
+    <style:style style:name="ReLegende" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0.2cm"/><style:text-properties fo:font-size="9pt" fo:color="#475569"/></style:style>
+    ${paletteCom
+      .map(
+        (c, i) =>
+          `<style:style style:name="ReCom${i}" style:family="text"><style:text-properties fo:color="${c}"/></style:style><style:style style:name="ReCom${i}G" style:family="text"><style:text-properties fo:color="${c}" fo:font-weight="bold"/></style:style>`,
+      )
+      .join("")}
     <style:style style:name="ReGras" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
     <style:style style:name="ReInactif" style:family="text"><style:text-properties fo:color="#9ca3af"/></style:style>
     <style:style style:name="ReDecInactif" style:family="text"><style:text-properties fo:font-size="14pt" fo:color="#d1d5db"/></style:style>

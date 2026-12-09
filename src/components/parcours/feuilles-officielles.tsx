@@ -1104,6 +1104,21 @@ function CelluleNiveau({ valeur }: { valeur: number | null }) {
   );
 }
 
+/** Cellule « Commentaires » du RE : résumé de la cellule puis chaque commentaire coloré selon son auteur. */
+function CommentairesRe({ resume, commentaires }: { resume: string; commentaires: DonneesDocumentRE["categories"][number]["criteres"][number]["commentaires"] }) {
+  if (!resume && commentaires.length === 0) return <>{"\u00A0"}</>;
+  return (
+    <div className="space-y-0.5">
+      {resume ? <p className="whitespace-pre-line">{resume}</p> : null}
+      {commentaires.map((c, i) => (
+        <p key={`${c.cle}-${i}`} style={{ color: c.couleur }} className={resume ? "text-[10.5px]" : undefined}>
+          <span className="font-semibold">{c.etiquette} :</span> {c.texte}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 /** Aperçu officiel temps réel du Rapport d'Évaluation (RE), fidèle à `RE_Modele_BOULANGIX.odt`. */
 export function FeuilleReOfficielle({ re, celluleId }: { re: DonneesDocumentRE; celluleId?: string }) {
   const cfg = obtenirConfigCellule(celluleId);
@@ -1219,12 +1234,18 @@ export function FeuilleReOfficielle({ re, celluleId }: { re: DonneesDocumentRE; 
               <p className="text-slate-500">—</p>
             )}
             <TitreSectionPe color={bleu} texte={`3. ${sec.abreviations}`} />
-            <table className="w-full border-collapse text-[11.5px]">
+            <table className="mx-auto w-[90%] border-collapse border border-black text-[11.5px]">
+              <thead>
+                <tr>
+                  <th className="w-[35%] border border-black px-2 py-1 font-bold">Sigle</th>
+                  <th className="border border-black px-2 py-1 font-bold">Signification</th>
+                </tr>
+              </thead>
               <tbody>
                 {abrevRows.map((a, i) => (
                   <tr key={i}>
-                    <td className="w-[35%] px-2 py-0.5 text-center">{a.sigle || "\u00A0"}</td>
-                    <td className="px-2 py-0.5 text-center">{a.signification || "\u00A0"}</td>
+                    <td className="border border-black px-2 py-0.5 text-center font-semibold">{a.sigle || "\u00A0"}</td>
+                    <td className="border border-black px-2 py-0.5">{a.signification || "\u00A0"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1245,6 +1266,17 @@ export function FeuilleReOfficielle({ re, celluleId }: { re: DonneesDocumentRE; 
           <section data-section="resultats">
             <TitreSectionPe color={bleu} texte={`6. ${sec.resultats}`} />
             {aide(re.introductionResultats, aides.resultats)}
+            {re.legendeCommentaires.length > 0 ? (
+              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] text-slate-600">
+                <span>Légende des commentaires :</span>
+                {re.legendeCommentaires.map((l) => (
+                  <span key={l.cle} className="inline-flex items-center gap-1 font-semibold" style={{ color: l.couleur }}>
+                    <span className="inline-block size-2 rounded-sm" style={{ backgroundColor: l.couleur }} />
+                    {l.libelle}
+                  </span>
+                ))}
+              </p>
+            ) : null}
           </section>
           {re.categories.map((cat, ci) => (
             <section key={cat.categorie} data-section={`res-${cat.categorie}`} className="mt-4">
@@ -1267,12 +1299,14 @@ export function FeuilleReOfficielle({ re, celluleId }: { re: DonneesDocumentRE; 
                 <tbody>
                   {(cat.criteres.length > 0
                     ? cat.criteres
-                    : [{ id: "vide", intitule: "", note: null, nbNotes: 0, commentaire: "" }]
+                    : [{ id: "vide", intitule: "", note: null, nbNotes: 0, notes: [], resume: "", commentaires: [] }]
                   ).map((cr) => (
                     <tr key={cr.id}>
                       <td className="border border-black px-2 py-1">{cr.intitule || "\u00A0"}</td>
                       <td className="border border-black px-2 py-1 text-center">{note(cr.note, 5)}</td>
-                      <td className="border border-black px-2 py-1">{cr.commentaire}</td>
+                      <td className="border border-black px-2 py-1">
+                        <CommentairesRe resume={cr.resume} commentaires={cr.commentaires} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>

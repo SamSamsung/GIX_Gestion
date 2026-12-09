@@ -108,8 +108,9 @@ export function resoudreFicheProduit(
     re.fournisseur.find((f) => f.cle === cle)?.valeur ?? "";
 
   // 1. Identification & statut
+  // Le statut suit la « Décision » du RE dès que la cellule a commencé à le rédiger.
   const statut: StatutFicheProduit =
-    manuel.statut || (rapportEssai.finalise ? STATUT_DEPUIS_AVIS[rapportEssai.recommandation] : "EN_EVALUATION");
+    manuel.statut || (reCommence ? STATUT_DEPUIS_AVIS[rapportEssai.recommandation] : "EN_EVALUATION");
   const identification = {
     nomMateriel: t(manuel.nomMateriel) || re.nomProduit || projet.nom,
     reference:

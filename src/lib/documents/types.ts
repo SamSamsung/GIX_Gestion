@@ -212,8 +212,21 @@ export interface DonneesDocumentRE {
     colonneLibre: string;
     description: string;
     moyenne: number | null;
-    criteres: { id: string; intitule: string; note: number | null; nbNotes: number; commentaire: string }[];
+    criteres: {
+      id: string;
+      intitule: string;
+      note: number | null;
+      nbNotes: number;
+      /** Détail des notes prises en compte dans la moyenne (note cellule seule, sinon notes des opérateurs). */
+      notes: { cle: string; etiquette: string; note: number; couleur: string }[];
+      /** Résumé des commentaires rédigé par la cellule (à terme proposé par une IA) ; vide si non rédigé. */
+      resume: string;
+      /** Tous les commentaires bruts (cellule puis opérateurs), chacun avec la couleur de son auteur. */
+      commentaires: CommentaireRE[];
+    }[];
   }[];
+  /** Légende des couleurs des commentaires (uniquement les auteurs ayant commenté). */
+  legendeCommentaires: { cle: string; libelle: string; couleur: string }[];
   texteFournisseur: string;
   fournisseur: { cle: "nom" | "adresse" | "contact" | "telephone" | "email" | "prixTTC"; libelle: string; valeur: string }[];
   comparatifMarche: string;
@@ -231,6 +244,17 @@ export interface DonneesDocumentRE {
   finalise: boolean;
   annexesTexte: string;
   nbRepondants: number;
+}
+
+/** Commentaire d'un critère dans le RE, coloré selon son auteur. */
+export interface CommentaireRE {
+  /** « cellule » ou identifiant du participant. */
+  cle: string;
+  /** Étiquette courte affichée devant le texte (« Cellule », trigramme). */
+  etiquette: string;
+  auteur: string;
+  texte: string;
+  couleur: string;
 }
 
 /** Synthèse et feuilles de la Fiche d'Évaluation (`FE_MODELE_BOULANGIX.ods` sans colonne ITEM). */

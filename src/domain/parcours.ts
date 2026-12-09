@@ -981,6 +981,10 @@ export function calculerSyntheseFE(
   const criteres = programme.criteres ?? [];
   const evalCellule = programme.evaluationCellule ?? creerEvaluationCelluleVide();
 
+  // Comme dans le classeur FE (AVERAGEIF / AVERAGE en cascade), les moyennes sont calculées sur les
+  // valeurs exactes et arrondies à 2 décimales une seule fois, à l'affichage : pas d'arrondi cumulé.
+  const arrondi2 = (x: number) => Math.round((x + Number.EPSILON) * 100) / 100;
+  const moyennesExactes = new Map<string, number | null>();
   const criteresResolus: SyntheseCritereFE[] = criteres.map((c) => {
     const rawCellule = evalCellule.notes?.[c.id];
     const noteCellule =
@@ -1007,10 +1011,9 @@ export function calculerSyntheseFE(
       if (no.note !== null) toutesNotes.push(no.note);
     }
 
-    const moyenne =
-      toutesNotes.length > 0
-        ? Number((toutesNotes.reduce((s, x) => s + x, 0) / toutesNotes.length).toFixed(2))
-        : null;
+    const moyenneExacte = toutesNotes.length > 0 ? toutesNotes.reduce((s, x) => s + x, 0) / toutesNotes.length : null;
+    moyennesExactes.set(c.id, moyenneExacte);
+    const moyenne = moyenneExacte !== null ? arrondi2(moyenneExacte) : null;
 
     return {
       id: c.id,
@@ -1024,13 +1027,14 @@ export function calculerSyntheseFE(
     };
   });
 
+  const moyennesExactesCat = new Map<string, number | null>();
   const categories: SyntheseCategorieFE[] = CATEGORIES_EVALUATION.map((cat) => {
     const liste = criteresResolus.filter((c) => c.categorie === cat.id);
-    const moyennesValides = liste.map((c) => c.moyenne).filter((m): m is number => m !== null);
-    const moyenne =
-      moyennesValides.length > 0
-        ? Number((moyennesValides.reduce((s, x) => s + x, 0) / moyennesValides.length).toFixed(2))
-        : null;
+    const moyennesValides = liste.map((c) => moyennesExactes.get(c.id) ?? null).filter((m): m is number => m !== null);
+    const moyenneExacte =
+      moyennesValides.length > 0 ? moyennesValides.reduce((s, x) => s + x, 0) / moyennesValides.length : null;
+    moyennesExactesCat.set(cat.id, moyenneExacte);
+    const moyenne = moyenneExacte !== null ? arrondi2(moyenneExacte) : null;
     return {
       categorie: cat.id,
       libelle: cat.libelle,
@@ -1043,9 +1047,8 @@ export function calculerSyntheseFE(
     };
   });
 
-  const moyCats = categories.map((c) => c.moyenne).filter((m): m is number => m !== null);
-  const moyenneGenerale =
-    moyCats.length > 0 ? Number((moyCats.reduce((s, x) => s + x, 0) / moyCats.length).toFixed(2)) : null;
+  const moyCats = categories.map((c) => moyennesExactesCat.get(c.categorie) ?? null).filter((m): m is number => m !== null);
+  const moyenneGenerale = moyCats.length > 0 ? arrondi2(moyCats.reduce((s, x) => s + x, 0) / moyCats.length) : null;
 
   const moyCat = (id: CategorieEvaluation) => categories.find((c) => c.categorie === id)?.moyenne ?? null;
   const nbCriteresNotesCellule = criteresResolus.filter((c) => c.noteCellule !== null).length;

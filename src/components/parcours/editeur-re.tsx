@@ -77,6 +77,51 @@ function EchelleNiveau({
   );
 }
 
+type CritereRE = DonneesDocumentRE["categories"][number]["criteres"][number];
+
+const fmt = (n: number, d = 2) => formaterNoteRE(n, d);
+
+/** Notes prises en compte pour un critère et calcul de sa moyenne, pour vérification. */
+function DetailNotesCritere({ notes, moyenne }: { notes: CritereRE["notes"]; moyenne: number | null }) {
+  if (notes.length === 0) return <p className="text-[11px] text-muted-foreground">Pas encore de note pour ce critère.</p>;
+  const somme = notes.reduce((s, n) => s + n.note, 0);
+  return (
+    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
+      <span>Notes :</span>
+      {notes.map((n, i) => (
+        <span key={`${n.cle}-${i}`} className="rounded border bg-white px-1 font-medium" style={{ color: n.couleur }}>
+          {n.etiquette} {n.note}
+        </span>
+      ))}
+      <span>
+        →{" "}
+        {notes.length > 1 ? `(${notes.map((n) => n.note).join(" + ")}) / ${notes.length} = ${fmt(somme / notes.length, 3)} ≈ ` : ""}
+        <strong className="text-foreground">{moyenne !== null ? `${fmt(moyenne)}/5` : "—"}</strong>
+        {notes[0]?.cle === "cellule" ? " (note de la cellule : les opérateurs ne notent pas ce critère)" : ""}
+      </span>
+    </p>
+  );
+}
+
+/** Moyenne de catégorie = moyenne des moyennes des critères notés. */
+function DetailMoyenneCategorie({ cat }: { cat: DonneesDocumentRE["categories"][number] }) {
+  const notes = cat.criteres.map((c) => c.note).filter((n): n is number => n !== null);
+  if (notes.length === 0) return null;
+  return (
+    <p className="rounded-md bg-slate-50 px-2.5 py-1.5 text-xs text-muted-foreground">
+      Moyenne de la catégorie = moyenne des {notes.length} critère{notes.length > 1 ? "s" : ""} noté
+      {notes.length > 1 ? "s" : ""} : ({notes.map((n) => fmt(n)).join(" + ")}) / {notes.length} ≈{" "}
+      <strong className="text-foreground">{cat.moyenne !== null ? `${fmt(cat.moyenne)}/5` : "—"}</strong>
+      {cat.moyenne !== null ? (
+        <>
+          {" "}
+          → synthèse (partie 10) : {fmt(cat.moyenne)} × 2 ≈ <strong className="text-foreground">{fmt(Math.round((cat.moyenne * 2 + Number.EPSILON) * 10) / 10, 1)}/10</strong>
+        </>
+      ) : null}
+    </p>
+  );
+}
+
 function EcartComparatif({ actuel, nouveau }: { actuel: number | null; nouveau: number | null }) {
   if (actuel === null || nouveau === null) return <span className="text-xs text-muted-foreground">—</span>;
   const d = nouveau - actuel;
@@ -219,7 +264,7 @@ export function EditeurRE({
     return {
       id: `res-${cat.categorie}`,
       titre: `6.${ci + 1} ${cat.titre}`,
-      description: `Notes reprises des tests (cellule + opérateurs). Colonne « ${cat.colonneLibre} » : saisissez pour remplacer la synthèse des observations.`,
+      description: `Notes reprises des tests, avec le détail du calcul. Tous les commentaires sont repris dans la colonne « ${cat.colonneLibre} », chacun dans la couleur de son auteur ; vous pouvez ajouter un résumé au-dessus.`,
       complete: cat.criteres.length > 0 && cat.criteres.every((c) => c.note !== null),
       contenu: (
         <>
@@ -236,6 +281,7 @@ export function EditeurRE({
               }
             />
           </div>
+          <DetailMoyenneCategorie cat={cat} />
           {cat.criteres.length === 0 ? (
             <p className="text-sm italic text-muted-foreground">Aucun critère défini dans le PE pour cette catégorie.</p>
           ) : (
@@ -251,11 +297,27 @@ export function EditeurRE({
                         <NoteBadge note={cr.note} sur={5} />
                       </span>
                     </div>
-                    <Input
-                      aria-label={`${cat.colonneLibre} : ${cr.intitule}`}
+                    <DetailNotesCritere notes={cr.notes} moyenne={cr.note} />
+                    {(autoCr?.commentaires ?? cr.commentaires).length > 0 ? (
+                      <ul className="flex flex-col gap-0.5 rounded-md border bg-white px-2 py-1.5 text-xs">
+                        {(autoCr?.commentaires ?? cr.commentaires).map((c, i) => (
+                          <li key={`${c.cle}-${i}`} style={{ color: c.couleur }}>
+                            <span className="font-semibold" title={c.auteur}>
+                              {c.etiquette} :
+                            </span>{" "}
+                            {c.texte}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs italic text-muted-foreground">Aucun commentaire saisi pendant les tests.</p>
+                    )}
+                    <Textarea
+                      aria-label={`Résumé des commentaires : ${cr.intitule}`}
+                      className="min-h-10 text-sm"
                       value={redaction.commentairesCriteres[cr.id] ?? ""}
                       disabled={off}
-                      placeholder={autoCr?.commentaire || `${cat.colonneLibre}…`}
+                      placeholder="Résumé des commentaires (facultatif, affiché au-dessus des commentaires ; à terme proposé par l'IA)"
                       onChange={(e) =>
                         maj("commentairesCriteres", { ...redaction.commentairesCriteres, [cr.id]: e.target.value })
                       }
@@ -584,7 +646,11 @@ export function EditeurRE({
                     {l.libelle}
                     {calculee && (
                       <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
-                        {l.auto ? "calculée depuis les tests" : typeof saisie === "number" ? "note corrigée" : "en attente des tests"}
+                        {l.auto
+                          ? `calculée : ${fmt(re.categories.find((c) => c.categorie === l.cle)?.moyenne ?? 0)}/5 × 2`
+                          : typeof saisie === "number"
+                            ? "note corrigée"
+                            : "en attente des tests"}
                       </span>
                     )}
                   </span>
@@ -627,6 +693,19 @@ export function EditeurRE({
               {re.synthese.noteFinale !== null ? `${formaterNoteRE(re.synthese.noteFinale)}/10` : "—"}
             </span>
           </div>
+          {(() => {
+            const renseignees = re.synthese.lignes.filter((l) => l.note !== null);
+            const vides = re.synthese.lignes.filter((l) => l.note === null);
+            if (renseignees.length === 0) return null;
+            const somme = renseignees.reduce((s2, l) => s2 + (l.note ?? 0), 0);
+            return (
+              <p className="text-xs text-muted-foreground">
+                Calcul : ({renseignees.map((l) => fmt(l.note ?? 0, 1)).join(" + ")}) / {renseignees.length} ={" "}
+                {fmt(somme / renseignees.length, 3)} ≈ <strong className="text-foreground">{fmt(re.synthese.noteFinale ?? 0, 1)}/10</strong>
+                {vides.length > 0 ? ` — ${vides.map((l) => l.libelle).join(", ")} non noté${vides.length > 1 ? "s" : ""}, donc ignoré${vides.length > 1 ? "s" : ""}.` : "."}
+              </p>
+            );
+          })()}
         </>
       ),
     },

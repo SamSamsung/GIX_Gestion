@@ -534,6 +534,14 @@ export const CONFIG_ORGANISATION = {
       PERFORMANCE: "Mesure",
       ROBUSTESSE: "Commentaires",
     },
+    /**
+     * Couleurs des commentaires de la partie 6 : une pour la cellule, puis une par opérateur
+     * (attribuées dans l'ordre alphabétique des trigrammes, la palette reboucle au-delà).
+     */
+    couleursCommentaires: {
+      cellule: "#1f3b63",
+      operateurs: ["#7c3aed", "#b45309", "#0f766e", "#be185d", "#4d7c0f", "#0369a1", "#9f1239", "#6d28d9"],
+    },
     /** Cadre fournisseur de la partie 7 (objet du gabarit). */
     champsFournisseur: [
       { cle: "nom", libelle: "Fournisseur" },
