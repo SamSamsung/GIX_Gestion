@@ -12,6 +12,7 @@ import {
   FeuilleFdpOfficielle,
   FeuilleFeOfficielle,
   FeuillePeOfficielle,
+  FeuilleReOfficielle,
 } from "./feuilles-officielles";
 
 function lignesPuces(texte: string): string[] {
@@ -529,7 +530,8 @@ export function ApercuDocument({
     Boolean(doc.cdcOfficiel) ||
     Boolean(doc.contractuel) ||
     Boolean(doc.fdpOfficiel) ||
-    Boolean(doc.peOfficiel);
+    Boolean(doc.peOfficiel) ||
+    Boolean(doc.reOfficiel);
   const formatLibreOffice = estOdsOfficiel ? "ods" : "odt";
 
   const telecharger = async (format: "pdf" | "odt" | "ods") => {
@@ -619,6 +621,8 @@ export function ApercuDocument({
         <FeuilleContractuelleOfficielle doc={doc.contractuel} celluleId={doc.celluleId} />
       ) : doc.fdpOfficiel ? (
         <FeuilleFdpOfficielle fdp={doc.fdpOfficiel} />
+      ) : doc.reOfficiel ? (
+        <FeuilleReOfficielle re={doc.reOfficiel} celluleId={doc.celluleId} />
       ) : doc.peOfficiel ? (
         <FeuillePeOfficielle pe={doc.peOfficiel} celluleId={doc.celluleId} />
       ) : doc.feOfficiel ? (

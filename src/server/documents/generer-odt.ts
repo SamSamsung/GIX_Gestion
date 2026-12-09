@@ -11,6 +11,7 @@ import type {
 } from "@/lib/documents/types";
 import { genererFdpOdt } from "./generer-fdp-odt";
 import { genererPeOdt } from "./generer-pe-odt";
+import { genererReOdt } from "./generer-re-odt";
 import { chargerImageConfig, decoderImageDataUrl } from "./assets";
 import { construireZip, xmlEscape, type EntreeZip } from "./zip-odf";
 
@@ -866,6 +867,9 @@ export function genererOdt(doc: DocumentModele): Uint8Array {
   }
   if (doc.fdpOfficiel) {
     return genererFdpOdt(doc, doc.fdpOfficiel);
+  }
+  if (doc.reOfficiel) {
+    return genererReOdt(doc, doc.reOfficiel);
   }
   if (doc.peOfficiel) {
     return genererPeOdt(doc, doc.peOfficiel);

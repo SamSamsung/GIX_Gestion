@@ -4,7 +4,7 @@ import type { DocumentModele, DonneesDocumentPE } from "@/lib/documents/types";
 import { chargerImageConfig, decoderImageDataUrl, type ImageChargee } from "./assets";
 import { construireZip, xmlEscape, type EntreeZip } from "./zip-odf";
 
-function paras(texte: string, style = "PeBody", vide = "—"): string {
+export function paras(texte: string, style = "PeBody", vide = "—"): string {
   const brut = (texte || "").trim() || vide;
   return brut
     .replaceAll("\r\n", "\n")
@@ -13,14 +13,32 @@ function paras(texte: string, style = "PeBody", vide = "—"): string {
     .join("");
 }
 
+/** Paramètres du socle ODT commun au Programme et au Rapport d'Évaluation. */
+export interface ParamsOdtEvaluation {
+  titreDocument: string;
+  titreMeta: string;
+  auteur: string;
+  numeroDocument: string;
+  titreEvaluation: string;
+  evolutions: { edition: string; date: string; nature: string }[];
+  nomProduit: string;
+  photos: { dataUrl: string; legende: string }[];
+  /** Fiche matériel de la page 3 : [libellé, valeur, texte d'aide]. */
+  metaRows: [string, string, string][];
+  sommaire: { titre: string; page: number; niveau?: 2 }[];
+  /** Pages 5 et suivantes (XML ODF déjà échappé). */
+  corpsXml: string;
+  /** Styles automatiques propres au document. */
+  stylesXml?: string;
+}
+
 /**
- * Génère le Programme d'Évaluation (PE) au format LibreOffice Writer (.odt),
- * fidèle à la structure, aux tableaux et aux couleurs de `PE_Modele_BOULANGIX.odt`.
+ * Socle ODT commun au PE et au RE : styles, en-tête / pied de page, couverture,
+ * évolution du document, page produit et sommaire. Le corps (pages 5+) est fourni par l'appelant.
  */
-export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8Array {
+export function construireOdtEvaluation(doc: DocumentModele, p: ParamsOdtEvaluation): Uint8Array {
   const cfg = obtenirConfigCellule(doc.celluleId);
   const cPe = CONFIG_ORGANISATION.pe;
-  const aides = cPe.aidesRedaction;
   const etiquette = cPe.couvertureEtiquettes;
   const mimetype = "application/vnd.oasis.opendocument.text";
 
@@ -51,9 +69,9 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
   const couvHref = couvImg ? pushImg(`Pictures/pe-couverture.${couvImg.ext}`, couvImg) : "";
 
   const photosProd: { href: string; wCm: number; hCm: number; legende: string; mime: string }[] = [];
-  const maxW = pe.photos.length === 1 ? 9.5 : 7.8;
-  const maxH = pe.photos.length === 1 ? 8.0 : 7.2;
-  pe.photos.forEach((ph, i) => {
+  const maxW = p.photos.length === 1 ? 9.5 : 7.8;
+  const maxH = p.photos.length === 1 ? 8.0 : 7.2;
+  p.photos.forEach((ph, i) => {
     const img = decoderImageDataUrl(ph.dataUrl);
     if (!img) return;
     const href = pushImg(`Pictures/pe-photo-${i + 1}.${img.ext}`, img);
@@ -68,7 +86,7 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
   });
 
   // Table 9 : Évolution du document (minimum 6 lignes, style blanc épuré)
-  const evolRows = [...pe.evolutions];
+  const evolRows = [...p.evolutions];
   while (evolRows.length < 6) evolRows.push({ edition: "", date: "", nature: "" });
   const evolXml = evolRows
     .map(
@@ -97,14 +115,7 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
   }
 
   // Table 7 : Métadonnées produit (fond 100 % blanc, encadrement 0.5pt noir)
-  const metaRows: [string, string, string][] = [
-    ["Fabricant", pe.fabricant, "Nom du fabricant"],
-    ["Références", pe.referencesProduit, "Référence fabricant"],
-    ["Version testée", pe.versionTestee, "Version précise du produit"],
-    ["Date des essais", pe.dateEssais, "jj / mm / aaaa"],
-    ["Testeurs", pe.testeurs, "Noms des personnels ayant réalisé les tests"],
-    ["Numéro de rapport", pe.numeroDocument, "AAAAMMJJ_RE_NOM"],
-  ];
+  const metaRows = p.metaRows;
   const tableau7Xml = metaRows
     .map(([label, val, ph], idx) => {
       const rempli = val.trim().length > 0;
@@ -116,102 +127,10 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
     .join("");
 
   // Sommaire (Page 4)
-  const sommaireEntries: [string, number][] = [
-    ["1 - Destinataires", 5],
-    ["2 - Références", 5],
-    ["3 - Abréviations", 5],
-    ["4 - Contexte général", 5],
-    ["5 - Description du matériel", 5],
-    ["6 - Programme détaillé des essais", 5],
-    ["7 - Objectifs calendaires", 6],
-    ["8 - Contraintes chronologiques des essais", 6],
-    ["9 - Convention de preuve entre les 2 parties", 6],
-    ["10 - Annexes", 6],
-  ];
-  const sommaireXml = sommaireEntries
+  const sommaireXml = p.sommaire
     .map(
-      ([titre, page]) =>
-        `<text:p text:style-name="PeSommaireLigne">${xmlEscape(titre)}<text:tab/>${page}</text:p>`,
-    )
-    .join("");
-
-  // Table 10 : Abréviations encadré avec en-tête Sigle | Signification
-  const abrevRows =
-    pe.abreviations.length > 0
-      ? pe.abreviations
-      : [
-          { sigle: "", signification: "" },
-          { sigle: "", signification: "" },
-        ];
-  const abrevXml = abrevRows
-    .map(
-      (a) =>
-        `<table:table-row><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeAbrevSigle">${xmlEscape(a.sigle)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeAbrevSign">${xmlEscape(a.signification)}</text:p></table:table-cell></table:table-row>`,
-    )
-    .join("");
-
-  // Object 2 : Tableau des configurations centré (~14.5cm, en-tête #355269), sans lignes vides superflues
-  const cfgRows =
-    pe.configurations.length > 0 ? pe.configurations : [{ numero: "", produit: "", nom: "" }];
-  const configXml = `<table:table table:name="TableauConfig" table:style-name="PeTblConfig">
-    <table:table-column table:style-name="PeColCfg1"/><table:table-column table:style-name="PeColCfg2"/><table:table-column table:style-name="PeColCfg3"/>
-    <table:table-header-rows>
-      <table:table-row>
-        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">N° de configuration</text:p></table:table-cell>
-        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Produit</text:p></table:table-cell>
-        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Nom</text:p></table:table-cell>
-      </table:table-row>
-    </table:table-header-rows>
-    ${cfgRows
-      .map(
-        (cf) =>
-          `<table:table-row><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtCBold">${xmlEscape(cf.numero)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cf.produit)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cf.nom)}</text:p></table:table-cell></table:table-row>`,
-      )
-      .join("")}
-  </table:table>`;
-
-  // Object 1 : Programme détaillé harmonisé (#355269 uniforme, catégories #eef3f8 texte #355269, bordures #94a3b8)
-  const progRowsXml = pe.criteresParCategorie
-    .map((g) => {
-      const lignes =
-        g.criteres.length > 0
-          ? g.criteres
-          : [{ intitule: "", methodologie: "", configuration: "", mesures: "", materielNecessaire: "" }];
-      return lignes
-        .map((cr, idx) => {
-          const rowStyle = idx < lignes.length - 1 ? "PeProgRowKeepNext" : "PeProgRowKeep";
-          const catCell =
-            idx === 0
-              ? `<table:table-cell table:style-name="PeProgCatCell" table:number-rows-spanned="${lignes.length}" office:value-type="string"><text:p text:style-name="PeProgCatTxt">${xmlEscape(g.libelle)}</text:p></table:table-cell>`
-              : `<table:covered-table-cell/>`;
-          const essaiContent =
-            cr.intitule || cr.methodologie
-              ? `${cr.intitule ? `<text:p text:style-name="${cr.methodologie ? "PeProgTxtBold" : "PeProgTxtL"}">${xmlEscape(cr.intitule)}</text:p>` : ""}${cr.methodologie ? `<text:p text:style-name="PeProgTxtSec">${xmlEscape(cr.methodologie)}</text:p>` : ""}`
-              : `<text:p text:style-name="PeProgTxtL"/>`;
-          return `<table:table-row table:style-name="${rowStyle}">${catCell}<table:table-cell table:style-name="PeProgCell" office:value-type="string">${essaiContent}</table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cr.configuration)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cr.mesures)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cr.materielNecessaire)}</text:p></table:table-cell></table:table-row>`;
-        })
-        .join("");
-    })
-    .join("");
-
-  const progTableXml = `<table:table table:name="TableauProgramme" table:style-name="PeTblProg">
-    <table:table-column table:style-name="PeColP1"/><table:table-column table:style-name="PeColP2"/><table:table-column table:style-name="PeColP3"/><table:table-column table:style-name="PeColP4"/><table:table-column table:style-name="PeColP5"/>
-    <table:table-header-rows>
-      <table:table-row table:style-name="PeProgRowKeepNext">
-        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Item</text:p></table:table-cell>
-        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Essais (méthodologie/description)</text:p></table:table-cell>
-        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Configuration</text:p></table:table-cell>
-        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Mesures/relevés</text:p></table:table-cell>
-        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Matériel nécessaire</text:p></table:table-cell>
-      </table:table-row>
-    </table:table-header-rows>
-    ${progRowsXml}
-  </table:table>`;
-
-  const defsXml = pe.criteresParCategorie
-    .map(
-      (g) =>
-        `<text:p text:style-name="PeDefLabel">${xmlEscape(g.titrePe)} :</text:p><text:p text:style-name="PeDefBody">${xmlEscape(g.description)}</text:p>`,
+      (e) =>
+        `<text:p text:style-name="${e.niveau === 2 ? "PeSommaireLigne2" : "PeSommaireLigne"}">${xmlEscape(e.titre)}<text:tab/>${e.page}</text:p>`,
     )
     .join("");
 
@@ -246,9 +165,9 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
   const metaXml = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" office:version="1.2">
   <office:meta>
-    <dc:title>${xmlEscape(cPe.titre)} — ${xmlEscape(pe.nomProjet || doc.titre)}</dc:title>
+    <dc:title>${xmlEscape(p.titreMeta)}</dc:title>
     <dc:subject>${xmlEscape(doc.sousTitre)}</dc:subject>
-    <meta:generator>${xmlEscape(cfg.identite.nomApplication)} PE ODT 1.2</meta:generator>
+    <meta:generator>${xmlEscape(cfg.identite.nomApplication)} ODT 1.2</meta:generator>
     <dc:date>${xmlEscape(doc.dateGeneration)}T08:00:00</dc:date>
   </office:meta>
 </office:document-meta>`;
@@ -435,6 +354,8 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
     <style:style style:name="PeProgTxtCBold" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="9pt" fo:font-weight="bold" fo:color="#0f172a"/></style:style>
     <style:style style:name="PeDefLabel" style:family="paragraph"><style:paragraph-properties fo:margin-top="0.16cm" fo:margin-bottom="0.02cm"/><style:text-properties style:font-name="Arial" fo:font-size="9.5pt" fo:font-style="italic" style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color" fo:color="#666666"/></style:style>
     <style:style style:name="PeDefBody" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0.12cm"/><style:text-properties style:font-name="Arial" fo:font-size="9.5pt" fo:font-style="italic" fo:color="#666666"/></style:style>
+    <style:style style:name="PeSommaireLigne2" style:family="paragraph"><style:paragraph-properties fo:margin-left="0.6cm" fo:margin-bottom="0.22cm"><style:tab-stops><style:tab-stop style:position="16.4cm" style:type="right" style:leader-style="dotted" style:leader-text="."/></style:tab-stops></style:paragraph-properties><style:text-properties fo:font-size="10.5pt" fo:color="#000000"/></style:style>
+    ${p.stylesXml ?? ""}
   </office:automatic-styles>
   <office:body>
     <office:text>
@@ -445,20 +366,20 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
           <table:table-cell table:style-name="Tableau8.A1" office:value-type="string"><text:p text:style-name="PeCoverInit">${coverLogoXml}</text:p></table:table-cell>
           <table:table-cell table:style-name="Tableau8.D1" office:value-type="string">
             <text:p text:style-name="PeCoverEntite">${xmlEscape(cfg.identite.entite)}</text:p>
-            <text:p text:style-name="PeCoverMain">${xmlEscape(cPe.titre)}</text:p>
-            <text:p text:style-name="PeCoverMeta">Auteur : ${xmlEscape(pe.auteur || "—")}</text:p>
+            <text:p text:style-name="PeCoverMain">${xmlEscape(p.titreDocument)}</text:p>
+            <text:p text:style-name="PeCoverMeta">Auteur : ${xmlEscape(p.auteur || "—")}</text:p>
           </table:table-cell>
         </table:table-row>
         <table:table-row>
           <table:table-cell table:style-name="Tableau8.A1" office:value-type="string"><text:p text:style-name="PeCoverSlogan">${miniLogoXml} ${xmlEscape(cfg.identite.slogan)}</text:p></table:table-cell>
           <table:table-cell table:style-name="Tableau8.D1" office:value-type="string">
             <text:p text:style-name="PeCoverMeta">${xmlEscape(cfg.identite.documentCellule)}</text:p>
-            <text:p text:style-name="PeCoverMeta">N°  ${xmlEscape(pe.numeroDocument || "AAAAMMJJ_RE_NOM")}</text:p>
+            <text:p text:style-name="PeCoverMeta">N°  ${xmlEscape(p.numeroDocument || "AAAAMMJJ_RE_NOM")}</text:p>
             <text:p text:style-name="PeCoverMeta">${xmlEscape(cfg.identite.sigleCellule)}</text:p>
           </table:table-cell>
         </table:table-row>
         <table:table-row>
-          <table:table-cell table:style-name="Tableau8.A1" table:number-columns-spanned="2" office:value-type="string"><text:p text:style-name="PeCoverTitreEval">${xmlEscape(pe.titreEvaluation || pe.nomProjet)}</text:p></table:table-cell>
+          <table:table-cell table:style-name="Tableau8.A1" table:number-columns-spanned="2" office:value-type="string"><text:p text:style-name="PeCoverTitreEval">${xmlEscape(p.titreEvaluation)}</text:p></table:table-cell>
           <table:covered-table-cell/>
         </table:table-row>
         <table:table-row table:style-name="Tableau8.8">
@@ -480,7 +401,7 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
       </table:table>
 
       <!-- PAGE 3 : NOM DU PRODUIT + PHOTOS + TABLEAU 7 -->
-      <text:p text:style-name="PeProdTitle">${xmlEscape(pe.nomProduit || pe.nomProjet || "NOM DU PRODUIT")}</text:p>
+      <text:p text:style-name="PeProdTitle">${xmlEscape(p.nomProduit || "NOM DU PRODUIT")}</text:p>
       ${photosXml}
       <table:table table:name="Tableau7" table:style-name="Tableau7">
         <table:table-column table:style-name="Tableau7.A"/><table:table-column table:style-name="Tableau7.B"/>
@@ -491,7 +412,123 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
       <text:p text:style-name="PeSommaireTitre">Sommaire</text:p>
       ${sommaireXml}
 
-      <!-- PAGES 5+ : SECTIONS 1 À 10 -->
+      ${p.corpsXml}
+    </office:text>
+  </office:body>
+</office:document-content>`;
+
+  const manifestXml = `<?xml version="1.0" encoding="UTF-8"?>
+<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">
+  <manifest:file-entry manifest:full-path="/" manifest:version="1.2" manifest:media-type="${mimetype}"/>
+  <manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>
+  <manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>
+  <manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>${images
+    .map((i) => `\n  <manifest:file-entry manifest:full-path="${i.href}" manifest:media-type="${i.img.mime}"/>`)
+    .join("")}
+</manifest:manifest>`;
+
+  const enc = new TextEncoder();
+  const entries: EntreeZip[] = [
+    { name: "mimetype", data: enc.encode(mimetype), compress: false },
+    { name: "META-INF/manifest.xml", data: enc.encode(manifestXml), compress: true },
+    { name: "meta.xml", data: enc.encode(metaXml), compress: true },
+    { name: "styles.xml", data: enc.encode(stylesXml), compress: true },
+    { name: "content.xml", data: enc.encode(contentXml), compress: true },
+    ...images.map((i) => ({ name: i.href, data: i.img.data, compress: false })),
+  ];
+  return construireZip(entries);
+}
+
+/**
+ * Génère le Programme d'Évaluation (PE) au format LibreOffice Writer (.odt),
+ * fidèle à la structure, aux tableaux et aux couleurs de `PE_Modele_BOULANGIX.odt`.
+ */
+export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8Array {
+  const cfg = obtenirConfigCellule(doc.celluleId);
+  const cPe = CONFIG_ORGANISATION.pe;
+  const aides = cPe.aidesRedaction;
+
+  // Table 10 : Abréviations encadré avec en-tête Sigle | Signification
+  const abrevRows =
+    pe.abreviations.length > 0
+      ? pe.abreviations
+      : [
+          { sigle: "", signification: "" },
+          { sigle: "", signification: "" },
+        ];
+  const abrevXml = abrevRows
+    .map(
+      (a) =>
+        `<table:table-row><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeAbrevSigle">${xmlEscape(a.sigle)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeAbrevSign">${xmlEscape(a.signification)}</text:p></table:table-cell></table:table-row>`,
+    )
+    .join("");
+
+  // Object 2 : Tableau des configurations centré (~14.5cm, en-tête #355269), sans lignes vides superflues
+  const cfgRows =
+    pe.configurations.length > 0 ? pe.configurations : [{ numero: "", produit: "", nom: "" }];
+  const configXml = `<table:table table:name="TableauConfig" table:style-name="PeTblConfig">
+    <table:table-column table:style-name="PeColCfg1"/><table:table-column table:style-name="PeColCfg2"/><table:table-column table:style-name="PeColCfg3"/>
+    <table:table-header-rows>
+      <table:table-row>
+        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">N° de configuration</text:p></table:table-cell>
+        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Produit</text:p></table:table-cell>
+        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Nom</text:p></table:table-cell>
+      </table:table-row>
+    </table:table-header-rows>
+    ${cfgRows
+      .map(
+        (cf) =>
+          `<table:table-row><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtCBold">${xmlEscape(cf.numero)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cf.produit)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cf.nom)}</text:p></table:table-cell></table:table-row>`,
+      )
+      .join("")}
+  </table:table>`;
+
+  // Object 1 : Programme détaillé harmonisé (#355269 uniforme, catégories #eef3f8 texte #355269, bordures #94a3b8)
+  const progRowsXml = pe.criteresParCategorie
+    .map((g) => {
+      const lignes =
+        g.criteres.length > 0
+          ? g.criteres
+          : [{ intitule: "", methodologie: "", configuration: "", mesures: "", materielNecessaire: "" }];
+      return lignes
+        .map((cr, idx) => {
+          const rowStyle = idx < lignes.length - 1 ? "PeProgRowKeepNext" : "PeProgRowKeep";
+          const catCell =
+            idx === 0
+              ? `<table:table-cell table:style-name="PeProgCatCell" table:number-rows-spanned="${lignes.length}" office:value-type="string"><text:p text:style-name="PeProgCatTxt">${xmlEscape(g.libelle)}</text:p></table:table-cell>`
+              : `<table:covered-table-cell/>`;
+          const essaiContent =
+            cr.intitule || cr.methodologie
+              ? `${cr.intitule ? `<text:p text:style-name="${cr.methodologie ? "PeProgTxtBold" : "PeProgTxtL"}">${xmlEscape(cr.intitule)}</text:p>` : ""}${cr.methodologie ? `<text:p text:style-name="PeProgTxtSec">${xmlEscape(cr.methodologie)}</text:p>` : ""}`
+              : `<text:p text:style-name="PeProgTxtL"/>`;
+          return `<table:table-row table:style-name="${rowStyle}">${catCell}<table:table-cell table:style-name="PeProgCell" office:value-type="string">${essaiContent}</table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cr.configuration)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cr.mesures)}</text:p></table:table-cell><table:table-cell table:style-name="PeProgCell" office:value-type="string"><text:p text:style-name="PeProgTxtC">${xmlEscape(cr.materielNecessaire)}</text:p></table:table-cell></table:table-row>`;
+        })
+        .join("");
+    })
+    .join("");
+
+  const progTableXml = `<table:table table:name="TableauProgramme" table:style-name="PeTblProg">
+    <table:table-column table:style-name="PeColP1"/><table:table-column table:style-name="PeColP2"/><table:table-column table:style-name="PeColP3"/><table:table-column table:style-name="PeColP4"/><table:table-column table:style-name="PeColP5"/>
+    <table:table-header-rows>
+      <table:table-row table:style-name="PeProgRowKeepNext">
+        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Item</text:p></table:table-cell>
+        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Essais (méthodologie/description)</text:p></table:table-cell>
+        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Configuration</text:p></table:table-cell>
+        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Mesures/relevés</text:p></table:table-cell>
+        <table:table-cell table:style-name="PeProgHdrBlue" office:value-type="string"><text:p text:style-name="PeProgHdrTxt">Matériel nécessaire</text:p></table:table-cell>
+      </table:table-row>
+    </table:table-header-rows>
+    ${progRowsXml}
+  </table:table>`;
+
+  const defsXml = pe.criteresParCategorie
+    .map(
+      (g) =>
+        `<text:p text:style-name="PeDefLabel">${xmlEscape(g.titrePe)} :</text:p><text:p text:style-name="PeDefBody">${xmlEscape(g.description)}</text:p>`,
+    )
+    .join("");
+
+  const corpsXml = `      <!-- PAGES 5+ : SECTIONS 1 À 10 -->
       <text:h text:style-name="Heading1Break" text:outline-level="1">1 - Destinataires</text:h>
       <text:p text:style-name="PeBody">Diffusion externe :</text:p>
       ${(pe.destinatairesExternes.length > 0 ? pe.destinatairesExternes : ["A REMPLIR"]).map((d) => `<text:p text:style-name="PeBullet">• ${xmlEscape(d)}</text:p>`).join("")}
@@ -535,29 +572,37 @@ export function genererPeOdt(doc: DocumentModele, pe: DonneesDocumentPE): Uint8A
       ${paras(pe.conventionPreuve, "PeBody", aides.conventionPreuve)}
 
       <text:h text:style-name="Heading_20_1" text:outline-level="1">10 - Annexes</text:h>
-      ${paras(pe.annexesTexte, "PeBody", "—")}
-    </office:text>
-  </office:body>
-</office:document-content>`;
+      ${paras(pe.annexesTexte, "PeBody", "—")}`;
 
-  const manifestXml = `<?xml version="1.0" encoding="UTF-8"?>
-<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">
-  <manifest:file-entry manifest:full-path="/" manifest:version="1.2" manifest:media-type="${mimetype}"/>
-  <manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>
-  <manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>
-  <manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>${images
-    .map((i) => `\n  <manifest:file-entry manifest:full-path="${i.href}" manifest:media-type="${i.img.mime}"/>`)
-    .join("")}
-</manifest:manifest>`;
-
-  const enc = new TextEncoder();
-  const entries: EntreeZip[] = [
-    { name: "mimetype", data: enc.encode(mimetype), compress: false },
-    { name: "META-INF/manifest.xml", data: enc.encode(manifestXml), compress: true },
-    { name: "meta.xml", data: enc.encode(metaXml), compress: true },
-    { name: "styles.xml", data: enc.encode(stylesXml), compress: true },
-    { name: "content.xml", data: enc.encode(contentXml), compress: true },
-    ...images.map((i) => ({ name: i.href, data: i.img.data, compress: false })),
-  ];
-  return construireZip(entries);
+  return construireOdtEvaluation(doc, {
+    titreDocument: cPe.titre,
+    titreMeta: `${cPe.titre} — ${pe.nomProjet || doc.titre}`,
+    auteur: pe.auteur,
+    numeroDocument: pe.numeroDocument,
+    titreEvaluation: pe.titreEvaluation || pe.nomProjet,
+    evolutions: pe.evolutions,
+    nomProduit: pe.nomProduit || pe.nomProjet,
+    photos: pe.photos,
+    metaRows: [
+      ["Fabricant", pe.fabricant, "Nom du fabricant"],
+      ["Références", pe.referencesProduit, "Référence fabricant"],
+      ["Version testée", pe.versionTestee, "Version précise du produit"],
+      ["Date des essais", pe.dateEssais, "jj / mm / aaaa"],
+      ["Testeurs", pe.testeurs, "Noms des personnels ayant réalisé les tests"],
+      ["Numéro de rapport", pe.numeroDocument, "AAAAMMJJ_RE_NOM"],
+    ],
+    sommaire: [
+      { titre: "1 - Destinataires", page: 5 },
+      { titre: "2 - Références", page: 5 },
+      { titre: "3 - Abréviations", page: 5 },
+      { titre: "4 - Contexte général", page: 5 },
+      { titre: "5 - Description du matériel", page: 5 },
+      { titre: "6 - Programme détaillé des essais", page: 5 },
+      { titre: "7 - Objectifs calendaires", page: 6 },
+      { titre: "8 - Contraintes chronologiques des essais", page: 6 },
+      { titre: "9 - Convention de preuve entre les 2 parties", page: 6 },
+      { titre: "10 - Annexes", page: 6 },
+    ],
+    corpsXml,
+  });
 }

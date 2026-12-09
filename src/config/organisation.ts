@@ -498,6 +498,105 @@ export const CONFIG_ORGANISATION = {
     },
   },
 
+  /**
+   * Rapport d'Évaluation (RE) : gabarit officiel `RE_Modele_BOULANGIX.odt`.
+   * Les parties 1 à 5 reprennent le PE, les parties 6 et 10 sont calculées depuis les résultats
+   * des tests (FE), les parties 7, 8, 9 et 11 sont rédigées par la cellule.
+   */
+  re: {
+    titre: "RAPPORT D’ÉVALUATION",
+    /** Titres des 12 parties, dans l'ordre du gabarit. */
+    sections: {
+      destinataires: "Destinataires",
+      references: "Références",
+      abreviations: "Abréviations",
+      contexte: "Contexte général",
+      description: "Description du matériel",
+      resultats: "Résultats détaillés des essais",
+      fournisseur: "Fournisseur / Coût / MCO",
+      marche: "Comparatif marché/prix.",
+      comparatif: "Analyse comparative",
+      synthese: "Synthèse des notes",
+      conclusion: "Conclusion",
+      annexes: "Annexes",
+    },
+    /** Titres des sous-parties 6.x par catégorie de critères (ordre du gabarit). */
+    titresCategories: {
+      INSTALLATION: "Installation",
+      ERGONOMIE: "Ergonomie",
+      PERFORMANCE: "Performances",
+      ROBUSTESSE: "Robustesse",
+    },
+    /** Colonne libre des tableaux 6.x : « Mesure » pour les performances, « Commentaires » sinon. */
+    colonneLibreCategories: {
+      INSTALLATION: "Commentaires",
+      ERGONOMIE: "Commentaires",
+      PERFORMANCE: "Mesure",
+      ROBUSTESSE: "Commentaires",
+    },
+    /** Cadre fournisseur de la partie 7 (objet du gabarit). */
+    champsFournisseur: [
+      { cle: "nom", libelle: "Fournisseur" },
+      { cle: "adresse", libelle: "Adresse" },
+      { cle: "contact", libelle: "Contact" },
+      { cle: "telephone", libelle: "TPH" },
+      { cle: "email", libelle: "Mail" },
+      { cle: "prixTTC", libelle: "Prix" },
+    ] as const,
+    /** Lignes du tableau de la partie 9 (comparaison matériel actuel / nouveau matériel). */
+    lignesComparatif: [
+      { cle: "INSTALLATION", libelle: "Installation" },
+      { cle: "ERGONOMIE", libelle: "Ergonomie" },
+      { cle: "PERFORMANCE", libelle: "Performances" },
+      { cle: "ROBUSTESSE", libelle: "Robustesse" },
+      { cle: "COUT", libelle: "Coût" },
+    ] as const,
+    /** Échelle de la partie 9 : remplace le « - / + » du gabarit par un niveau cliquable. */
+    echelleComparatif: [
+      { valeur: -2, symbole: "− −", libelle: "Très insuffisant", couleur: "#c9211e" },
+      { valeur: -1, symbole: "−", libelle: "Insuffisant", couleur: "#ff860d" },
+      { valeur: 0, symbole: "=", libelle: "Correct", couleur: "#94a3b8" },
+      { valeur: 1, symbole: "+", libelle: "Bon", couleur: "#5c9e31" },
+      { valeur: 2, symbole: "+ +", libelle: "Très bon", couleur: "#127622" },
+    ] as const,
+    /** Lignes du tableau de la partie 10 (notes sur 10). Les 4 premières sont calculées depuis la FE. */
+    lignesSynthese: [
+      { cle: "INSTALLATION", libelle: "Installation", auto: true },
+      { cle: "ERGONOMIE", libelle: "Ergonomie", auto: true },
+      { cle: "PERFORMANCE", libelle: "Performances / DRI", auto: true },
+      { cle: "ROBUSTESSE", libelle: "Robustesse", auto: true },
+      { cle: "GARANTIE_MCO", libelle: "Garantie / MCO", auto: false },
+      { cle: "QUALITE_PRIX", libelle: "Rapport qualité/prix", auto: false },
+    ] as const,
+    /** Décision de la partie 11 (mêmes libellés et couleurs que le statut de la FDP). */
+    decisions: {
+      FAVORABLE: { libelle: "Validé", couleur: "#127622" },
+      FAVORABLE_AVEC_RESERVES: { libelle: "Validé sous conditions", couleur: "#ff860d" },
+      DEFAVORABLE: { libelle: "Non recommandé", couleur: "#c9211e" },
+    },
+    /** Seuils de reprise automatique des critères en points forts / limites (moyenne sur 5). */
+    seuilPointFort: 4,
+    seuilLimite: 2.5,
+    aidesRedaction: {
+      contexteGeneral:
+        "Expliquez pourquoi le test de ce matériel est réalisé, pour répondre à quel besoin et dans quel contexte.",
+      descriptionMateriel: "Description détaillée du produit, de ses fonctionnalités et de ses accessoires.",
+      resultats:
+        "Explication des tests, du déroulé, et des résultats obtenus. Faire les chapitres selon programme d’essais.",
+      descriptionCategorie: "Description détaillée des résultats des tests",
+      fournisseur: "Description du planning voulu.",
+      comparatifMarche:
+        "Estimer la position du prix du produit en comparaison avec la concurrence et décrire pourquoi. Ce rapport doit prendre en compte la qualité générale, le prix, le MCO (coût, délais et réparabilité), le sérieux de l’entreprise et la concurrence.",
+      comparatif: "Comparaison avec le matériel actuellement utilisé (si déjà en dotation).",
+      synthese: "Moyenne des notes par critères et note générale",
+      pointsForts: "Lister les points forts constatés sur le produit.",
+      limites: "Lister les points limitants ou contraintes constatés sur le produit.",
+      preconisations:
+        "Préconisations de la CIP concernant l’utilisation du produit et points d’attention à prendre en compte à l’issue des tests.",
+      decision: "Expliquer en une phrase la raison de la décision.",
+    },
+  },
+
   /** Fiche d'Évaluation (FE) : matrice de notes sur 5 (Cellule + Opérateurs) et pyramide 3 axes. */
   fe: {
     titre: "FICHE D’EVALUATION",

@@ -184,6 +184,55 @@ export interface DonneesDocumentPE {
   annexesTexte: string;
 }
 
+/** Rapport d'Évaluation (`RE_Modele_BOULANGIX.odt`), entièrement résolu (valeurs saisies ou automatiques). */
+export interface DonneesDocumentRE {
+  nomProjet: string;
+  auteur: string;
+  numeroDocument: string;
+  titreEvaluation: string;
+  evolutions: { edition: string; date: string; nature: string }[];
+  nomProduit: string;
+  photos: { dataUrl: string; nom: string; legende: string; principale: boolean }[];
+  fabricant: string;
+  referencesProduit: string;
+  versionTestee: string;
+  dateEssais: string;
+  testeurs: string;
+  destinatairesExternes: string[];
+  destinatairesInternes: string[];
+  referencesDoc: string[];
+  abreviations: { sigle: string; signification: string }[];
+  contexteGeneral: string;
+  descriptionMateriel: string;
+  introductionResultats: string;
+  /** 6.x : une sous-partie par catégorie ayant au moins un critère (ou les 4 si aucun critère). */
+  categories: {
+    categorie: CategorieEvaluation;
+    titre: string;
+    colonneLibre: string;
+    description: string;
+    moyenne: number | null;
+    criteres: { id: string; intitule: string; note: number | null; nbNotes: number; commentaire: string }[];
+  }[];
+  texteFournisseur: string;
+  fournisseur: { cle: "nom" | "adresse" | "contact" | "telephone" | "email" | "prixTTC"; libelle: string; valeur: string }[];
+  comparatifMarche: string;
+  comparatif: {
+    sansMaterielActuel: boolean;
+    materielActuel: string;
+    lignes: { cle: string; libelle: string; actuel: number | null; nouveau: number | null; nouveauAuto: boolean }[];
+  };
+  synthese: { lignes: { cle: string; libelle: string; note: number | null; auto: boolean }[]; noteFinale: number | null };
+  pointsForts: string[];
+  limites: string[];
+  preconisations: string;
+  decision: "FAVORABLE" | "FAVORABLE_AVEC_RESERVES" | "DEFAVORABLE";
+  justification: string;
+  finalise: boolean;
+  annexesTexte: string;
+  nbRepondants: number;
+}
+
 /** Synthèse et feuilles de la Fiche d'Évaluation (`FE_MODELE_BOULANGIX.ods` sans colonne ITEM). */
 export interface DonneesDocumentFE {
   nomProjet: string;
@@ -244,4 +293,5 @@ export interface DocumentModele {
   fdpOfficiel?: DonneesDocumentFDP;
   peOfficiel?: DonneesDocumentPE;
   feOfficiel?: DonneesDocumentFE;
+  reOfficiel?: DonneesDocumentRE;
 }

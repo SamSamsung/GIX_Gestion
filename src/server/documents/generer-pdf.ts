@@ -11,7 +11,7 @@ import type {
 } from "@/lib/documents/types";
 import { dessinerFdpPdf } from "./generer-fdp-pdf";
 import { dessinerFePdf } from "./generer-fe-pdf";
-import { dessinerPePdf, type ToilePdfMulti } from "./generer-pe-pdf";
+import { dessinerPePdf, dessinerRePdf, type ToilePdfMulti } from "./generer-pe-pdf";
 import { chargerImageConfig, decoderImageDataUrl } from "./assets";
 
 /** Table partielle WinAnsi pour encoder proprement le français et la ponctuation typographique en PDF 1.4. */
@@ -207,6 +207,7 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
   const estFdp = !estStb && !estCdc && Boolean(doc.fdpOfficiel);
   const estPe = !estStb && !estCdc && !estFdp && Boolean(doc.peOfficiel);
   const estFe = !estStb && !estCdc && !estFdp && !estPe && Boolean(doc.feOfficiel);
+  const estRe = !estStb && !estCdc && !estFdp && !estPe && !estFe && Boolean(doc.reOfficiel);
 
   const imagesPdf: ImagePdf[] = [];
   const enregistrerImagePdf = (nom: string, data: Buffer, width: number, height: number) => {
@@ -831,7 +832,7 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
       doc.fdpOfficiel,
       H,
     );
-  } else if ((estPe && doc.peOfficiel) || (estFe && doc.feOfficiel)) {
+  } else if ((estPe && doc.peOfficiel) || (estFe && doc.feOfficiel) || (estRe && doc.reOfficiel)) {
     const toileMulti: ToilePdfMulti = {
       W,
       H,
@@ -854,6 +855,8 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
       dessinerPePdf(toileMulti, doc.peOfficiel, doc.celluleId);
     } else if (estFe && doc.feOfficiel) {
       dessinerFePdf(toileMulti, doc.feOfficiel, doc.celluleId);
+    } else if (estRe && doc.reOfficiel) {
+      dessinerRePdf(toileMulti, doc.reOfficiel, doc.celluleId);
     }
   } else {
     // En-tête bleu ardoise sobre (autres documents)
@@ -967,7 +970,7 @@ export function genererPdf(doc: DocumentModele): Uint8Array {
   pages.forEach((cmds, idx) => {
     if (estFdp) {
       // La fiche produit tient sur une page et porte sa propre mention de mise à jour.
-    } else if (estPe) {
+    } else if (estPe || estRe) {
       // Page 1 (couverture) sans en-tête/pied ; pages suivantes alignées sur PE_Modele_BOULANGIX.odt
       if (idx > 0) {
         const entetePe = cfg.identite.entetePe;

@@ -25,6 +25,7 @@ import {
   type CritereTestObjectif,
   type DonneesFicheDescriptive,
   type DelaiSTB,
+  type ContenuRapportEssai,
   type DossierParcours,
   type Id,
   type PrioriteSTB,
@@ -1814,7 +1815,7 @@ export async function soumettreReponseTestSubjectif(
 export async function enregistrerRapportEssai(
   session: Session,
   projetId: Id,
-  d: { conclusion: string; recommandation: AvisRapportEssai; finaliser: boolean },
+  d: { conclusion: string; recommandation: AvisRapportEssai; finaliser: boolean; redaction?: ContenuRapportEssai },
 ) {
   const projet = await chargerProjet(projetId);
   verifierAcces(session, "essai.gerer", ressourceProjet(projet));
@@ -1822,7 +1823,9 @@ export async function enregistrerRapportEssai(
   const parcours = await assurerDossierParcours(projet);
 
   if (d.finaliser && d.conclusion.trim().length < 15) {
-    throw new RegleMetierError("Rédigez une conclusion circonstanciée (au moins 15 caractères) pour finaliser le rapport d'essai.");
+    throw new RegleMetierError(
+      "Justifiez la décision en une phrase (au moins 15 caractères) pour finaliser le rapport d'évaluation.",
+    );
   }
 
   const maintenant = new Date().toISOString();
@@ -1844,6 +1847,7 @@ export async function enregistrerRapportEssai(
       finaliseLe: d.finaliser ? maintenant : parcours.rapportEssai.finaliseLe,
       conclusion: d.conclusion.trim(),
       recommandation: d.recommandation,
+      redaction: d.redaction ?? parcours.rapportEssai.redaction,
     },
   });
 

@@ -24,6 +24,7 @@ import {
   type StatutFicheProduit,
 } from "@/domain";
 import { formaterMontant } from "@/lib/utils";
+import { resoudreRapportEssai } from "./rapport-evaluation";
 import type { DonneesDocumentFDP, EvaluationFdp } from "./types";
 
 export interface SourcesFicheProduit {
@@ -100,41 +101,46 @@ export function resoudreFicheProduit(
   const syntheseFE = utiliseCriteresFE ? calculerSyntheseFE(programmeEssai, reponses) : null;
   const cdcUtilisable = cdc.statut !== "NON_REQUIS";
   const photoPrincipalePE = obtenirPhotoPrincipalePE(programmeEssai);
+  // Rapport d'Évaluation : source prioritaire pour l'identification, le fournisseur, l'évaluation et la conclusion.
+  const re = resoudreRapportEssai({ projetNom: projet.nom, projetCode: projet.code, parcours, reponses });
+  const reCommence = rapportEssai.finalise || Boolean(rapportEssai.redaction);
+  const fournisseurRe = (cle: (typeof re.fournisseur)[number]["cle"]) =>
+    re.fournisseur.find((f) => f.cle === cle)?.valeur ?? "";
 
   // 1. Identification & statut
   const statut: StatutFicheProduit =
     manuel.statut || (rapportEssai.finalise ? STATUT_DEPUIS_AVIS[rapportEssai.recommandation] : "EN_EVALUATION");
   const identification = {
-    nomMateriel: t(manuel.nomMateriel) || t(programmeEssai.nomProduit) || projet.nom,
+    nomMateriel: t(manuel.nomMateriel) || re.nomProduit || projet.nom,
     reference:
       t(manuel.reference) ||
-      t(programmeEssai.referencesProduit) ||
+      re.referencesProduit ||
       t(marche.referenceMarche) ||
       projet.code,
     version:
       t(manuel.version) ||
-      t(programmeEssai.versionTestee) ||
+      re.versionTestee ||
       (cctp.version > 0 ? `CCTP v${cctp.version}` : ""),
     categorie: t(manuel.categorie) || [t(stb.division), t(stb.specialite)].filter(Boolean).join(" / "),
-    numeroRapport: t(programmeEssai.numeroDocument) || (rapportEssai.finalise ? `RE-${projet.code}` : ""),
+    numeroRapport: reCommence ? re.numeroDocument : t(programmeEssai.numeroDocument),
   };
 
   // 2. Fabricant & 3. Point de contact (PE + titulaire du marché décrit dans le CCTP)
   const garantieCctp = t(cctp.garantie) === CONFIG_ORGANISATION.cctp.garantieParDefaut ? "" : t(cctp.garantie);
   const fabricant = {
-    nom: t(manuel.fabricantNom) || t(programmeEssai.fabricant) || t(cctp.titulaireSociete),
+    nom: t(manuel.fabricantNom) || re.fabricant || t(cctp.titulaireSociete),
     pays: t(manuel.fabricantPays),
     site: t(manuel.fabricantSite),
     garantie: t(manuel.fabricantGarantie) || t(ccap.garantiesAssurances) || garantieCctp,
     support: t(manuel.fabricantSupport),
   };
   const contact = {
-    distributeur: t(manuel.contactDistributeur) || t(cctp.titulaireSociete),
+    distributeur: t(manuel.contactDistributeur) || fournisseurRe("nom") || t(cctp.titulaireSociete),
     site: t(manuel.contactSite),
-    nom: t(manuel.contactNom) || t(cctp.correspondantTitulaire),
+    nom: t(manuel.contactNom) || fournisseurRe("contact") || t(cctp.correspondantTitulaire),
     fonction: t(manuel.contactFonction),
-    telephone: t(manuel.contactTelephone),
-    email: t(manuel.contactEmail),
+    telephone: t(manuel.contactTelephone) || fournisseurRe("telephone"),
+    email: t(manuel.contactEmail) || fournisseurRe("email"),
   };
 
   // 4. Domaines & 5. Présentation
@@ -145,7 +151,7 @@ export function resoudreFicheProduit(
   );
   const presentation =
     t(manuel.presentation) ||
-    t(programmeEssai.descriptionMateriel) ||
+    re.descriptionMateriel ||
     (cdcUtilisable ? t(cdc.objet) : "") ||
     t(cctp.objet) ||
     t(projet.description) ||
@@ -193,7 +199,10 @@ export function resoudreFicheProduit(
     return {
       critere: critereLibelle,
       note: m.note !== null ? arrondiDemi(m.note) : noteAuto !== null ? arrondiDemi(noteAuto) : null,
-      commentaire: t(m.commentaire) || commentaireAuto,
+      commentaire:
+        t(m.commentaire) ||
+        t(parcours.rapportEssai.redaction?.descriptionsCategories?.[categorie]) ||
+        commentaireAuto,
     };
   };
 
@@ -244,9 +253,10 @@ export function resoudreFicheProduit(
         ? formaterMontant(projet.budgetTotal)
         : t(stb.budget);
   const prix = {
-    montant: t(manuel.prix) || montantAuto,
+    montant: t(manuel.prix) || t(parcours.rapportEssai.redaction?.fournisseur?.prixTTC) || montantAuto,
     commentaire:
       t(manuel.prixCommentaire) ||
+      (re.comparatifMarche.split(/(?<=[.!?])\s/)[0] ?? "") ||
       (marche.acteEngagementSigne
         ? "Montant engagé (acte d’engagement signé)"
         : marche.montantEngageCentimes !== null
@@ -259,13 +269,13 @@ export function resoudreFicheProduit(
   // 8. Points forts & 9. Limites (retours opérateurs + tests objectifs)
   const tests = programmeEssai.testsObjectifs;
   const pointsForts = fusionnerListes(manuel.pointsForts, [
-    ...reponses.flatMap((r) => lignes(r.pointsPositifs)),
+    ...re.pointsForts,
     ...tests
       .filter((x) => x.statut === StatutTestObjectif.CONFORME)
       .map((x) => `${x.intitule} : conforme${t(x.resultatMesure) ? ` (${t(x.resultatMesure)})` : ""}`),
   ]);
   const limites = fusionnerListes(manuel.limites, [
-    ...reponses.flatMap((r) => lignes(r.pointsNegatifs)),
+    ...re.limites,
     ...tests
       .filter((x) => x.statut === StatutTestObjectif.NON_CONFORME)
       .map((x) => `${x.intitule} : non conforme${t(x.resultatMesure) ? ` (${t(x.resultatMesure)})` : ""}`),
@@ -273,6 +283,7 @@ export function resoudreFicheProduit(
 
   // 10. Conditions d'emploi
   const conditionsEmploi = fusionnerListes(manuel.conditionsEmploi, [
+    ...lignes(re.preconisations),
     ...lignes(stb.contraintes),
     ...lignes(programmeEssai.conditionsEssai),
     ...lignes(programmeEssai.contraintesChronologiques),
@@ -299,7 +310,10 @@ export function resoudreFicheProduit(
   // 12. Avis cellule
   const avisCellule =
     t(manuel.avisCellule) ||
-    t(rapportEssai.conclusion) ||
+    (re.justification
+      ? `${CONFIG_ORGANISATION.re.decisions[re.decision].libelle} : ${re.justification}`
+      : "") ||
+    re.preconisations ||
     (parcours.statutEssais !== StatutBrancheEssais.NON_DEMARREE
       ? `Évaluation en cours : ${LIBELLE_STATUT_ESSAIS[parcours.statutEssais].toLowerCase()}.`
       : "");
@@ -339,7 +353,7 @@ export function resoudreFicheProduit(
     documents: {
       noticeUtilisateur: t(manuel.noticeUtilisateur),
       rapportEssais: rapportEssai.finalise
-        ? `RE-${projet.code}${rapportEssai.finaliseLe ? ` (${formaterDateCourte(rapportEssai.finaliseLe)})` : ""}`
+        ? `${re.numeroDocument}${rapportEssai.finaliseLe ? ` (${formaterDateCourte(rapportEssai.finaliseLe)})` : ""}`
         : "",
       autres: fusionnerListes(manuel.autresDocuments, autresAuto, 10),
     },

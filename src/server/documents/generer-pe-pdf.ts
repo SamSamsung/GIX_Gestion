@@ -1,6 +1,6 @@
 import "server-only";
 import { CONFIG_ORGANISATION, obtenirConfigCellule } from "@/config/organisation";
-import type { DonneesDocumentPE } from "@/lib/documents/types";
+import type { DonneesDocumentPE, DonneesDocumentRE } from "@/lib/documents/types";
 import { chargerImageConfig, decoderImageDataUrl, type ImageChargee } from "./assets";
 
 export type StylePdfMulti = "normal" | "gras" | "italique";
@@ -93,10 +93,70 @@ function largeurHelveticaGras(s: string, taille: number): number {
  *  - Page suivante : Sections 7 à 10
  */
 export function dessinerPePdf(t: ToilePdfMulti, pe: DonneesDocumentPE, celluleId?: string): void {
+  dessinerEvaluationPdf(t, { type: "pe", pe }, celluleId);
+}
+
+/** Rapport d'Évaluation (RE) multi-pages fidèle à `RE_Modele_BOULANGIX.odt` (mêmes pages liminaires que le PE). */
+export function dessinerRePdf(t: ToilePdfMulti, re: DonneesDocumentRE, celluleId?: string): void {
+  dessinerEvaluationPdf(t, { type: "re", re }, celluleId);
+}
+
+interface LiminairesPdf {
+  titreDocument: string;
+  auteur: string;
+  numeroDocument: string;
+  titreEvaluation: string;
+  evolutions: { edition: string; date: string; nature: string }[];
+  nomProduit: string;
+  photos: { dataUrl: string; legende: string }[];
+  metaRows: [string, string, string][];
+}
+
+function dessinerEvaluationPdf(
+  t: ToilePdfMulti,
+  source: { type: "pe"; pe: DonneesDocumentPE } | { type: "re"; re: DonneesDocumentRE },
+  celluleId?: string,
+): void {
   const cfg = obtenirConfigCellule(celluleId);
   const cPe = CONFIG_ORGANISATION.pe;
   const aides = cPe.aidesRedaction;
   const etiquette = cPe.couvertureEtiquettes;
+  const lim: LiminairesPdf =
+    source.type === "pe"
+      ? {
+          titreDocument: cPe.titre,
+          auteur: source.pe.auteur,
+          numeroDocument: source.pe.numeroDocument,
+          titreEvaluation: source.pe.titreEvaluation || source.pe.nomProjet,
+          evolutions: source.pe.evolutions,
+          nomProduit: source.pe.nomProduit || source.pe.nomProjet,
+          photos: source.pe.photos,
+          metaRows: [
+            ["Fabricant", source.pe.fabricant, "Nom du fabricant"],
+            ["Références", source.pe.referencesProduit, "Référence fabricant"],
+            ["Version testée", source.pe.versionTestee, "Version précise du produit"],
+            ["Date des essais", source.pe.dateEssais, "jj / mm / aaaa"],
+            ["Testeurs", source.pe.testeurs, "Noms des personnels ayant réalisé les tests"],
+            ["Numéro de rapport", source.pe.numeroDocument, "AAAAMMJJ_RE_NOM"],
+          ],
+        }
+      : {
+          titreDocument: CONFIG_ORGANISATION.re.titre,
+          auteur: source.re.auteur,
+          numeroDocument: source.re.numeroDocument,
+          titreEvaluation: source.re.titreEvaluation,
+          evolutions: source.re.evolutions,
+          nomProduit: source.re.nomProduit,
+          photos: source.re.photos,
+          metaRows: [
+            ["Fabricant", source.re.fabricant, "Nom du fabricant"],
+            ["Références", source.re.referencesProduit, "Référence fabricant"],
+            ["Version testée", source.re.versionTestee, "Version précise du produit"],
+            ["Date des essais", source.re.dateEssais, "jj / mm / aaaa"],
+            ["Testeurs", source.re.testeurs, "Noms des PAX ayant réalisé les tests"],
+            ["Numéro de rapport", source.re.numeroDocument, "AAAAMMJJ_RE_NOM"],
+          ],
+        };
 
   const BANDEAU = hexVersRgb(cPe.couleurs.bandeau); // #355269
   const ACCENT = hexVersRgb(cPe.couleurs.accent); // #5983b0
@@ -162,8 +222,8 @@ export function dessinerPePdf(t: ToilePdfMulti, pe: DonneesDocumentPE, celluleId
     t.cmd(`q 108 0 0 108 ${(M + (leftW - 108) / 2).toFixed(1)} ${(r1Bot + 10).toFixed(1)} cm ${imLogo1} Do Q`);
   }
   texteDroite(rx, TOP_Y - 28, cfg.identite.entite, 12, "gras", NOIR);
-  texteDroite(rx, TOP_Y - 64, cPe.titre, 20, "gras", NOIR);
-  texteDroite(rx, TOP_Y - 96, `Auteur : ${pe.auteur || "—"}`, 11, "gras", NOIR);
+  texteDroite(rx, TOP_Y - 64, lim.titreDocument, 20, "gras", NOIR);
+  texteDroite(rx, TOP_Y - 96, `Auteur : ${lim.auteur || "—"}`, 11, "gras", NOIR);
 
   // Rangée 2 : Mini logo + slogan à gauche | Document, N°, Sigle à droite
   const r2H = 70;
@@ -175,11 +235,11 @@ export function dessinerPePdf(t: ToilePdfMulti, pe: DonneesDocumentPE, celluleId
   }
   t.texte(M + 40, r2Bot + 31, cfg.identite.slogan, 9.5, "italique", NOIR);
   texteDroite(rx, r1Bot - 20, cfg.identite.documentCellule, 10.5, "gras", NOIR);
-  texteDroite(rx, r1Bot - 40, `N°  ${pe.numeroDocument || "AAAAMMJJ_RE_NOM"}`, 10.5, "gras", NOIR);
+  texteDroite(rx, r1Bot - 40, `N°  ${lim.numeroDocument || "AAAAMMJJ_RE_NOM"}`, 10.5, "gras", NOIR);
   texteDroite(rx, r1Bot - 59, cfg.identite.sigleCellule, 10.5, "gras", NOIR);
 
   // Rangée 3 : Titre de l'évaluation pleine largeur
-  const evalTitreLignes = t.decouper(pe.titreEvaluation || pe.nomProjet, 64).slice(0, 2);
+  const evalTitreLignes = t.decouper(lim.titreEvaluation, 64).slice(0, 2);
   const evalH = Math.max(46, 22 + evalTitreLignes.length * 18);
   const row3Bot = r2Bot - evalH;
   t.rect(M, row3Bot, CW, evalH, BLANC, BORD, 0.65);
@@ -254,7 +314,7 @@ export function dessinerPePdf(t: ToilePdfMulti, pe: DonneesDocumentPE, celluleId
   ligneV(M + t9c1 + t9c2, y, y - t9HdrH, NOIR, 0.55);
   y -= t9HdrH;
 
-  const evolRows = [...pe.evolutions];
+  const evolRows = [...lim.evolutions];
   while (evolRows.length < 6) evolRows.push({ edition: "", date: "", nature: "" });
   for (const e of evolRows) {
     const nat = t.decouper(e.nature, 58)[0] ?? "";
@@ -269,16 +329,16 @@ export function dessinerPePdf(t: ToilePdfMulti, pe: DonneesDocumentPE, celluleId
   // ==================== PAGE 3 : NOM DU PRODUIT + PHOTOS + TABLEAU 7 ====================
   nouvellePage();
   y -= 14;
-  t.texteCentre(M, CW, y, pe.nomProduit || pe.nomProjet || "NOM DU PRODUIT", 21, "normal", ACCENT);
+  t.texteCentre(M, CW, y, lim.nomProduit || "NOM DU PRODUIT", 21, "normal", ACCENT);
   y -= 38;
 
   const photosValides: { ref: string; w: number; h: number; legende: string }[] = [];
-  pe.photos.forEach((ph, i) => {
+  lim.photos.forEach((ph, i) => {
     const img = decoderImageDataUrl(ph.dataUrl);
     if (!img || img.ext !== "jpg") return;
     const ref = t.image(`ImPeProd${i + 1}`, img);
-    const maxW = pe.photos.length === 1 ? 260 : 230;
-    const maxH = pe.photos.length === 1 ? 210 : 195;
+    const maxW = lim.photos.length === 1 ? 260 : 230;
+    const maxH = lim.photos.length === 1 ? 210 : 195;
     const ratio = img.width / Math.max(1, img.height);
     let pw = maxW;
     let phh = pw / ratio;
@@ -322,14 +382,7 @@ export function dessinerPePdf(t: ToilePdfMulti, pe: DonneesDocumentPE, celluleId
   }
 
   y -= 16;
-  const metaRows: [string, string, string][] = [
-    ["Fabricant", pe.fabricant, "Nom du fabricant"],
-    ["Références", pe.referencesProduit, "Référence fabricant"],
-    ["Version testée", pe.versionTestee, "Version précise du produit"],
-    ["Date des essais", pe.dateEssais, "jj / mm / aaaa"],
-    ["Testeurs", pe.testeurs, "Noms des personnels ayant réalisé les tests"],
-    ["Numéro de rapport", pe.numeroDocument, "AAAAMMJJ_RE_NOM"],
-  ];
+  const metaRows = lim.metaRows;
   const mLw = 140;
   const mRw = CW - mLw;
   const mRowH = 26;
@@ -354,7 +407,7 @@ export function dessinerPePdf(t: ToilePdfMulti, pe: DonneesDocumentPE, celluleId
   // ==================== PAGE 4 : SOMMAIRE (réservé puis rempli dynamiquement) ====================
   nouvellePage();
   const sommairePageIdx = t.pageCouranteIndex();
-  const entreesSommaire: { titre: string; page: number }[] = [];
+  const entreesSommaire: { titre: string; page: number; niveau?: 2 }[] = [];
 
   // ==================== PAGES 5+ : SECTIONS 1 À 10 ====================
   nouvellePage();
@@ -364,6 +417,12 @@ export function dessinerPePdf(t: ToilePdfMulti, pe: DonneesDocumentPE, celluleId
     entreesSommaire.push({ titre, page: t.pageCouranteIndex() + 1 });
     t.texte(M, y - 4, titre, 14, "gras", BANDEAU);
     y -= 24;
+  };
+  const sousTitreSection = (titre: string) => {
+    assurerEspace(40);
+    entreesSommaire.push({ titre, page: t.pageCouranteIndex() + 1, niveau: 2 });
+    t.texte(M + 18, y - 4, titre, 11.5, "italique", BANDEAU);
+    y -= 20;
   };
 
   const texteParagraphes = (contenu: string, vide: string, maxCars = 88) => {
@@ -376,265 +435,522 @@ export function dessinerPePdf(t: ToilePdfMulti, pe: DonneesDocumentPE, celluleId
     y -= 8;
   };
 
-  // 1 - Destinataires
-  titreSection("1 - Destinataires");
-  assurerEspace(16);
-  t.texte(M, y, "Diffusion externe :", 10, "normal", NOIR);
-  y -= 15;
-  for (const d of pe.destinatairesExternes.length > 0 ? pe.destinatairesExternes : ["A REMPLIR"]) {
-    for (const l of t.decouper(`•  ${d}`, 82)) {
-      assurerEspace(14);
-      t.texte(M + 18, y, l, 10, "normal", NOIR);
-      y -= 14;
-    }
-  }
-  y -= 4;
-  assurerEspace(16);
-  t.texte(M, y, "Diffusion interne :", 10, "normal", NOIR);
-  y -= 15;
-  for (const d of pe.destinatairesInternes.length > 0
-    ? pe.destinatairesInternes
-    : [`A REMPLIR (FORMAT : ${cfg.identite.formatDiffusionInterne})`]) {
-    for (const l of t.decouper(`•  ${d}`, 82)) {
-      assurerEspace(14);
-      t.texte(M + 18, y, l, 10, "normal", NOIR);
-      y -= 14;
-    }
-  }
-  y -= 10;
+  // ==================== CORPS DU RAPPORT D'ÉVALUATION (RE) ====================
+  function dessinerCorpsRe(re: DonneesDocumentRE) {
+    const cRe = CONFIG_ORGANISATION.re;
+    const sec = cRe.sections;
+    const ar = cRe.aidesRedaction;
+    const BLEU_FOURN = hexVersRgb("#2a6099");
+    const pdfTxt = (x: string) => x.replaceAll("−", "-");
+    const note = (n: number | null, sur: number) =>
+      n !== null ? `${n.toLocaleString("fr-FR", { maximumFractionDigits: 1 })}/${sur}` : `/${sur}`;
 
-  // 2 - Références
-  titreSection("2 - Références");
-  if (pe.referencesDoc.length > 0) {
-    pe.referencesDoc.forEach((r, i) => {
-      for (const l of t.decouper(`[${i + 1}] ${r}`, 84)) {
+    const texteOuAide = (texte: string, aide: string) => {
+      if (texte.trim()) {
+        texteParagraphes(texte, "");
+        return;
+      }
+      for (const l of t.decouper(aide, 96)) {
         assurerEspace(14);
-        t.texte(M + 10, y, l, 10, "normal", NOIR);
+        t.texte(M, y, l, 9.5, "italique", PLACEHOLDER);
+        y -= 13;
+      }
+      y -= 8;
+    };
+    const puces = (items: string[], vide: string, retrait = 30) => {
+      for (const d of items.length > 0 ? items : [vide]) {
+        t.decouper(d, 80).forEach((l, i) => {
+          assurerEspace(14);
+          if (i === 0) t.texte(M + retrait - 10, y, "•", 10, "normal", NOIR);
+          t.texte(M + retrait, y, l, 10, "normal", NOIR);
+          y -= 14;
+        });
+      }
+      y -= 4;
+    };
+    const disque = (cx: number, cy: number, r: number, rgb: string) => {
+      const k = 0.55228475 * r;
+      const f = (n: number) => n.toFixed(2);
+      t.cmd(
+        `q ${rgb} rg ${f(cx)} ${f(cy + r)} m ${f(cx + k)} ${f(cy + r)} ${f(cx + r)} ${f(cy + k)} ${f(cx + r)} ${f(cy)} c ${f(cx + r)} ${f(cy - k)} ${f(cx + k)} ${f(cy - r)} ${f(cx)} ${f(cy - r)} c ${f(cx - k)} ${f(cy - r)} ${f(cx - r)} ${f(cy - k)} ${f(cx - r)} ${f(cy)} c ${f(cx - r)} ${f(cy + k)} ${f(cx - k)} ${f(cy + r)} ${f(cx)} ${f(cy + r)} c f Q`,
+      );
+    };
+
+    type Cellule = { texte: string; centre?: boolean; style?: StylePdfMulti; rgb?: string; fond?: string };
+    /** Tableau à bordures noires fines ; l'en-tête est répété en cas de saut de page. */
+    const tableau = (x0: number, largeurs: number[], entete: Cellule[] | null, lignesT: Cellule[][]) => {
+      const taille = 9;
+      const prep = (row: Cellule[]) => {
+        const ls = row.map((c, ci) => (c.texte ? t.decouper(pdfTxt(c.texte), Math.max(6, Math.floor(largeurs[ci]! / 4.7))) : [""]));
+        return { row, ls, h: Math.max(18, 8 + Math.max(...ls.map((l) => l.length)) * 11) };
+      };
+      const dessinerLigne = (lp: ReturnType<typeof prep>) => {
+        let x = x0;
+        lp.row.forEach((c, ci) => {
+          const w = largeurs[ci]!;
+          t.rect(x, y - lp.h, w, lp.h, c.fond ?? BLANC, NOIR, 0.5);
+          lp.ls[ci]!.forEach((l, li) => {
+            const py = y - 12 - li * 11;
+            if (c.centre) t.texteCentre(x, w, py, l, taille, c.style ?? "normal", c.rgb ?? NOIR);
+            else t.texte(x + 4, py, l, taille, c.style ?? "normal", c.rgb ?? NOIR);
+          });
+          x += w;
+        });
+        y -= lp.h;
+      };
+      const ent = entete ? prep(entete) : null;
+      const corps = lignesT.map(prep);
+      assurerEspace((ent?.h ?? 0) + (corps[0]?.h ?? 0) + 4);
+      if (ent) dessinerLigne(ent);
+      for (const lp of corps) {
+        if (y - lp.h < BOT_Y) {
+          nouvellePage();
+          if (ent) dessinerLigne(ent);
+        }
+        dessinerLigne(lp);
+      }
+      y -= 12;
+    };
+
+    // 1 à 5
+    titreSection(`1. ${sec.destinataires}`);
+    t.texte(M, y, "Diffusion externe :", 10, "normal", NOIR);
+    y -= 15;
+    puces(re.destinatairesExternes, "A REMPLIR");
+    t.texte(M, y, "Diffusion interne :", 10, "normal", NOIR);
+    y -= 15;
+    puces(re.destinatairesInternes, "A REMPLIR");
+    y -= 6;
+
+    titreSection(`2. ${sec.references}`);
+    if (re.referencesDoc.length > 0) {
+      re.referencesDoc.forEach((r, i) => {
+        for (const l of t.decouper(`[${i + 1}] ${r}`, 86)) {
+          assurerEspace(14);
+          t.texte(M, y, l, 10, "normal", NOIR);
+          y -= 14;
+        }
+      });
+    } else {
+      t.texte(M, y, "—", 10, "normal", NOIR);
+      y -= 14;
+    }
+    y -= 10;
+
+    titreSection(`3. ${sec.abreviations}`);
+    for (const a of re.abreviations) {
+      assurerEspace(14);
+      t.texteCentre(M, 150, y, a.sigle, 10, "normal", NOIR);
+      t.texte(M + 170, y, t.decouper(a.signification, 60)[0] ?? "", 10, "normal", NOIR);
+      y -= 14;
+    }
+    y -= 12;
+
+    titreSection(`4. ${sec.contexte}`);
+    texteOuAide(re.contexteGeneral, ar.contexteGeneral);
+    titreSection(`5. ${sec.description}`);
+    texteOuAide(re.descriptionMateriel, ar.descriptionMateriel);
+
+    // 6. Résultats détaillés des essais
+    nouvellePage();
+    titreSection(`6. ${sec.resultats}`);
+    texteOuAide(re.introductionResultats, ar.resultats);
+    re.categories.forEach((cat, ci) => {
+      sousTitreSection(`6.${ci + 1}.   ${cat.titre}`);
+      texteOuAide(cat.description, ar.descriptionCategorie);
+      const lignesCat = cat.criteres.length > 0 ? cat.criteres : [{ intitule: "", note: null, commentaire: "" }];
+      tableau(
+        M,
+        [110, 56, CW - 166],
+        [
+          { texte: cat.colonneLibre === "Mesure" ? "Critère" : "Critères", centre: true, style: "gras" },
+          { texte: "Note /5", centre: true, style: "gras" },
+          { texte: cat.colonneLibre, centre: true, style: "gras" },
+        ],
+        lignesCat.map((cr) => [
+          { texte: cr.intitule },
+          { texte: note(cr.note, 5), centre: true },
+          { texte: cr.commentaire },
+        ]),
+      );
+    });
+
+    // 7. Fournisseur / Coût / MCO
+    nouvellePage();
+    titreSection(`7. ${sec.fournisseur}`);
+    texteOuAide(re.texteFournisseur, ar.fournisseur);
+    tableau(
+      M + (CW - 350) / 2,
+      [100, 250],
+      null,
+      re.fournisseur.map((f) => [
+        { texte: `${f.libelle} :${f.cle === "prixTTC" ? "  TTC" : ""}`, fond: BLEU_FOURN, rgb: BLANC },
+        { texte: f.valeur },
+      ]),
+    );
+
+    titreSection(`8. ${sec.marche}`);
+    texteOuAide(re.comparatifMarche, ar.comparatifMarche);
+
+    titreSection(`9. ${sec.comparatif}`);
+    texteParagraphes(
+      re.comparatif.sansMaterielActuel
+        ? "Aucun matériel équivalent n’est actuellement en dotation."
+        : `${ar.comparatif}${re.comparatif.materielActuel ? ` Matériel actuel : ${re.comparatif.materielActuel}.` : ""}`,
+      "",
+    );
+    const niveau = (n: number | null): Cellule => {
+      const e = cRe.echelleComparatif.find((x) => x.valeur === n);
+      return e
+        ? { texte: e.symbole, centre: true, style: "gras", rgb: hexVersRgb(e.couleur) }
+        : { texte: "- / +", centre: true, rgb: "0.5 0.5 0.5" };
+    };
+    const tiers = CW / 3;
+    tableau(
+      M,
+      [tiers, tiers, tiers],
+      [
+        { texte: "Critère", centre: true, style: "gras" },
+        { texte: "Matériel actuel", centre: true, style: "gras" },
+        { texte: "Nouveau matériel", centre: true, style: "gras" },
+      ],
+      re.comparatif.lignes.map((l) => [
+        { texte: l.libelle },
+        re.comparatif.sansMaterielActuel ? { texte: "Sans objet", centre: true, rgb: "0.5 0.5 0.5" } : niveau(l.actuel),
+        niveau(l.nouveau),
+      ]),
+    );
+
+    // 10. Synthèse des notes
+    nouvellePage();
+    titreSection(`10. ${sec.synthese}`);
+    texteOuAide("", ar.synthese);
+    tableau(
+      M,
+      [130, 80],
+      [
+        { texte: "Critère", centre: true, style: "gras" },
+        { texte: "Note /10", centre: true, style: "gras" },
+      ],
+      re.synthese.lignes.map((l) => [{ texte: l.libelle }, { texte: note(l.note, 10), centre: true }]),
+    );
+    tableau(M, [130, 80], null, [
+      [
+        { texte: "Note finale", style: "gras" },
+        { texte: note(re.synthese.noteFinale, 10), centre: true, style: "gras" },
+      ],
+    ]);
+
+    // 11. Conclusion
+    titreSection(`11. ${sec.conclusion}`);
+    const etiquetteConclusion = (libelle: string, fond: string | null) => {
+      assurerEspace(40);
+      t.texte(M + 8, y, "•", 10, "normal", NOIR);
+      if (fond) {
+        const w = t.largeur(libelle, 10) + 12;
+        t.rect(M + 20, y - 3.5, w, 14, fond);
+        t.texte(M + 24, y, libelle, 10, "gras", BLANC);
+      } else {
+        t.texte(M + 20, y, libelle, 10, "gras", NOIR);
+      }
+      y -= 18;
+    };
+    etiquetteConclusion("Points forts :", hexVersRgb(cRe.decisions.FAVORABLE.couleur));
+    if (re.pointsForts.length > 0) puces(re.pointsForts, "", 40);
+    else texteOuAide("", ar.pointsForts);
+    etiquetteConclusion("Limites :", hexVersRgb(cRe.decisions.DEFAVORABLE.couleur));
+    if (re.limites.length > 0) puces(re.limites, "", 40);
+    else texteOuAide("", ar.limites);
+    etiquetteConclusion("Préconisations :", null);
+    texteOuAide(re.preconisations, ar.preconisations);
+    etiquetteConclusion("Décision :", null);
+    (Object.keys(cRe.decisions) as (keyof typeof cRe.decisions)[]).forEach((cle) => {
+      const d = cRe.decisions[cle];
+      const actif = re.decision === cle;
+      assurerEspace(30);
+      disque(M + 14, y + 3.5, 6, actif ? hexVersRgb(d.couleur) : "0.82 0.84 0.86");
+      t.texte(M + 28, y, `${d.libelle}${cle !== "FAVORABLE" ? " :" : ""}`, 10, actif ? "gras" : "normal", actif ? NOIR : "0.6 0.62 0.66");
+      y -= 15;
+      if (actif && (re.justification || cle !== "FAVORABLE")) {
+        for (const l of t.decouper(re.justification || ar.decision, 86)) {
+          assurerEspace(14);
+          t.texte(M + 28, y, l, 9.5, re.justification ? "normal" : "italique", re.justification ? NOIR : PLACEHOLDER);
+          y -= 13;
+        }
+      }
+      y -= 6;
+    });
+
+    // 12. Annexes
+    nouvellePage();
+    titreSection(`12. ${sec.annexes}`);
+    if (re.annexesTexte) texteParagraphes(re.annexesTexte, "");
+  }
+
+  if (source.type === "re") {
+    dessinerCorpsRe(source.re);
+  } else {
+    const pe = source.pe;
+    // 1 - Destinataires
+    titreSection("1 - Destinataires");
+    assurerEspace(16);
+    t.texte(M, y, "Diffusion externe :", 10, "normal", NOIR);
+    y -= 15;
+    for (const d of pe.destinatairesExternes.length > 0 ? pe.destinatairesExternes : ["A REMPLIR"]) {
+      for (const l of t.decouper(`•  ${d}`, 82)) {
+        assurerEspace(14);
+        t.texte(M + 18, y, l, 10, "normal", NOIR);
         y -= 14;
       }
-    });
-  } else {
-    t.texte(M + 10, y, "—", 10, "normal", NOIR);
-    y -= 14;
-  }
-  y -= 10;
-
-  // 3 - Abréviations (Tableau10 encadré avec en-tête Sigle | Signification)
-  titreSection("3 - Abréviations");
-  const abW1 = 122;
-  const abW2 = CW - abW1;
-  const abrevRows =
-    pe.abreviations.length > 0
-      ? pe.abreviations
-      : [
-          { sigle: "", signification: "" },
-          { sigle: "", signification: "" },
-        ];
-  assurerEspace(42);
-  t.rect(M, y - 20, abW1, 20, BANDEAU, BORD, 0.55);
-  t.texteCentre(M, abW1, y - 13, "Sigle", 9, "gras", BLANC);
-  t.rect(M + abW1, y - 20, abW2, 20, BANDEAU, BORD, 0.55);
-  t.texte(M + abW1 + 8, y - 13, "Signification", 9, "gras", BLANC);
-  y -= 20;
-
-  for (const a of abrevRows) {
-    const sigLines = a.sigle ? t.decouper(a.sigle, 18) : [];
-    const descLines = a.signification ? t.decouper(a.signification, 64) : [];
-    const nL = Math.max(1, sigLines.length, descLines.length);
-    const rH = Math.max(20, 8 + nL * 11);
-    assurerEspace(rH + 4);
-    t.rect(M, y - rH, abW1, rH, BLANC, BORD, 0.55);
-    t.rect(M + abW1, y - rH, abW2, rH, BLANC, BORD, 0.55);
-    sigLines.forEach((l, li) => t.texteCentre(M, abW1, y - 13 - li * 11, l, 9, "gras", TEXTE_FONCE));
-    descLines.forEach((l, li) => t.texte(M + abW1 + 8, y - 13 - li * 11, l, 9, "normal", TEXTE_SEC));
-    y -= rH;
-  }
-  y -= 12;
-
-  // 4 - Contexte général
-  titreSection("4 - Contexte général");
-  texteParagraphes(pe.contexteGeneral, aides.contexteGeneral);
-
-  // 5 - Description du matériel
-  titreSection("5 - Description du matériel");
-  texteParagraphes(pe.descriptionMateriel, aides.descriptionMateriel);
-
-  // 6 - Programme détaillé des essais
-  titreSection("6 - Programme détaillé des essais");
-  texteParagraphes(pe.objectifGeneral, aides.programmeEssais);
-
-  // Tableau Config (Object 2) centré 430pt, sans lignes vides inutiles si renseigné
-  const cfgCols = [100, 145, 185] as const;
-  const cfgW = cfgCols[0] + cfgCols[1] + cfgCols[2];
-  const cfgX = M + (CW - cfgW) / 2;
-  const cfgX0 = cfgX;
-  const cfgX1 = cfgX + cfgCols[0];
-  const cfgX2 = cfgX1 + cfgCols[1];
-  const cfgRows =
-    pe.configurations.length > 0 ? pe.configurations : [{ numero: "", produit: "", nom: "" }];
-
-  assurerEspace(22 + cfgRows.length * 20 + 14);
-  const cfgHdrs: [string, number, number][] = [
-    ["N° de configuration", cfgX0, cfgCols[0]],
-    ["Produit", cfgX1, cfgCols[1]],
-    ["Nom", cfgX2, cfgCols[2]],
-  ];
-  for (const [h, cx, cw] of cfgHdrs) {
-    t.rect(cx, y - 22, cw, 22, PROG_HDR, BORD, 0.55);
-    t.texteCentre(cx, cw, y - 14.5, h, 8.5, "gras", BLANC);
-  }
-  y -= 22;
-
-  for (const cf of cfgRows) {
-    const numL = cf.numero ? t.decouper(cf.numero, 17) : [];
-    const prodL = cf.produit ? t.decouper(cf.produit, 26) : [];
-    const nomL = cf.nom ? t.decouper(cf.nom, 34) : [];
-    const nL = Math.max(1, numL.length, prodL.length, nomL.length);
-    const rowH = Math.max(20, 8 + nL * 10.5);
-    assurerEspace(rowH + 4);
-    t.rect(cfgX0, y - rowH, cfgCols[0], rowH, BLANC, BORD, 0.55);
-    t.rect(cfgX1, y - rowH, cfgCols[1], rowH, BLANC, BORD, 0.55);
-    t.rect(cfgX2, y - rowH, cfgCols[2], rowH, BLANC, BORD, 0.55);
-    numL.forEach((l, li) => t.texteCentre(cfgX0, cfgCols[0], y - 13 - li * 10.5, l, 8.5, "gras", TEXTE_FONCE));
-    prodL.forEach((l, li) => t.texteCentre(cfgX1, cfgCols[1], y - 13 - li * 10.5, l, 8.5, "normal", TEXTE_FONCE));
-    nomL.forEach((l, li) => t.texteCentre(cfgX2, cfgCols[2], y - 13 - li * 10.5, l, 8.5, "normal", TEXTE_SEC));
-    y -= rowH;
-  }
-  y -= 16;
-
-  // Programme détaillé harmonisé : en-tête uniforme #355269, catégories #eef3f8 texte #355269, bordures #94a3b8
-  const pW = [64, 200, 63, 78, 82] as const; // somme = 487 = CW
-  const pX = [M, M + pW[0], M + pW[0] + pW[1], M + pW[0] + pW[1] + pW[2], M + pW[0] + pW[1] + pW[2] + pW[3]] as const;
-  const hdrH = 26;
-
-  const drawProgHeader = () => {
-    t.rect(pX[0], y - hdrH, pW[0], hdrH, PROG_HDR, BORD, 0.55);
-    t.texteCentre(pX[0], pW[0], y - 16, "Item", 8.5, "gras", BLANC);
-
-    t.rect(pX[1], y - hdrH, pW[1], hdrH, PROG_HDR, BORD, 0.55);
-    t.texteCentre(pX[1], pW[1], y - 11, "Essais", 8.5, "gras", BLANC);
-    t.texteCentre(pX[1], pW[1], y - 21.5, "(méthodologie/description)", 8, "gras", BLANC);
-
-    t.rect(pX[2], y - hdrH, pW[2], hdrH, PROG_HDR, BORD, 0.55);
-    t.texteCentre(pX[2], pW[2], y - 16, "Configuration", 8, "gras", BLANC);
-
-    t.rect(pX[3], y - hdrH, pW[3], hdrH, PROG_HDR, BORD, 0.55);
-    t.texteCentre(pX[3], pW[3], y - 11, "Mesures /", 8.5, "gras", BLANC);
-    t.texteCentre(pX[3], pW[3], y - 21.5, "relevés", 8.5, "gras", BLANC);
-
-    t.rect(pX[4], y - hdrH, pW[4], hdrH, PROG_HDR, BORD, 0.55);
-    t.texteCentre(pX[4], pW[4], y - 11, "Matériel", 8.5, "gras", BLANC);
-    t.texteCentre(pX[4], pW[4], y - 21.5, "nécessaire", 8.5, "gras", BLANC);
-    y -= hdrH;
-  };
-
-  assurerEspace(hdrH + 40);
-  drawProgHeader();
-
-  for (const g of pe.criteresParCategorie) {
-    const rawRows =
-      g.criteres.length > 0
-        ? g.criteres
-        : [{ intitule: "", methodologie: "", configuration: "", mesures: "", materielNecessaire: "" }];
-
-    const prepared = rawRows.map((cr) => {
-      const intLines = cr.intitule ? t.decouper(cr.intitule, 36) : [];
-      const methLines = cr.methodologie ? t.decouper(cr.methodologie, 38) : [];
-      const cfgLines = cr.configuration ? t.decouper(cr.configuration, 11) : [];
-      const mesLines = cr.mesures ? t.decouper(cr.mesures, 14) : [];
-      const matLines = cr.materielNecessaire ? t.decouper(cr.materielNecessaire, 15) : [];
-      const nLines = Math.max(1, intLines.length + methLines.length, cfgLines.length, mesLines.length, matLines.length);
-      const sepGap = intLines.length > 0 && methLines.length > 0 ? 2 : 0;
-      return {
-        cr,
-        intLines,
-        methLines,
-        cfgLines,
-        mesLines,
-        matLines,
-        sepGap,
-        rowH: Math.max(22, 10 + sepGap + nLines * 10.5),
-      };
-    });
-
-    // Éviter de couper une catégorie entre deux pages si elle tient entière sur une page
-    const totalCatH = prepared.reduce((s, r) => s + r.rowH, 0);
-    if (totalCatH <= TOP_Y - BOT_Y - hdrH && y - totalCatH < BOT_Y) {
-      nouvellePage();
-      drawProgHeader();
     }
+    y -= 4;
+    assurerEspace(16);
+    t.texte(M, y, "Diffusion interne :", 10, "normal", NOIR);
+    y -= 15;
+    for (const d of pe.destinatairesInternes.length > 0
+      ? pe.destinatairesInternes
+      : [`A REMPLIR (FORMAT : ${cfg.identite.formatDiffusionInterne})`]) {
+      for (const l of t.decouper(`•  ${d}`, 82)) {
+        assurerEspace(14);
+        t.texte(M + 18, y, l, 10, "normal", NOIR);
+        y -= 14;
+      }
+    }
+    y -= 10;
 
-    let idx = 0;
-    while (idx < prepared.length) {
-      if (y - prepared[idx]!.rowH < BOT_Y) {
+    // 2 - Références
+    titreSection("2 - Références");
+    if (pe.referencesDoc.length > 0) {
+      pe.referencesDoc.forEach((r, i) => {
+        for (const l of t.decouper(`[${i + 1}] ${r}`, 84)) {
+          assurerEspace(14);
+          t.texte(M + 10, y, l, 10, "normal", NOIR);
+          y -= 14;
+        }
+      });
+    } else {
+      t.texte(M + 10, y, "—", 10, "normal", NOIR);
+      y -= 14;
+    }
+    y -= 10;
+
+    // 3 - Abréviations (Tableau10 encadré avec en-tête Sigle | Signification)
+    titreSection("3 - Abréviations");
+    const abW1 = 122;
+    const abW2 = CW - abW1;
+    const abrevRows =
+      pe.abreviations.length > 0
+        ? pe.abreviations
+        : [
+            { sigle: "", signification: "" },
+            { sigle: "", signification: "" },
+          ];
+    assurerEspace(42);
+    t.rect(M, y - 20, abW1, 20, BANDEAU, BORD, 0.55);
+    t.texteCentre(M, abW1, y - 13, "Sigle", 9, "gras", BLANC);
+    t.rect(M + abW1, y - 20, abW2, 20, BANDEAU, BORD, 0.55);
+    t.texte(M + abW1 + 8, y - 13, "Signification", 9, "gras", BLANC);
+    y -= 20;
+
+    for (const a of abrevRows) {
+      const sigLines = a.sigle ? t.decouper(a.sigle, 18) : [];
+      const descLines = a.signification ? t.decouper(a.signification, 64) : [];
+      const nL = Math.max(1, sigLines.length, descLines.length);
+      const rH = Math.max(20, 8 + nL * 11);
+      assurerEspace(rH + 4);
+      t.rect(M, y - rH, abW1, rH, BLANC, BORD, 0.55);
+      t.rect(M + abW1, y - rH, abW2, rH, BLANC, BORD, 0.55);
+      sigLines.forEach((l, li) => t.texteCentre(M, abW1, y - 13 - li * 11, l, 9, "gras", TEXTE_FONCE));
+      descLines.forEach((l, li) => t.texte(M + abW1 + 8, y - 13 - li * 11, l, 9, "normal", TEXTE_SEC));
+      y -= rH;
+    }
+    y -= 12;
+
+    // 4 - Contexte général
+    titreSection("4 - Contexte général");
+    texteParagraphes(pe.contexteGeneral, aides.contexteGeneral);
+
+    // 5 - Description du matériel
+    titreSection("5 - Description du matériel");
+    texteParagraphes(pe.descriptionMateriel, aides.descriptionMateriel);
+
+    // 6 - Programme détaillé des essais
+    titreSection("6 - Programme détaillé des essais");
+    texteParagraphes(pe.objectifGeneral, aides.programmeEssais);
+
+    // Tableau Config (Object 2) centré 430pt, sans lignes vides inutiles si renseigné
+    const cfgCols = [100, 145, 185] as const;
+    const cfgW = cfgCols[0] + cfgCols[1] + cfgCols[2];
+    const cfgX = M + (CW - cfgW) / 2;
+    const cfgX0 = cfgX;
+    const cfgX1 = cfgX + cfgCols[0];
+    const cfgX2 = cfgX1 + cfgCols[1];
+    const cfgRows =
+      pe.configurations.length > 0 ? pe.configurations : [{ numero: "", produit: "", nom: "" }];
+
+    assurerEspace(22 + cfgRows.length * 20 + 14);
+    const cfgHdrs: [string, number, number][] = [
+      ["N° de configuration", cfgX0, cfgCols[0]],
+      ["Produit", cfgX1, cfgCols[1]],
+      ["Nom", cfgX2, cfgCols[2]],
+    ];
+    for (const [h, cx, cw] of cfgHdrs) {
+      t.rect(cx, y - 22, cw, 22, PROG_HDR, BORD, 0.55);
+      t.texteCentre(cx, cw, y - 14.5, h, 8.5, "gras", BLANC);
+    }
+    y -= 22;
+
+    for (const cf of cfgRows) {
+      const numL = cf.numero ? t.decouper(cf.numero, 17) : [];
+      const prodL = cf.produit ? t.decouper(cf.produit, 26) : [];
+      const nomL = cf.nom ? t.decouper(cf.nom, 34) : [];
+      const nL = Math.max(1, numL.length, prodL.length, nomL.length);
+      const rowH = Math.max(20, 8 + nL * 10.5);
+      assurerEspace(rowH + 4);
+      t.rect(cfgX0, y - rowH, cfgCols[0], rowH, BLANC, BORD, 0.55);
+      t.rect(cfgX1, y - rowH, cfgCols[1], rowH, BLANC, BORD, 0.55);
+      t.rect(cfgX2, y - rowH, cfgCols[2], rowH, BLANC, BORD, 0.55);
+      numL.forEach((l, li) => t.texteCentre(cfgX0, cfgCols[0], y - 13 - li * 10.5, l, 8.5, "gras", TEXTE_FONCE));
+      prodL.forEach((l, li) => t.texteCentre(cfgX1, cfgCols[1], y - 13 - li * 10.5, l, 8.5, "normal", TEXTE_FONCE));
+      nomL.forEach((l, li) => t.texteCentre(cfgX2, cfgCols[2], y - 13 - li * 10.5, l, 8.5, "normal", TEXTE_SEC));
+      y -= rowH;
+    }
+    y -= 16;
+
+    // Programme détaillé harmonisé : en-tête uniforme #355269, catégories #eef3f8 texte #355269, bordures #94a3b8
+    const pW = [64, 200, 63, 78, 82] as const; // somme = 487 = CW
+    const pX = [M, M + pW[0], M + pW[0] + pW[1], M + pW[0] + pW[1] + pW[2], M + pW[0] + pW[1] + pW[2] + pW[3]] as const;
+    const hdrH = 26;
+
+    const drawProgHeader = () => {
+      t.rect(pX[0], y - hdrH, pW[0], hdrH, PROG_HDR, BORD, 0.55);
+      t.texteCentre(pX[0], pW[0], y - 16, "Item", 8.5, "gras", BLANC);
+
+      t.rect(pX[1], y - hdrH, pW[1], hdrH, PROG_HDR, BORD, 0.55);
+      t.texteCentre(pX[1], pW[1], y - 11, "Essais", 8.5, "gras", BLANC);
+      t.texteCentre(pX[1], pW[1], y - 21.5, "(méthodologie/description)", 8, "gras", BLANC);
+
+      t.rect(pX[2], y - hdrH, pW[2], hdrH, PROG_HDR, BORD, 0.55);
+      t.texteCentre(pX[2], pW[2], y - 16, "Configuration", 8, "gras", BLANC);
+
+      t.rect(pX[3], y - hdrH, pW[3], hdrH, PROG_HDR, BORD, 0.55);
+      t.texteCentre(pX[3], pW[3], y - 11, "Mesures /", 8.5, "gras", BLANC);
+      t.texteCentre(pX[3], pW[3], y - 21.5, "relevés", 8.5, "gras", BLANC);
+
+      t.rect(pX[4], y - hdrH, pW[4], hdrH, PROG_HDR, BORD, 0.55);
+      t.texteCentre(pX[4], pW[4], y - 11, "Matériel", 8.5, "gras", BLANC);
+      t.texteCentre(pX[4], pW[4], y - 21.5, "nécessaire", 8.5, "gras", BLANC);
+      y -= hdrH;
+    };
+
+    assurerEspace(hdrH + 40);
+    drawProgHeader();
+
+    for (const g of pe.criteresParCategorie) {
+      const rawRows =
+        g.criteres.length > 0
+          ? g.criteres
+          : [{ intitule: "", methodologie: "", configuration: "", mesures: "", materielNecessaire: "" }];
+
+      const prepared = rawRows.map((cr) => {
+        const intLines = cr.intitule ? t.decouper(cr.intitule, 36) : [];
+        const methLines = cr.methodologie ? t.decouper(cr.methodologie, 38) : [];
+        const cfgLines = cr.configuration ? t.decouper(cr.configuration, 11) : [];
+        const mesLines = cr.mesures ? t.decouper(cr.mesures, 14) : [];
+        const matLines = cr.materielNecessaire ? t.decouper(cr.materielNecessaire, 15) : [];
+        const nLines = Math.max(1, intLines.length + methLines.length, cfgLines.length, mesLines.length, matLines.length);
+        const sepGap = intLines.length > 0 && methLines.length > 0 ? 2 : 0;
+        return {
+          cr,
+          intLines,
+          methLines,
+          cfgLines,
+          mesLines,
+          matLines,
+          sepGap,
+          rowH: Math.max(22, 10 + sepGap + nLines * 10.5),
+        };
+      });
+
+      // Éviter de couper une catégorie entre deux pages si elle tient entière sur une page
+      const totalCatH = prepared.reduce((s, r) => s + r.rowH, 0);
+      if (totalCatH <= TOP_Y - BOT_Y - hdrH && y - totalCatH < BOT_Y) {
         nouvellePage();
         drawProgHeader();
       }
-      const chunkStart = idx;
-      let chunkH = 0;
-      while (idx < prepared.length && y - (chunkH + prepared[idx]!.rowH) >= BOT_Y) {
-        chunkH += prepared[idx]!.rowH;
-        idx++;
-      }
-      const catTop = y;
-      // Cellule catégorie fusionnée #eef3f8 texte #355269 centré verticalement
-      t.rect(pX[0], catTop - chunkH, pW[0], chunkH, FOND_CAT, BORD, 0.55);
-      t.texteCentre(pX[0], pW[0], catTop - chunkH / 2 - 3, g.libelle, 8.5, "gras", BANDEAU);
 
-      for (let j = chunkStart; j < idx; j++) {
-        const pr = prepared[j]!;
-        t.rect(pX[1], y - pr.rowH, pW[1], pr.rowH, BLANC, BORD, 0.55);
-        t.rect(pX[2], y - pr.rowH, pW[2], pr.rowH, BLANC, BORD, 0.55);
-        t.rect(pX[3], y - pr.rowH, pW[3], pr.rowH, BLANC, BORD, 0.55);
-        t.rect(pX[4], y - pr.rowH, pW[4], pr.rowH, BLANC, BORD, 0.55);
+      let idx = 0;
+      while (idx < prepared.length) {
+        if (y - prepared[idx]!.rowH < BOT_Y) {
+          nouvellePage();
+          drawProgHeader();
+        }
+        const chunkStart = idx;
+        let chunkH = 0;
+        while (idx < prepared.length && y - (chunkH + prepared[idx]!.rowH) >= BOT_Y) {
+          chunkH += prepared[idx]!.rowH;
+          idx++;
+        }
+        const catTop = y;
+        // Cellule catégorie fusionnée #eef3f8 texte #355269 centré verticalement
+        t.rect(pX[0], catTop - chunkH, pW[0], chunkH, FOND_CAT, BORD, 0.55);
+        t.texteCentre(pX[0], pW[0], catTop - chunkH / 2 - 3, g.libelle, 8.5, "gras", BANDEAU);
 
-        let ly = y - 12.5;
-        pr.intLines.forEach((l) => {
-          t.texte(pX[1] + 6, ly, l, 8.5, pr.methLines.length > 0 ? "gras" : "normal", TEXTE_FONCE);
-          ly -= 10.5;
-        });
-        ly -= pr.sepGap;
-        pr.methLines.forEach((l) => {
-          t.texte(pX[1] + 6, ly, l, 8, "normal", TEXTE_SEC);
-          ly -= 10.5;
-        });
-        pr.cfgLines.forEach((l, li) => t.texteCentre(pX[2], pW[2], y - 12.5 - li * 10.5, l, 8.5, "normal", TEXTE_FONCE));
-        pr.mesLines.forEach((l, li) => t.texteCentre(pX[3], pW[3], y - 12.5 - li * 10.5, l, 8.5, "normal", TEXTE_FONCE));
-        pr.matLines.forEach((l, li) => t.texteCentre(pX[4], pW[4], y - 12.5 - li * 10.5, l, 8.5, "normal", TEXTE_FONCE));
-        y -= pr.rowH;
+        for (let j = chunkStart; j < idx; j++) {
+          const pr = prepared[j]!;
+          t.rect(pX[1], y - pr.rowH, pW[1], pr.rowH, BLANC, BORD, 0.55);
+          t.rect(pX[2], y - pr.rowH, pW[2], pr.rowH, BLANC, BORD, 0.55);
+          t.rect(pX[3], y - pr.rowH, pW[3], pr.rowH, BLANC, BORD, 0.55);
+          t.rect(pX[4], y - pr.rowH, pW[4], pr.rowH, BLANC, BORD, 0.55);
+
+          let ly = y - 12.5;
+          pr.intLines.forEach((l) => {
+            t.texte(pX[1] + 6, ly, l, 8.5, pr.methLines.length > 0 ? "gras" : "normal", TEXTE_FONCE);
+            ly -= 10.5;
+          });
+          ly -= pr.sepGap;
+          pr.methLines.forEach((l) => {
+            t.texte(pX[1] + 6, ly, l, 8, "normal", TEXTE_SEC);
+            ly -= 10.5;
+          });
+          pr.cfgLines.forEach((l, li) => t.texteCentre(pX[2], pW[2], y - 12.5 - li * 10.5, l, 8.5, "normal", TEXTE_FONCE));
+          pr.mesLines.forEach((l, li) => t.texteCentre(pX[3], pW[3], y - 12.5 - li * 10.5, l, 8.5, "normal", TEXTE_FONCE));
+          pr.matLines.forEach((l, li) => t.texteCentre(pX[4], pW[4], y - 12.5 - li * 10.5, l, 8.5, "normal", TEXTE_FONCE));
+          y -= pr.rowH;
+        }
       }
     }
-  }
-  y -= 14;
+    y -= 14;
 
-  // Définitions des 4 catégories (#666666 italique, libellé souligné)
-  for (const g of pe.criteresParCategorie) {
-    const descLines = t.decouper(g.description, 94);
-    assurerEspace(16 + descLines.length * 12);
-    const labelStr = `${g.titrePe} :`;
-    t.texte(M, y, labelStr, 9, "italique", GRIS_DEF);
-    ligneH(M, M + t.largeur(labelStr, 9), y - 2, GRIS_DEF, 0.5);
-    y -= 13;
-    for (const l of descLines) {
-      t.texte(M, y, l, 9, "italique", GRIS_DEF);
-      y -= 12;
+    // Définitions des 4 catégories (#666666 italique, libellé souligné)
+    for (const g of pe.criteresParCategorie) {
+      const descLines = t.decouper(g.description, 94);
+      assurerEspace(16 + descLines.length * 12);
+      const labelStr = `${g.titrePe} :`;
+      t.texte(M, y, labelStr, 9, "italique", GRIS_DEF);
+      ligneH(M, M + t.largeur(labelStr, 9), y - 2, GRIS_DEF, 0.5);
+      y -= 13;
+      for (const l of descLines) {
+        t.texte(M, y, l, 9, "italique", GRIS_DEF);
+        y -= 12;
+      }
+      y -= 4;
     }
-    y -= 4;
+
+    // ==================== PAGES SUIVANTES : SECTIONS 7 À 10 ====================
+    nouvellePage();
+    titreSection("7 - Objectifs calendaires");
+    texteParagraphes(pe.objectifsCalendaires, aides.objectifsCalendaires);
+
+    titreSection("8 - Contraintes chronologiques des essais");
+    texteParagraphes(pe.contraintesChronologiques, aides.contraintesChronologiques);
+
+    titreSection("9 - Convention de preuve entre les 2 parties");
+    texteParagraphes(pe.conventionPreuve, aides.conventionPreuve);
+
+    titreSection("10 - Annexes");
+    texteParagraphes(pe.annexesTexte, "—");
   }
-
-  // ==================== PAGES SUIVANTES : SECTIONS 7 À 10 ====================
-  nouvellePage();
-  titreSection("7 - Objectifs calendaires");
-  texteParagraphes(pe.objectifsCalendaires, aides.objectifsCalendaires);
-
-  titreSection("8 - Contraintes chronologiques des essais");
-  texteParagraphes(pe.contraintesChronologiques, aides.contraintesChronologiques);
-
-  titreSection("9 - Convention de preuve entre les 2 parties");
-  texteParagraphes(pe.conventionPreuve, aides.conventionPreuve);
-
-  titreSection("10 - Annexes");
-  texteParagraphes(pe.annexesTexte, "—");
 
   // ==================== REMPLISSAGE DYNAMIQUE DU SOMMAIRE (PAGE 4) ====================
   let tocY = TOP_Y - 8;
@@ -643,9 +959,10 @@ export function dessinerPePdf(t: ToilePdfMulti, pe: DonneesDocumentPE, celluleId
   for (const ent of entreesSommaire) {
     if (tocY < BOT_Y + 10) break;
     const numStr = String(ent.page);
-    const titleW = t.largeur(ent.titre, 10.5);
+    const xTitre = ent.niveau === 2 ? M + 18 : M;
+    const titleW = t.largeur(ent.titre, 10.5) + (xTitre - M);
     const numW = t.largeur(numStr, 10.5);
-    t.texteSurPage(sommairePageIdx, M, tocY, ent.titre, 10.5, "normal", NOIR);
+    t.texteSurPage(sommairePageIdx, xTitre, tocY, ent.titre, 10.5, "normal", NOIR);
     t.texteSurPage(sommairePageIdx, M + CW - numW, tocY, numStr, 10.5, "normal", NOIR);
 
     // Points de suite alignés entre le titre et le numéro de page
@@ -656,6 +973,6 @@ export function dessinerPePdf(t: ToilePdfMulti, pe: DonneesDocumentPE, celluleId
         t.texteSurPage(sommairePageIdx, dx, tocY, ".", 9.5, "normal", "0.45 0.45 0.45");
       }
     }
-    tocY -= 20;
+    tocY -= ent.niveau === 2 ? 17 : 20;
   }
 }

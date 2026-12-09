@@ -654,14 +654,83 @@ export async function actionSoumettreReponseSubjective(
   return res;
 }
 
+const texteRe = (max: number) => z.string().max(max).default("");
+const niveauRe = z.union([z.literal(-2), z.literal(-1), z.literal(0), z.literal(1), z.literal(2)]).nullable();
+const schemaRedactionRe = z.object({
+  auteur: texteRe(160),
+  numeroDocument: texteRe(120),
+  titreEvaluation: texteRe(300),
+  evolutions: z
+    .array(z.object({ id: z.string().max(80), edition: texteRe(40), date: texteRe(40), nature: texteRe(400) }))
+    .max(30)
+    .default([]),
+  nomProduit: texteRe(200),
+  fabricant: texteRe(200),
+  referencesProduit: texteRe(300),
+  versionTestee: texteRe(120),
+  dateEssais: texteRe(80),
+  testeurs: texteRe(400),
+  destinatairesExternes: texteRe(2000),
+  destinatairesInternes: texteRe(2000),
+  referencesDoc: texteRe(4000),
+  abreviations: z
+    .array(z.object({ id: z.string().max(80), sigle: texteRe(60), signification: texteRe(300) }))
+    .max(60)
+    .default([]),
+  contexteGeneral: texteRe(8000),
+  descriptionMateriel: texteRe(8000),
+  introductionResultats: texteRe(8000),
+  descriptionsCategories: z.partialRecord(z.enum(["INSTALLATION", "ERGONOMIE", "PERFORMANCE", "ROBUSTESSE"]), z.string().max(4000)).default({}),
+  commentairesCriteres: z.record(z.string(), z.string().max(1000)).default({}),
+  texteFournisseur: texteRe(4000),
+  fournisseur: z
+    .object({
+      nom: texteRe(200),
+      adresse: texteRe(400),
+      contact: texteRe(200),
+      telephone: texteRe(60),
+      email: texteRe(200),
+      prixTTC: texteRe(80),
+    })
+    .default({ nom: "", adresse: "", contact: "", telephone: "", email: "", prixTTC: "" }),
+  comparatifMarche: texteRe(8000),
+  sansMaterielActuel: z.boolean().default(false),
+  materielActuel: texteRe(200),
+  comparatif: z
+    .partialRecord(
+      z.enum(["INSTALLATION", "ERGONOMIE", "PERFORMANCE", "ROBUSTESSE", "COUT"]),
+      z.object({ actuel: niveauRe, nouveau: niveauRe }),
+    )
+    .default({}),
+  notesSynthese: z
+    .partialRecord(
+      z.enum(["INSTALLATION", "ERGONOMIE", "PERFORMANCE", "ROBUSTESSE", "GARANTIE_MCO", "QUALITE_PRIX"]),
+      z.number().min(0).max(10).nullable(),
+    )
+    .default({}),
+  pointsForts: texteRe(4000),
+  limites: texteRe(4000),
+  preconisations: texteRe(4000),
+  annexesTexte: texteRe(8000),
+});
+
+const schemaRapportEssai = z.object({
+  conclusion: z.string().max(4000),
+  recommandation: z.enum(Object.values(AvisRapportEssai) as [AvisRapportEssai, ...AvisRapportEssai[]]),
+  finaliser: z.boolean(),
+  redaction: schemaRedactionRe.optional(),
+});
+
 export async function actionEnregistrerRapportEssai(
   projetId: string,
-  input: { conclusion: string; recommandation: AvisRapportEssai; finaliser: boolean },
+  input: z.input<typeof schemaRapportEssai>,
 ): Promise<EtatAction> {
   const s = await exigerSession();
+  const lu = schemaRapportEssai.safeParse(input);
+  if (!lu.success) return { statut: "erreur", message: lu.error.issues[0]?.message ?? "Rapport d'évaluation invalide." };
   const res = await executer(async () => {
-    await enregistrerRapportEssai(s, projetId, input);
-    return input.finaliser ? "Rapport d'essai consolidé et finalisé." : "Synthèse du rapport d'essai enregistrée.";
+    await enregistrerRapportEssai(s, projetId, lu.data);
+    return lu.data.finaliser ? "Rapport d'évaluation finalisé." : "Rapport d'évaluation enregistré.";
   });
   if (res.statut === "succes") rafraichirTout(projetId);
   return res;

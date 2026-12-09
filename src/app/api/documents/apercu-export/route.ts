@@ -275,6 +275,80 @@ const schemaFeOfficiel = z.object({
   ),
 });
 
+const schemaReOfficiel = z.object({
+  nomProjet: z.string(),
+  auteur: z.string(),
+  numeroDocument: z.string(),
+  titreEvaluation: z.string(),
+  evolutions: z.array(z.object({ edition: z.string(), date: z.string(), nature: z.string() })),
+  nomProduit: z.string(),
+  photos: z.array(z.object({ dataUrl: z.string(), nom: z.string(), legende: z.string(), principale: z.boolean() })),
+  fabricant: z.string(),
+  referencesProduit: z.string(),
+  versionTestee: z.string(),
+  dateEssais: z.string(),
+  testeurs: z.string(),
+  destinatairesExternes: z.array(z.string()),
+  destinatairesInternes: z.array(z.string()),
+  referencesDoc: z.array(z.string()),
+  abreviations: z.array(z.object({ sigle: z.string(), signification: z.string() })),
+  contexteGeneral: z.string(),
+  descriptionMateriel: z.string(),
+  introductionResultats: z.string(),
+  categories: z.array(
+    z.object({
+      categorie: schemaCategorieEval,
+      titre: z.string(),
+      colonneLibre: z.string(),
+      description: z.string(),
+      moyenne: z.number().nullable(),
+      criteres: z.array(
+        z.object({
+          id: z.string(),
+          intitule: z.string(),
+          note: z.number().nullable(),
+          nbNotes: z.number(),
+          commentaire: z.string(),
+        }),
+      ),
+    }),
+  ),
+  texteFournisseur: z.string(),
+  fournisseur: z.array(
+    z.object({
+      cle: z.enum(["nom", "adresse", "contact", "telephone", "email", "prixTTC"]),
+      libelle: z.string(),
+      valeur: z.string(),
+    }),
+  ),
+  comparatifMarche: z.string(),
+  comparatif: z.object({
+    sansMaterielActuel: z.boolean(),
+    materielActuel: z.string(),
+    lignes: z.array(
+      z.object({
+        cle: z.string(),
+        libelle: z.string(),
+        actuel: z.number().nullable(),
+        nouveau: z.number().nullable(),
+        nouveauAuto: z.boolean(),
+      }),
+    ),
+  }),
+  synthese: z.object({
+    lignes: z.array(z.object({ cle: z.string(), libelle: z.string(), note: z.number().nullable(), auto: z.boolean() })),
+    noteFinale: z.number().nullable(),
+  }),
+  pointsForts: z.array(z.string()),
+  limites: z.array(z.string()),
+  preconisations: z.string(),
+  decision: z.enum(["FAVORABLE", "FAVORABLE_AVEC_RESERVES", "DEFAVORABLE"]),
+  justification: z.string(),
+  finalise: z.boolean(),
+  annexesTexte: z.string(),
+  nbRepondants: z.number(),
+});
+
 const schemaBody = z.object({
   format: z.enum(["pdf", "odt", "ods"]),
   document: z.object({
@@ -301,6 +375,7 @@ const schemaBody = z.object({
     fdpOfficiel: schemaFdp.optional(),
     peOfficiel: schemaPeOfficiel.optional(),
     feOfficiel: schemaFeOfficiel.optional(),
+    reOfficiel: schemaReOfficiel.optional(),
   }),
 });
 

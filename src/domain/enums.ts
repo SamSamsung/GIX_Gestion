@@ -176,9 +176,9 @@ export const AvisRapportEssai = {
 export type AvisRapportEssai = (typeof AvisRapportEssai)[keyof typeof AvisRapportEssai];
 
 export const LIBELLE_AVIS_RAPPORT: Record<AvisRapportEssai, string> = {
-  FAVORABLE: "Favorable",
-  FAVORABLE_AVEC_RESERVES: "Favorable avec réserves",
-  DEFAVORABLE: "Défavorable",
+  FAVORABLE: "Validé",
+  FAVORABLE_AVEC_RESERVES: "Validé sous conditions",
+  DEFAVORABLE: "Non recommandé",
 };
 
 export const TypeDocumentGenere = {

@@ -6,12 +6,10 @@
  */
 import {
   CATEGORIES_EVALUATION,
-  LIBELLE_AVIS_RAPPORT,
   LIBELLE_STATUT_ADMIN,
   LIBELLE_STATUT_TEST_OBJECTIF,
   TypeDocumentGenere,
   calculerCompletionFicheDescriptive,
-  calculerSyntheseEssais,
   calculerSyntheseFE,
   creerEvaluationCelluleVide,
   creerFicheDescriptiveVide,
@@ -28,6 +26,7 @@ import { aujourdhuiISO } from "@/lib/dates";
 import { formaterDate, formaterMontant } from "@/lib/utils";
 import { contractuelDepuisCctp } from "./contractuel";
 import { LIBELLE_STATUT_FDP, compterCadresRenseignes, resoudreFicheProduit } from "./fiche-produit";
+import { formaterNoteRE, resoudreRapportEssai } from "./rapport-evaluation";
 import type { BlocContractuel, DocumentModele, DonneesDocumentFE, DonneesDocumentPE } from "./types";
 
 const v = (s: string | null | undefined, defaut = "Non renseigné") => (s && s.trim() ? s.trim() : defaut);
@@ -634,155 +633,63 @@ export function construireDocumentRapportEssai(
   nomsParticipants: ReadonlyMap<string, string> = new Map(),
 ): DocumentModele {
   const cfg = obtenirConfigCellule(ctx.celluleId);
-  const synthese = calculerSyntheseEssais(parcours.programmeEssai, reponses);
-  const utiliseCriteresFE = (parcours.programmeEssai.criteres?.length ?? 0) > 0;
-  const syntheseFE = utiliseCriteresFE
-    ? calculerSyntheseFE(parcours.programmeEssai, reponses, nomsParticipants)
-    : null;
+  const cRe = CONFIG_ORGANISATION.re;
+  const re = resoudreRapportEssai({
+    projetNom: ctx.projetNom,
+    projetCode: ctx.projetCode,
+    suiveurNom: ctx.suiveurNom,
+    parcours,
+    reponses,
+    nomsParticipants,
+  });
+  const decision = cRe.decisions[re.decision].libelle;
+  const note = (n: number | null, sur: number) => (n !== null ? `${formaterNoteRE(n)} / ${sur}` : "—");
 
   return {
     type: TypeDocumentGenere.RAPPORT_ESSAI,
     celluleId: ctx.celluleId,
-    titre: "Rapport d'Essai Consolidé",
+    titre: cRe.titre,
     sousTitre: `${ctx.projetCode} — ${ctx.projetNom}`,
-    reference: `RE-${ctx.projetCode}`,
+    reference: re.numeroDocument,
     dateGeneration: aujourdhuiISO(),
-    badgeStatut: parcours.rapportEssai.finalise
-      ? `Finalisé · ${LIBELLE_AVIS_RAPPORT[parcours.rapportEssai.recommandation]}`
-      : `Synthèse provisoire (${LIBELLE_AVIS_RAPPORT[parcours.rapportEssai.recommandation]})`,
-    metadonnees: syntheseFE
-      ? [
-          { label: "Projet", valeur: `${ctx.projetCode} · ${ctx.projetNom}` },
-          { label: "Cellule", valeur: ctx.celluleNom },
-          {
-            label: "Critères notés par la cellule",
-            valeur: `${syntheseFE.nbCriteresNotesCellule} / ${syntheseFE.nbCriteresTotal}`,
-          },
-          { label: "Avis opérateurs", valeur: `${syntheseFE.nbRepondantsOperateurs} participant(s)` },
-          {
-            label: "Moyenne générale (FE)",
-            valeur: syntheseFE.moyenneGenerale !== null ? `${syntheseFE.moyenneGenerale.toFixed(2)} / 5` : "En attente",
-          },
-          {
-            label: "Taux de recommandation",
-            valeur: syntheseFE.tauxRecommandation !== null ? `${syntheseFE.tauxRecommandation} %` : "—",
-          },
-        ]
-      : [
-          { label: "Projet", valeur: `${ctx.projetCode} · ${ctx.projetNom}` },
-          { label: "Cellule", valeur: ctx.celluleNom },
-          {
-            label: "Tests objectifs conformes",
-            valeur:
-              synthese.objectifs.tauxConformite !== null
-                ? `${synthese.objectifs.conformes}/${synthese.objectifs.conformes + synthese.objectifs.nonConformes} (${synthese.objectifs.tauxConformite} %)`
-                : `${synthese.objectifs.total} défini(s), en attente de résultat`,
-          },
-          {
-            label: "Réponses tests subjectifs",
-            valeur: `${synthese.subjectifs.nbRepondants} participant(s)`,
-          },
-          {
-            label: "Moyenne globale subjective",
-            valeur: synthese.subjectifs.moyenneGlobale !== null ? `${synthese.subjectifs.moyenneGlobale} / 5` : "En attente",
-          },
-          {
-            label: "Taux de recommandation",
-            valeur: synthese.subjectifs.tauxRecommandation !== null ? `${synthese.subjectifs.tauxRecommandation} %` : "—",
-          },
-        ],
+    badgeStatut: re.finalise ? `Finalisé · ${decision}` : `En rédaction · ${decision}`,
+    reOfficiel: re,
+    metadonnees: [
+      { label: "Produit évalué", valeur: re.nomProduit },
+      { label: "Numéro de rapport", valeur: re.numeroDocument },
+      { label: "Avis opérateurs", valeur: `${re.nbRepondants}` },
+      { label: "Note finale", valeur: note(re.synthese.noteFinale, 10) },
+      { label: "Décision", valeur: decision },
+    ],
     sections: [
-      ...(syntheseFE
-        ? [
-            {
-              titre: "1. Synthèse par catégorie et pyramide des statistiques (FE)",
-              tableau: {
-                entetes: ["Catégorie", "Critères notés", "Dont cellule", "Moyenne / 5"],
-                lignes: syntheseFE.categories.map((cat) => [
-                  cat.libelle,
-                  `${cat.nbCriteresNotes} / ${cat.nbCriteres}`,
-                  String(cat.nbNotesCellule),
-                  cat.moyenne !== null ? `${cat.moyenne.toFixed(2)} / 5` : "—",
-                ]),
-              },
-            },
-            {
-              titre: "2. Détail des critères évalués (Cellule & Opérateurs)",
-              tableau: {
-                entetes: ["Catégorie", "Critère", "Cellule", "Nb notes", "Moyenne / 5"],
-                lignes: syntheseFE.categories.flatMap((cat) =>
-                  cat.criteres.map((c) => [
-                    cat.libelle,
-                    c.intitule,
-                    c.noteCellule !== null ? `${c.noteCellule}/5` : "Opérateurs",
-                    String(c.nbNotes),
-                    c.moyenne !== null ? `${c.moyenne.toFixed(2)} / 5` : "—",
-                  ]),
-                ),
-              },
-            },
-          ]
-        : [
-            {
-              titre: "1. Bilan des tests objectifs (cellule)",
-              ...(parcours.programmeEssai.testsObjectifs.length > 0
-                ? {
-                    tableau: {
-                      entetes: ["Code", "Critère", "Attendu", "Mesuré", "Statut", "Commentaire"],
-                      lignes: parcours.programmeEssai.testsObjectifs.map((t) => [
-                        t.code,
-                        t.intitule,
-                        v(t.cibleAttendue, "—"),
-                        v(t.resultatMesure, "—"),
-                        LIBELLE_STATUT_TEST_OBJECTIF[t.statut],
-                        v(t.commentaire, "—"),
-                      ]),
-                    },
-                  }
-                : { paragraphes: ["Aucun test objectif enregistré."] }),
-            },
-            {
-              titre: "2. Moyennes par critère du test subjectif (tous opérateurs)",
-              tableau: {
-                entetes: ["Catégorie", "Critère évalué", "Nb avis", "Moyenne / 5"],
-                lignes: synthese.subjectifs.parQuestion.map((q) => [
-                  q.categorie,
-                  q.intitule,
-                  String(q.nbNotes),
-                  q.moyenne !== null ? `${q.moyenne.toFixed(2)} / 5` : "—",
-                ]),
-              },
-            },
-          ]),
-      ...(reponses.length > 0
-        ? [
-            {
-              titre: "3. Avis individuels des opérateurs",
-              tableau: {
-                entetes: ["Participant", "Recommandé", "Avis général", "Points positifs / à améliorer"],
-                lignes: reponses.map((r) => [
-                  nomsParticipants.get(r.participantId) ?? r.participantId,
-                  r.recommande ? "Oui" : "Non",
-                  v(r.avisGeneral, "—"),
-                  `+ ${v(r.pointsPositifs, "—")} / - ${v(r.pointsNegatifs, "—")}`,
-                ]),
-              },
-            },
-          ]
-        : []),
+      ...re.categories.map((c) => ({
+        titre: `${cRe.sections.resultats} — ${c.titre}`,
+        tableau: {
+          entetes: ["Critère", "Note /5", c.colonneLibre],
+          lignes: c.criteres.map((cr) => [cr.intitule, note(cr.note, 5), v(cr.commentaire, "—")]),
+        },
+      })),
       {
-        titre: "4. Conclusion et recommandation finale",
+        titre: cRe.sections.synthese,
+        tableau: {
+          entetes: ["Critère", "Note /10"],
+          lignes: [
+            ...re.synthese.lignes.map((l) => [l.libelle, note(l.note, 10)]),
+            ["Note finale", note(re.synthese.noteFinale, 10)],
+          ],
+        },
+      },
+      {
+        titre: cRe.sections.conclusion,
         champs: [
-          { label: "Avis de synthèse", valeur: LIBELLE_AVIS_RAPPORT[parcours.rapportEssai.recommandation] },
-          { label: "Conclusion", valeur: v(parcours.rapportEssai.conclusion, "En cours de rédaction") },
-          {
-            label: "Date de finalisation",
-            valeur: parcours.rapportEssai.finaliseLe ? formaterDate(parcours.rapportEssai.finaliseLe) : "Non encore finalisé",
-          },
+          { label: "Points forts", valeur: re.pointsForts.join("\n") || "—" },
+          { label: "Limites", valeur: re.limites.join("\n") || "—" },
+          { label: "Préconisations", valeur: v(re.preconisations, "—") },
+          { label: "Décision", valeur: `${decision}${re.justification ? ` : ${re.justification}` : ""}` },
         ],
       },
     ],
-    piedDePage: `${cfg.identite.nomApplication} · ${ctx.projetCode} · Rapport d'Essai`,
+    piedDePage: `${cfg.identite.entetePe} · ${ctx.projetCode} · ${cRe.titre}`,
   };
 }
 

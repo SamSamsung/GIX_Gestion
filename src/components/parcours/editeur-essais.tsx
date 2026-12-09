@@ -13,11 +13,9 @@ import {
   FileText,
   FlaskConical,
   Lock,
-  Save,
 } from "lucide-react";
 import type { EtatAction } from "@/lib/etat-action";
 import {
-  AvisRapportEssai,
   LIBELLE_AVIS_RAPPORT,
   LIBELLE_STATUT_ESSAIS,
   LIBELLE_STATUT_TEST_OBJECTIF,
@@ -25,10 +23,7 @@ import {
   calculerSyntheseEssais,
   criteresPourOperateurs,
 } from "@/domain";
-import {
-  construireDocumentFicheEvaluation,
-  construireDocumentRapportEssai,
-} from "@/lib/documents/templates";
+import { construireDocumentFicheEvaluation } from "@/lib/documents/templates";
 import { cn, formaterDate } from "@/lib/utils";
 import {
   actionCloturerCampagneSubjective,
@@ -39,8 +34,8 @@ import {
   actionOuvrirCampagneSubjective,
 } from "@/app/(app)/projets/parcours-actions";
 import type { ParcoursProjetVue } from "@/server/services/parcours";
-import { ApercuDocument } from "./apercu-document";
 import { EditeurPE } from "./editeur-pe";
+import { EditeurRE } from "./editeur-re";
 import { FormulaireTestFE } from "./formulaire-test-fe";
 import { ResultatsTestsObjectifs } from "./resultats-tests-objectifs";
 import { SyntheseFePanel } from "./synthese-fe";
@@ -48,10 +43,10 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input, Label, Select, Textarea } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 
-type OngletEssais = "pe" | "tests" | "synthese";
+type OngletEssais = "pe" | "tests" | "synthese" | "re";
 
 export function EditeurEssais({ vue }: { vue: ParcoursProjetVue }) {
   const router = useRouter();
@@ -74,10 +69,6 @@ export function EditeurEssais({ vue }: { vue: ParcoursProjetVue }) {
     ),
   );
 
-  // Rapport d'essai consolidé
-  const [conclusion, setConclusion] = useState(parcours.rapportEssai.conclusion);
-  const [recommandation, setRecommandation] = useState<AvisRapportEssai>(parcours.rapportEssai.recommandation);
-
   const nomsParticipants = useMemo(
     () => new Map(reponsesSubjectives.map((r) => [r.participantId, r.participantNom])),
     [reponsesSubjectives],
@@ -86,17 +77,6 @@ export function EditeurEssais({ vue }: { vue: ParcoursProjetVue }) {
   const docFE = useMemo(
     () => construireDocumentFicheEvaluation(vue.contexteDoc, prog, reponsesSubjectives, nomsParticipants),
     [vue.contexteDoc, prog, reponsesSubjectives, nomsParticipants],
-  );
-
-  const docRapport = useMemo(
-    () =>
-      construireDocumentRapportEssai(
-        vue.contexteDoc,
-        { ...parcours, rapportEssai: { ...parcours.rapportEssai, conclusion, recommandation } },
-        reponsesSubjectives,
-        nomsParticipants,
-      ),
-    [conclusion, nomsParticipants, parcours, recommandation, reponsesSubjectives, vue.contexteDoc],
   );
 
   const splitCrit = useMemo(() => criteresPourOperateurs(prog), [prog]);
@@ -162,7 +142,12 @@ export function EditeurEssais({ vue }: { vue: ParcoursProjetVue }) {
                 libelle: `2. Tests cellule (${syntheseFE.nbCriteresNotesCellule}/${syntheseFE.nbCriteresTotal})`,
                 icone: FlaskConical,
               },
-              { id: "synthese" as const, libelle: "3. Synthèse (FE) & Rapport d'essai", icone: BarChart3 },
+              { id: "synthese" as const, libelle: "3. Synthèse des tests (FE)", icone: BarChart3 },
+              {
+                id: "re" as const,
+                libelle: `4. Rapport d'évaluation (RE)${parcours.rapportEssai.finalise ? " ✓" : ""}`,
+                icone: ClipboardList,
+              },
             ].map((tab) => {
               const Icone = tab.icone;
               const actif = onglet === tab.id;
@@ -368,73 +353,28 @@ export function EditeurEssais({ vue }: { vue: ParcoursProjetVue }) {
                 </Card>
               )}
 
-              <div className="grid gap-6 xl:grid-cols-2">
-                <Card>
-                  <CardHeader>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <CardTitle className="text-base">Rapport d&apos;essai consolidé</CardTitle>
-                      {parcours.rapportEssai.finalise && (
-                        <Badge variant="success" className="gap-1">
-                          <CheckCircle2 className="size-3" aria-hidden /> Finalisé
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      Agrège la synthèse de la Fiche d&apos;Évaluation (cellule + opérateurs) et votre conclusion.
-                    </p>
-                  </CardHeader>
-                  <CardContent className="flex flex-col gap-4">
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor="rap-avis">Recommandation finale</Label>
-                      <Select
-                        id="rap-avis"
-                        value={recommandation}
-                        onChange={(e) => setRecommandation(e.target.value as AvisRapportEssai)}
-                      >
-                        {Object.values(AvisRapportEssai).map((av) => (
-                          <option key={av} value={av}>
-                            {LIBELLE_AVIS_RAPPORT[av]}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor="rap-concl">Conclusion de synthèse</Label>
-                      <Textarea
-                        id="rap-concl"
-                        className="min-h-28"
-                        value={conclusion}
-                        onChange={(e) => setConclusion(e.target.value)}
-                        placeholder="Synthétisez les résultats de la Fiche d'Évaluation et les conditions de déploiement…"
-                      />
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={enCours}
-                        onClick={() =>
-                          lancer(() => actionEnregistrerRapportEssai(projet.id, { conclusion, recommandation, finaliser: false }))
-                        }
-                      >
-                        <Save className="size-4" aria-hidden /> Enregistrer brouillon
-                      </Button>
-                      <Button
-                        type="button"
-                        disabled={enCours}
-                        onClick={() =>
-                          lancer(() => actionEnregistrerRapportEssai(projet.id, { conclusion, recommandation, finaliser: true }))
-                        }
-                      >
-                        <CheckCircle2 className="size-4" aria-hidden /> Finaliser le rapport d&apos;essai
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <ApercuDocument document={docRapport} urlEnregistreBase={`/api/projets/${projet.id}/documents/RAPPORT_ESSAI`} />
-              </div>
+              <Alert variant="info">
+                <p>
+                  Ces résultats alimentent automatiquement les parties 6 et 10 du Rapport d&apos;évaluation.{" "}
+                  <button type="button" className="font-medium underline" onClick={() => setOnglet("re")}>
+                    Rédiger le RE
+                  </button>
+                </p>
+              </Alert>
             </div>
+          )}
+
+          {/* Onglet 4 : Rapport d'Évaluation (gabarit RE) + aperçu temps réel */}
+          {onglet === "re" && (
+            <EditeurRE
+              projetId={projet.id}
+              contexteDoc={vue.contexteDoc}
+              parcours={parcours}
+              reponses={reponsesSubjectives}
+              peutModifier={droitsParcours.peutGererEssais}
+              enCours={enCours}
+              onEnregistrer={(d) => lancer(() => actionEnregistrerRapportEssai(projet.id, d))}
+            />
           )}
         </>
       ) : (

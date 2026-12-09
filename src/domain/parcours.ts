@@ -534,12 +534,114 @@ export function criteresPourOperateurs(
   return { dejaEvaluesCellule, aEvaluerOperateurs };
 }
 
+/** Clés des lignes du tableau de la partie 9 (analyse comparative) du Rapport d'Évaluation. */
+export type CleComparatifRE = "INSTALLATION" | "ERGONOMIE" | "PERFORMANCE" | "ROBUSTESSE" | "COUT";
+/** Clés des lignes du tableau de la partie 10 (synthèse des notes sur 10). */
+export type CleSyntheseRE = CategorieEvaluation | "GARANTIE_MCO" | "QUALITE_PRIX";
+/** Niveau de l'échelle de la partie 9 : de -2 (très insuffisant) à +2 (très bon). */
+export type NiveauComparatifRE = -2 | -1 | 0 | 1 | 2;
+
+export interface FournisseurRE {
+  nom: string;
+  adresse: string;
+  contact: string;
+  telephone: string;
+  email: string;
+  prixTTC: string;
+}
+
+/**
+ * Rédaction du Rapport d'Évaluation (`RE_Modele_BOULANGIX.odt`).
+ * Règle commune aux fiches : un champ vide reprend automatiquement la valeur du PE,
+ * des résultats des tests (FE) ou du marché ; un champ saisi la remplace.
+ */
+export interface ContenuRapportEssai {
+  auteur: string;
+  numeroDocument: string;
+  titreEvaluation: string;
+  evolutions: EvolutionPE[];
+  nomProduit: string;
+  fabricant: string;
+  referencesProduit: string;
+  versionTestee: string;
+  dateEssais: string;
+  testeurs: string;
+  destinatairesExternes: string;
+  destinatairesInternes: string;
+  referencesDoc: string;
+  abreviations: SigleCDC[];
+  contexteGeneral: string;
+  descriptionMateriel: string;
+  /** 6. Introduction des résultats détaillés. */
+  introductionResultats: string;
+  /** 6.x Description des résultats par catégorie. */
+  descriptionsCategories: Partial<Record<CategorieEvaluation, string>>;
+  /** 6.x Commentaire / mesure saisi par critère (remplace la synthèse des observations). */
+  commentairesCriteres: Record<Id, string>;
+  /** 7. Fournisseur / Coût / MCO. */
+  texteFournisseur: string;
+  fournisseur: FournisseurRE;
+  /** 8. Comparatif marché/prix. */
+  comparatifMarche: string;
+  /** 9. Analyse comparative. */
+  sansMaterielActuel: boolean;
+  materielActuel: string;
+  comparatif: Partial<Record<CleComparatifRE, { actuel: NiveauComparatifRE | null; nouveau: NiveauComparatifRE | null }>>;
+  /** 10. Notes sur 10 saisies (les catégories vides reprennent la moyenne FE × 2). */
+  notesSynthese: Partial<Record<CleSyntheseRE, number | null>>;
+  /** 11. Conclusion (la décision et sa justification restent `recommandation` et `conclusion`). */
+  pointsForts: string;
+  limites: string;
+  preconisations: string;
+  /** 12. Annexes. */
+  annexesTexte: string;
+}
+
+export function creerContenuRapportVide(): ContenuRapportEssai {
+  return {
+    auteur: "",
+    numeroDocument: "",
+    titreEvaluation: "",
+    evolutions: [],
+    nomProduit: "",
+    fabricant: "",
+    referencesProduit: "",
+    versionTestee: "",
+    dateEssais: "",
+    testeurs: "",
+    destinatairesExternes: "",
+    destinatairesInternes: "",
+    referencesDoc: "",
+    abreviations: [],
+    contexteGeneral: "",
+    descriptionMateriel: "",
+    introductionResultats: "",
+    descriptionsCategories: {},
+    commentairesCriteres: {},
+    texteFournisseur: "",
+    fournisseur: { nom: "", adresse: "", contact: "", telephone: "", email: "", prixTTC: "" },
+    comparatifMarche: "",
+    sansMaterielActuel: false,
+    materielActuel: "",
+    comparatif: {},
+    notesSynthese: {},
+    pointsForts: "",
+    limites: "",
+    preconisations: "",
+    annexesTexte: "",
+  };
+}
+
 export interface DonneesRapportEssai {
   finalise: boolean;
   finaliseParId: Id | null;
   finaliseLe: DateHeureISO | null;
+  /** Justification de la décision (partie 11 du RE). */
   conclusion: string;
+  /** Décision : Validé / Validé sous conditions / Non recommandé. */
   recommandation: AvisRapportEssai;
+  /** Rédaction du rapport (absente tant que la cellule n'a rien saisi : tout est alors automatique). */
+  redaction?: ContenuRapportEssai;
 }
 
 export type StatutFicheProduit = "VALIDE" | "SOUS_CONDITIONS" | "NON_RECOMMANDE" | "EN_EVALUATION";
