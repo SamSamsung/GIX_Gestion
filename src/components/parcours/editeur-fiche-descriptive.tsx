@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
 import type { DonneesFicheDescriptive, NoteEvaluationFDP } from "@/domain";
 import { CONFIG_ORGANISATION } from "@/config/organisation";
@@ -7,6 +8,7 @@ import type { DonneesDocumentFDP } from "@/lib/documents/types";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { AideRedaction, ChampImage, Rubrique } from "./blocs-edition";
+import { FormulaireEtapes, type EtapeFormulaire } from "./formulaire-etapes";
 
 const FDP = CONFIG_ORGANISATION.fdp;
 const NOTES = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
@@ -26,11 +28,16 @@ export function EditeurFicheDescriptive({
   auto,
   disabled,
   onChange,
+  etapesAvant = [],
+  actions,
 }: {
   fiche: DonneesFicheDescriptive;
   auto: DonneesDocumentFDP;
   disabled?: boolean;
   onChange: (f: DonneesFicheDescriptive) => void;
+  /** Catégories affichées avant les compléments (ex. avancement automatique). */
+  etapesAvant?: EtapeFormulaire[];
+  actions?: ReactNode;
 }) {
   const set = <K extends keyof DonneesFicheDescriptive>(k: K, v: DonneesFicheDescriptive[K]) =>
     onChange({ ...fiche, [k]: v });
@@ -101,118 +108,179 @@ export function EditeurFicheDescriptive({
     );
   };
 
+  const rempli = (...cles: CleTexte[]) => cles.some((k) => (fiche[k] as string).trim() !== "");
+
+  const etapes: EtapeFormulaire[] = [
+    ...etapesAvant,
+    {
+      id: "identification",
+      titre: "Identification",
+      description:
+        "Photo et section 1. Les valeurs grisées sont reprises automatiquement : laissez vide pour les conserver.",
+      complete: !!fiche.photoDataUrl || rempli("nomMateriel", "reference", "version", "categorie"),
+      contenu: (
+        <>
+          <ChampImage
+            dataUrl={fiche.photoDataUrl}
+            nom={fiche.photoNom}
+            libelleAjout="Ajouter une photo du produit"
+            maxCote={800}
+            disabled={disabled}
+            onChange={(url, nom) => onChange({ ...fiche, photoDataUrl: url, photoNom: nom })}
+          />
+          <div className="grid gap-2 sm:grid-cols-2">
+            {champ("nomMateriel", "Nom du matériel", auto.identification.nomMateriel)}
+            {champ("reference", "Référence", auto.identification.reference)}
+            {champ("version", "Version", auto.identification.version)}
+            {champ("categorie", "Catégorie", auto.identification.categorie)}
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="fdp-statut" className="text-xs">
+              Statut
+            </Label>
+            <Select
+              id="fdp-statut"
+              value={fiche.statut}
+              disabled={disabled}
+              onChange={(e) => set("statut", e.target.value as DonneesFicheDescriptive["statut"])}
+            >
+              <option value="">Automatique ({FDP.statuts[auto.statut].libelle})</option>
+              {(Object.keys(FDP.statuts) as (keyof typeof FDP.statuts)[]).map((s) => (
+                <option key={s} value={s}>
+                  {FDP.statuts[s].libelle}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </>
+      ),
+    },
+    {
+      id: "fabricant",
+      titre: "Fabricant & contact",
+      description: "Sections 2 et 3.",
+      complete: rempli("fabricantNom", "contactNom", "contactDistributeur"),
+      contenu: (
+        <>
+          <Rubrique titre="2. Fabricant">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {champ("fabricantNom", "Fabricant", auto.fabricant.nom)}
+              {champ("fabricantPays", "Pays", auto.fabricant.pays)}
+              {champ("fabricantSite", "Site internet", auto.fabricant.site)}
+              {champ("fabricantGarantie", "Garantie", auto.fabricant.garantie)}
+              {champ("fabricantSupport", "Support technique", auto.fabricant.support)}
+            </div>
+          </Rubrique>
+          <Rubrique titre="3. Point de contact">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {champ("contactDistributeur", "Distributeur", auto.contact.distributeur)}
+              {champ("contactSite", "Site internet (contact)", auto.contact.site)}
+              {champ("contactNom", "Nom du contact", auto.contact.nom)}
+              {champ("contactFonction", "Fonction", auto.contact.fonction)}
+              {champ("contactTelephone", "Téléphone", auto.contact.telephone)}
+              {champ("contactEmail", "E-mail", auto.contact.email)}
+            </div>
+          </Rubrique>
+        </>
+      ),
+    },
+    {
+      id: "description",
+      titre: "Description",
+      description: "Sections 4 à 6 : domaines, présentation et caractéristiques.",
+      complete: rempli("domaines", "presentation", "caracteristiques"),
+      contenu: (
+        <>
+          {zone("domaines", "4. Domaines", auto.domaines.join(" · "), undefined, true)}
+          {zone("presentation", "5. Présentation", auto.presentation, FDP.aidesRedaction.presentation)}
+          {zone(
+            "caracteristiques",
+            "6. Caractéristiques techniques",
+            auto.caracteristiques.join(" · "),
+            FDP.aidesRedaction.caracteristiques,
+            true,
+          )}
+        </>
+      ),
+    },
+    {
+      id: "evaluation",
+      titre: "Évaluation",
+      description: "Section 7 : notes reprises de la Fiche d'Évaluation, modifiables.",
+      complete:
+        fiche.ergonomie.note !== null ||
+        fiche.robustesse.note !== null ||
+        fiche.performances.note !== null ||
+        rempli("prix"),
+      contenu: (
+        <Rubrique
+          titre="7. Résultats de l’évaluation"
+          action={
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={disabled}
+              onClick={() =>
+                onChange({
+                  ...fiche,
+                  ergonomie: { note: null, commentaire: "" },
+                  robustesse: { note: null, commentaire: "" },
+                  performances: { note: null, commentaire: "" },
+                })
+              }
+            >
+              <RotateCcw className="size-3.5" aria-hidden /> Notes automatiques
+            </Button>
+          }
+        >
+          {note("ergonomie", "Ergonomie", 0)}
+          {note("robustesse", "Robustesse", 1)}
+          {note("performances", "Performances", 2)}
+          <div className="grid gap-2 sm:grid-cols-[1fr_2fr]">
+            {champ("prix", "Prix", auto.prix.montant)}
+            {champ("prixCommentaire", "Commentaire prix", auto.prix.commentaire)}
+          </div>
+        </Rubrique>
+      ),
+    },
+    {
+      id: "bilan",
+      titre: "Points forts & limites",
+      description: "Sections 8 à 10.",
+      complete: rempli("pointsForts", "limites", "conditionsEmploi"),
+      contenu: (
+        <>
+          {zone("pointsForts", "8. Points forts", auto.pointsForts.join(" · "), undefined, true)}
+          {zone("limites", "9. Limites", auto.limites.join(" · "), undefined, true)}
+          {zone("conditionsEmploi", "10. Conditions d’emploi", auto.conditionsEmploi.join(" · "), undefined, true)}
+        </>
+      ),
+    },
+    {
+      id: "retours",
+      titre: "Retours & documents",
+      description: "Sections 11 à 13.",
+      complete: rempli("retourOperateurs", "avisCellule", "noticeUtilisateur", "autresDocuments"),
+      contenu: (
+        <>
+          {zone("retourOperateurs", "11. Retour d’expérience des opérateurs", auto.retourOperateurs)}
+          {zone("avisCellule", "12. Avis cellule", auto.avisCellule)}
+          <div className="grid gap-2 sm:grid-cols-2">
+            {champ("noticeUtilisateur", "13. Notice utilisateur", auto.documents.noticeUtilisateur)}
+            {champ("autresDocuments", "Autres documents (séparés par des virgules)", auto.documents.autres.join(", "))}
+          </div>
+        </>
+      ),
+    },
+  ];
+
   return (
-    <div className="flex flex-col gap-4">
-      <p className="text-xs text-muted-foreground">
-        Les valeurs grisées sont reprises automatiquement des autres fiches. Laissez un champ vide pour les conserver.
-      </p>
-
-      <Rubrique titre="Photo & 1. Identification">
-        <ChampImage
-          dataUrl={fiche.photoDataUrl}
-          nom={fiche.photoNom}
-          libelleAjout="Ajouter une photo du produit"
-          maxCote={800}
-          disabled={disabled}
-          onChange={(url, nom) => onChange({ ...fiche, photoDataUrl: url, photoNom: nom })}
-        />
-        <div className="grid gap-2 sm:grid-cols-2">
-          {champ("nomMateriel", "Nom du matériel", auto.identification.nomMateriel)}
-          {champ("reference", "Référence", auto.identification.reference)}
-          {champ("version", "Version", auto.identification.version)}
-          {champ("categorie", "Catégorie", auto.identification.categorie)}
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="fdp-statut" className="text-xs">
-            Statut
-          </Label>
-          <Select
-            id="fdp-statut"
-            value={fiche.statut}
-            disabled={disabled}
-            onChange={(e) => set("statut", e.target.value as DonneesFicheDescriptive["statut"])}
-          >
-            <option value="">Automatique ({FDP.statuts[auto.statut].libelle})</option>
-            {(Object.keys(FDP.statuts) as (keyof typeof FDP.statuts)[]).map((s) => (
-              <option key={s} value={s}>
-                {FDP.statuts[s].libelle}
-              </option>
-            ))}
-          </Select>
-        </div>
-      </Rubrique>
-
-      <Rubrique titre="2. Fabricant & 3. Point de contact">
-        <div className="grid gap-2 sm:grid-cols-2">
-          {champ("fabricantNom", "Fabricant", auto.fabricant.nom)}
-          {champ("fabricantPays", "Pays", auto.fabricant.pays)}
-          {champ("fabricantSite", "Site internet", auto.fabricant.site)}
-          {champ("fabricantGarantie", "Garantie", auto.fabricant.garantie)}
-          {champ("fabricantSupport", "Support technique", auto.fabricant.support)}
-        </div>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {champ("contactDistributeur", "Distributeur", auto.contact.distributeur)}
-          {champ("contactSite", "Site internet (contact)", auto.contact.site)}
-          {champ("contactNom", "Nom du contact", auto.contact.nom)}
-          {champ("contactFonction", "Fonction", auto.contact.fonction)}
-          {champ("contactTelephone", "Téléphone", auto.contact.telephone)}
-          {champ("contactEmail", "E-mail", auto.contact.email)}
-        </div>
-      </Rubrique>
-
-      <Rubrique titre="4. Domaines, 5. Présentation & 6. Caractéristiques">
-        {zone("domaines", "Domaines", auto.domaines.join(" · "), undefined, true)}
-        {zone("presentation", "Présentation", auto.presentation, FDP.aidesRedaction.presentation)}
-        {zone("caracteristiques", "Caractéristiques techniques", auto.caracteristiques.join(" · "), FDP.aidesRedaction.caracteristiques, true)}
-      </Rubrique>
-
-      <Rubrique
-        titre="7. Résultats de l’évaluation"
-        action={
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={disabled}
-            onClick={() =>
-              onChange({
-                ...fiche,
-                ergonomie: { note: null, commentaire: "" },
-                robustesse: { note: null, commentaire: "" },
-                performances: { note: null, commentaire: "" },
-              })
-            }
-          >
-            <RotateCcw className="size-3.5" aria-hidden /> Notes automatiques
-          </Button>
-        }
-      >
-        {note("ergonomie", "Ergonomie", 0)}
-        {note("robustesse", "Robustesse", 1)}
-        {note("performances", "Performances", 2)}
-        <div className="grid gap-2 sm:grid-cols-[1fr_2fr]">
-          {champ("prix", "Prix", auto.prix.montant)}
-          {champ("prixCommentaire", "Commentaire prix", auto.prix.commentaire)}
-        </div>
-      </Rubrique>
-
-      <Rubrique titre="8. Points forts, 9. Limites & 10. Conditions d’emploi">
-        {zone("pointsForts", "Points forts", auto.pointsForts.join(" · "), undefined, true)}
-        {zone("limites", "Limites", auto.limites.join(" · "), undefined, true)}
-        {zone("conditionsEmploi", "Conditions d’emploi", auto.conditionsEmploi.join(" · "), undefined, true)}
-      </Rubrique>
-
-      <Rubrique titre="11. Retour opérateurs & 12. Avis cellule">
-        {zone("retourOperateurs", "Retour d’expérience des opérateurs", auto.retourOperateurs)}
-        {zone("avisCellule", "Avis cellule", auto.avisCellule)}
-      </Rubrique>
-
-      <Rubrique titre="13. Documents associés">
-        <div className="grid gap-2 sm:grid-cols-2">
-          {champ("noticeUtilisateur", "Notice utilisateur", auto.documents.noticeUtilisateur)}
-          {champ("autresDocuments", "Autres documents (séparés par des virgules)", auto.documents.autres.join(", "))}
-        </div>
-      </Rubrique>
-    </div>
+    <FormulaireEtapes
+      titre="Fiche descriptive produit"
+      sousTitre="Se complète automatiquement au fil du projet ; ajoutez ici vos compléments catégorie par catégorie."
+      etapes={etapes}
+      actions={actions}
+    />
   );
 }

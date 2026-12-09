@@ -176,109 +176,98 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
       {/* 1. CCTP (Cellule + boucle SA) */}
       {droitsParcours.peutEditerCCTP ? (
         <div className="grid gap-6 xl:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle>1. Rédaction du CCTP (Cellule)</CardTitle>
-                <Badge variant="outline">Version {Math.max(1, parcours.cctp.version)}</Badge>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                Cahier des Clauses Techniques Particulières rédigé par la cellule puis relu par la Section Administration (SA) jusqu&apos;à validation.
-              </p>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3.5">
-              <EditeurCctp
-                contenu={contenuCctp}
-                nomProjet={projet.nom}
-                celluleId={projet.celluleId}
-                cdc={parcours.cdc}
+          <EditeurCctp
+            titre="1. Rédaction du CCTP (Cellule)"
+            badge={<Badge variant="outline">Version {Math.max(1, parcours.cctp.version)}</Badge>}
+            sousTitre="Rédigé par la cellule puis relu par la Section Administration (SA) jusqu'à validation. Passez d'une catégorie à l'autre avec la flèche."
+            contenu={contenuCctp}
+            nomProjet={projet.nom}
+            celluleId={projet.celluleId}
+            cdc={parcours.cdc}
+            disabled={enCours}
+            onChange={setContenuCctp}
+            etapesApres={[
+              {
+                id: "envoi-sa",
+                titre: "Envoi à la SA",
+                description: "Note pour la Section Administration et historique des relectures.",
+                complete: parcours.cctp.historiqueSA.length > 0,
+                contenu: (
+                  <>
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="cctp-note">Note à l&apos;attention de la SA (facultative)</Label>
+                      <Input
+                        id="cctp-note"
+                        value={commentaireSoumission}
+                        onChange={(e) => setCommentaireSoumission(e.target.value)}
+                        placeholder="Précisez les corrections apportées pour la SA…"
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      className="w-fit"
+                      disabled={enCours}
+                      onClick={() =>
+                        lancer(() => actionEnregistrerCCTP(projet.id, { ...contenuCctp, commentaireSoumission }, true))
+                      }
+                    >
+                      <Send className="size-4" aria-hidden />
+                      {st === StatutBrancheAdmin.CCTP_MODIFICATIONS_DEMANDEES
+                        ? "Resoumettre à la SA"
+                        : "Soumettre à la SA pour relecture"}
+                    </Button>
+
+                    {parcours.cctp.historiqueSA.length > 0 && (
+                      <div className="mt-2">
+                        <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Historique de relecture (Cellule ⇄ SA)
+                        </p>
+                        <ul className="divide-y rounded-lg border text-xs">
+                          {parcours.cctp.historiqueSA.map((h) => (
+                            <li key={h.id} className="p-2.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-semibold">
+                                  v{h.version} · {h.auteurNom}
+                                </span>
+                                <Badge
+                                  variant={
+                                    h.decision === "VALIDE"
+                                      ? "success"
+                                      : h.decision === "MODIFICATIONS_DEMANDEES"
+                                        ? "danger"
+                                        : "outline"
+                                  }
+                                >
+                                  {h.decision === "VALIDE"
+                                    ? "Validé par SA"
+                                    : h.decision === "MODIFICATIONS_DEMANDEES"
+                                      ? "Modifications demandées"
+                                      : "Soumis"}
+                                </Badge>
+                              </div>
+                              <p className="mt-1 text-muted-foreground">{h.commentaire}</p>
+                              <p className="mt-0.5 text-[11px] text-muted-foreground">{formaterDate(h.date)}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </>
+                ),
+              },
+            ]}
+            actions={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
                 disabled={enCours}
-                onChange={setContenuCctp}
-              />
-
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="cctp-note">Note à l&apos;attention de la SA (facultative)</Label>
-                <Input
-                  id="cctp-note"
-                  value={commentaireSoumission}
-                  onChange={(e) => setCommentaireSoumission(e.target.value)}
-                  placeholder="Précisez les corrections apportées pour la SA…"
-                />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={enCours}
-                  onClick={() =>
-                    lancer(() =>
-                      actionEnregistrerCCTP(
-                        projet.id,
-                        contenuCctp,
-                        false,
-                      ),
-                    )
-                  }
-                >
-                  <Save className="size-4" aria-hidden /> Enregistrer brouillon
-                </Button>
-                <Button
-                  type="button"
-                  disabled={enCours}
-                  onClick={() =>
-                    lancer(() =>
-                      actionEnregistrerCCTP(
-                        projet.id,
-                        { ...contenuCctp, commentaireSoumission },
-                        true,
-                      ),
-                    )
-                  }
-                >
-                  <Send className="size-4" aria-hidden />
-                  {st === StatutBrancheAdmin.CCTP_MODIFICATIONS_DEMANDEES
-                    ? "Resoumettre à la SA"
-                    : "Soumettre à la SA pour relecture"}
-                </Button>
-              </div>
-
-              {parcours.cctp.historiqueSA.length > 0 && (
-                <div className="mt-2">
-                  <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Historique de relecture (Cellule ⇄ SA)
-                  </p>
-                  <ul className="divide-y rounded-lg border text-xs">
-                    {parcours.cctp.historiqueSA.map((h) => (
-                      <li key={h.id} className="p-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold">
-                            v{h.version} · {h.auteurNom}
-                          </span>
-                          <Badge
-                            variant={
-                              h.decision === "VALIDE"
-                                ? "success"
-                                : h.decision === "MODIFICATIONS_DEMANDEES"
-                                  ? "danger"
-                                  : "outline"
-                            }
-                          >
-                            {h.decision === "VALIDE"
-                              ? "Validé par SA"
-                              : h.decision === "MODIFICATIONS_DEMANDEES"
-                                ? "Modifications demandées"
-                                : "Soumis"}
-                          </Badge>
-                        </div>
-                        <p className="mt-1 text-muted-foreground">{h.commentaire}</p>
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">{formaterDate(h.date)}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                onClick={() => lancer(() => actionEnregistrerCCTP(projet.id, contenuCctp, false))}
+              >
+                <Save className="size-4" aria-hidden /> Enregistrer brouillon
+              </Button>
+            }
+          />
 
           <ApercuDocument document={docCCTP} urlEnregistreBase={`/api/projets/${projet.id}/documents/CCTP`} />
         </div>

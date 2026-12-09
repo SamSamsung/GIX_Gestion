@@ -4,18 +4,12 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { CheckCircle2, Clock, Download, Save } from "lucide-react";
 import {
-  DELAIS_STB,
   DIVISIONS_STB,
-  LIBELLE_PRIORITE_STB,
   PHASES_PLANNING_CDC_DEFAUT,
-  PRIORITES_STB,
-  SPECIALITES_STB,
   calculerCompletionFicheDescriptive,
   creerFicheDescriptiveVide,
   type DonneesFicheDescriptive,
-  type DelaiSTB,
   type DonneesCDC,
-  type PrioriteSTB,
 } from "@/domain";
 import { clonerSignatairesParDefaut } from "@/config/organisation";
 import {
@@ -33,11 +27,12 @@ import { EditeurFicheDescriptive } from "./editeur-fiche-descriptive";
 import type { ParcoursProjetVue } from "@/server/services/parcours";
 import { ApercuDocument, FeuilleStbOfficielle } from "./apercu-document";
 import { EditeurCdc } from "./editeur-cdc";
+import { LONGUEUR_MIN_CAS_USAGE, etapesSTB, type SaisieSTB } from "./champs-stb";
+import { FormulaireEtapes } from "./formulaire-etapes";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { formaterDate } from "@/lib/utils";
 
@@ -48,19 +43,22 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
   const [ongletDoc, setOngletDoc] = useState<"stb" | "cdc" | "fiche">("stb");
 
   // État STB officiel
-  const [dateEmission, setDateEmission] = useState(vue.parcours.stb.dateEmission ?? "");
-  const [delai, setDelai] = useState<DelaiSTB>(vue.parcours.stb.delai);
-  const [priorite, setPriorite] = useState<PrioriteSTB>(vue.parcours.stb.priorite);
-  const [budget, setBudget] = useState(vue.parcours.stb.budget);
-  const [division, setDivision] = useState(vue.parcours.stb.division || DIVISIONS_STB[0] || "");
-  const [specialite, setSpecialite] = useState(vue.parcours.stb.specialite);
-  const [poc, setPoc] = useState(vue.parcours.stb.poc);
-  const [casUsage, setCasUsage] = useState(vue.parcours.stb.casUsage);
-  const [contraintes, setContraintes] = useState(vue.parcours.stb.contraintes);
-  const [developpementP1, setDeveloppementP1] = useState(vue.parcours.stb.developpementP1);
-  const [developpementP2, setDeveloppementP2] = useState(vue.parcours.stb.developpementP2);
-  const [developpementP3, setDeveloppementP3] = useState(vue.parcours.stb.developpementP3);
-  const [divers, setDivers] = useState(vue.parcours.stb.divers);
+  const [saisieStb, setSaisieStb] = useState<SaisieSTB>(() => ({
+    dateEmission: vue.parcours.stb.dateEmission ?? "",
+    delai: vue.parcours.stb.delai,
+    priorite: vue.parcours.stb.priorite,
+    budget: vue.parcours.stb.budget,
+    division: vue.parcours.stb.division || DIVISIONS_STB[0] || "",
+    specialite: vue.parcours.stb.specialite,
+    poc: vue.parcours.stb.poc,
+    casUsage: vue.parcours.stb.casUsage,
+    contraintes: vue.parcours.stb.contraintes,
+    developpementP1: vue.parcours.stb.developpementP1,
+    developpementP2: vue.parcours.stb.developpementP2,
+    developpementP3: vue.parcours.stb.developpementP3,
+    divers: vue.parcours.stb.divers,
+  }));
+  const [etapeStb, setEtapeStb] = useState(0);
 
   // Compléments de la Fiche Descriptive Produit
   const [fiche, setFiche] = useState<DonneesFicheDescriptive>(
@@ -86,38 +84,8 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
   }));
 
   const stbBrouillon = useMemo(
-    () => ({
-      ...vue.parcours.stb,
-      dateEmission: dateEmission || null,
-      delai,
-      priorite,
-      budget,
-      division,
-      specialite,
-      poc,
-      casUsage,
-      contraintes,
-      developpementP1,
-      developpementP2,
-      developpementP3,
-      divers,
-    }),
-    [
-      budget,
-      casUsage,
-      contraintes,
-      dateEmission,
-      delai,
-      developpementP1,
-      developpementP2,
-      developpementP3,
-      divers,
-      division,
-      poc,
-      priorite,
-      specialite,
-      vue.parcours.stb,
-    ],
+    () => ({ ...vue.parcours.stb, ...saisieStb, dateEmission: saisieStb.dateEmission || null }),
+    [saisieStb, vue.parcours.stb],
   );
 
   const parcoursBrouillon = useMemo(
@@ -173,21 +141,15 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
   const sauverSTB = (e: React.FormEvent) => {
     e.preventDefault();
     setNotice(null);
+    if (saisieStb.casUsage.trim().length < LONGUEUR_MIN_CAS_USAGE) {
+      setNotice({ type: "err", texte: "Décrivez le cas d'usage du projet." });
+      setEtapeStb(1);
+      return;
+    }
     startTransition(async () => {
       const res = await actionEnregistrerSTB(vue.projet.id, {
-        dateEmission: dateEmission || null,
-        delai,
-        priorite,
-        budget,
-        division,
-        specialite,
-        poc,
-        casUsage,
-        contraintes,
-        developpementP1,
-        developpementP2,
-        developpementP3,
-        divers,
+        ...saisieStb,
+        dateEmission: saisieStb.dateEmission || null,
       });
       if (res.statut === "succes") {
         setNotice({ type: "ok", texte: res.message ?? "STB enregistrée." });
@@ -229,6 +191,35 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
       }
     });
   };
+
+  const avancementFiche = (
+    <>
+      <div>
+        <div className="mb-1 flex items-center justify-between text-sm font-medium">
+          <span>Complétion globale</span>
+          <span>
+            {completion.sectionsCompletes} / {completion.sectionsTotal} blocs ({completion.pourcentage} %)
+          </span>
+        </div>
+        <Progress valeur={completion.pourcentage} />
+      </div>
+
+      <ul className="divide-y rounded-lg border">
+        {completion.details.map((d) => (
+          <li key={d.libelle} className="flex items-center justify-between px-3 py-2.5 text-sm">
+            <span>{d.libelle}</span>
+            {d.complete ? (
+              <Badge variant="success" className="gap-1">
+                <CheckCircle2 className="size-3" aria-hidden /> Complété
+              </Badge>
+            ) : (
+              <Badge variant="outline">En attente</Badge>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -277,163 +268,20 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
       {ongletDoc === "stb" &&
         (vue.droitsParcours.peutEditerSTB ? (
           <div className="grid gap-6 xl:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle>Besoin initial (STB)</CardTitle>
-                <p className="text-sm text-muted-foreground">
-                  Seul le porteur de projet peut modifier cette fiche. Les changements apparaissent en direct à droite.
-                </p>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={sauverSTB} className="flex flex-col gap-4">
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor="e-stb-date">Date d&apos;émission</Label>
-                      <Input
-                        id="e-stb-date"
-                        type="date"
-                        value={dateEmission}
-                        onChange={(e) => setDateEmission(e.target.value)}
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor="e-stb-delai">Délai</Label>
-                      <Select id="e-stb-delai" value={delai} onChange={(e) => setDelai(e.target.value as DelaiSTB)}>
-                        {delai && !DELAIS_STB.includes(delai) && <option value={delai}>{delai}</option>}
-                        {DELAIS_STB.map((d) => (
-                          <option key={d} value={d}>
-                            {d}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor="e-stb-prio">Priorité</Label>
-                      <Select id="e-stb-prio" value={priorite} onChange={(e) => setPriorite(e.target.value as PrioriteSTB)}>
-                        {priorite && !PRIORITES_STB.includes(priorite) && (
-                          <option value={priorite}>{LIBELLE_PRIORITE_STB[priorite] ?? priorite}</option>
-                        )}
-                        {PRIORITES_STB.map((p) => (
-                          <option key={p} value={p}>
-                            {LIBELLE_PRIORITE_STB[p] ?? p}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor="e-stb-div">Division *</Label>
-                      <Select id="e-stb-div" value={division} onChange={(e) => setDivision(e.target.value)} required>
-                        {division && !DIVISIONS_STB.includes(division) && <option value={division}>{division}</option>}
-                        {DIVISIONS_STB.map((d) => (
-                          <option key={d} value={d}>
-                            {d}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor="e-stb-spe">Spécialité</Label>
-                      <Select id="e-stb-spe" value={specialite} onChange={(e) => setSpecialite(e.target.value)}>
-                        <option value="">Aucune / non précisée</option>
-                        {specialite && !SPECIALITES_STB.includes(specialite) && (
-                          <option value={specialite}>{specialite}</option>
-                        )}
-                        {SPECIALITES_STB.map((sp) => (
-                          <option key={sp} value={sp}>
-                            {sp}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor="e-stb-poc">POC (contact)</Label>
-                      <Input id="e-stb-poc" value={poc} onChange={(e) => setPoc(e.target.value)} />
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="e-stb-budget">Budget (si connu)</Label>
-                    <Input
-                      id="e-stb-budget"
-                      value={budget}
-                      onChange={(e) => setBudget(e.target.value)}
-                      placeholder="Ex. : 15 000 €"
-                    />
-                  </div>
-
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="e-stb-cas">Cas d&apos;usage *</Label>
-                    <Textarea
-                      id="e-stb-cas"
-                      className="min-h-24"
-                      value={casUsage}
-                      onChange={(e) => setCasUsage(e.target.value)}
-                      required
-                      minLength={5}
-                    />
-                  </div>
-
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="e-stb-ctr">Contraintes</Label>
-                    <Textarea
-                      id="e-stb-ctr"
-                      className="min-h-20"
-                      value={contraintes}
-                      onChange={(e) => setContraintes(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="grid gap-3 rounded-lg border bg-muted/20 p-3">
-                    <p className="text-xs font-medium text-muted-foreground">Développement attendu</p>
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor="e-stb-p1">P1 — Indispensable</Label>
-                      <Textarea
-                        id="e-stb-p1"
-                        className="min-h-14"
-                        value={developpementP1}
-                        onChange={(e) => setDeveloppementP1(e.target.value)}
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor="e-stb-p2">P2 — Important</Label>
-                      <Textarea
-                        id="e-stb-p2"
-                        className="min-h-14"
-                        value={developpementP2}
-                        onChange={(e) => setDeveloppementP2(e.target.value)}
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor="e-stb-p3">P3 — Bonus / plus tard</Label>
-                      <Textarea
-                        id="e-stb-p3"
-                        className="min-h-14"
-                        value={developpementP3}
-                        onChange={(e) => setDeveloppementP3(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="e-stb-div2">Divers</Label>
-                    <Textarea
-                      id="e-stb-div2"
-                      className="min-h-16"
-                      value={divers}
-                      onChange={(e) => setDivers(e.target.value)}
-                    />
-                  </div>
-
-                  <Button type="submit" disabled={enCours} className="w-fit">
-                    <Save className="size-4" aria-hidden />
-                    {enCours ? "Enregistrement…" : "Enregistrer la STB"}
-                  </Button>
-                </form>
-              </CardContent>
-            </Card>
+            <FormulaireEtapes
+              titre="Besoin initial (STB)"
+              sousTitre="Seul le porteur de projet peut modifier cette fiche. Les changements apparaissent en direct à droite."
+              etape={etapeStb}
+              onEtapeChange={setEtapeStb}
+              onSubmit={sauverSTB}
+              etapes={etapesSTB({ valeur: saisieStb, onChange: setSaisieStb, prefixe: "e-stb", avecDate: true })}
+              actions={
+                <Button type="submit" size="sm" disabled={enCours}>
+                  <Save className="size-4" aria-hidden />
+                  {enCours ? "Enregistrement…" : "Enregistrer la STB"}
+                </Button>
+              }
+            />
 
             <ApercuDocument document={docSTB} urlEnregistreBase={`/api/projets/${vue.projet.id}/documents/STB`} />
           </div>
@@ -544,58 +392,44 @@ export function EditeurParcours({ vue }: { vue: ParcoursProjetVue }) {
         ))}
 
       {ongletDoc === "fiche" && (
-        <div className={vue.droitsParcours.peutTelechargerFicheDescriptive ? "grid gap-6 xl:grid-cols-[0.85fr_1.15fr]" : "grid gap-6"}>
-          <div className="flex flex-col gap-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Avancement automatique de la Fiche descriptive produit</CardTitle>
-              <p className="text-sm text-muted-foreground">
-                Cette fiche se complète automatiquement tout au long du projet à chaque étape validée.
-              </p>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              <div>
-                <div className="mb-1 flex items-center justify-between text-sm font-medium">
-                  <span>Complétion globale</span>
-                  <span>
-                    {completion.sectionsCompletes} / {completion.sectionsTotal} blocs ({completion.pourcentage} %)
-                  </span>
-                </div>
-                <Progress valeur={completion.pourcentage} />
-              </div>
-
-              <ul className="divide-y rounded-lg border">
-                {completion.details.map((d) => (
-                  <li key={d.libelle} className="flex items-center justify-between px-3 py-2.5 text-sm">
-                    <span>{d.libelle}</span>
-                    {d.complete ? (
-                      <Badge variant="success" className="gap-1">
-                        <CheckCircle2 className="size-3" aria-hidden /> Complété
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline">En attente</Badge>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
-
-          {vue.droitsParcours.peutEditerFicheDescriptive && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Compléments de la fiche</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-4">
-                <EditeurFicheDescriptive fiche={fiche} auto={ficheAuto} disabled={enCours} onChange={setFiche} />
-                <Button type="button" className="w-fit" disabled={enCours} onClick={sauverFiche}>
+        <div
+          className={
+            vue.droitsParcours.peutTelechargerFicheDescriptive ? "grid gap-6 xl:grid-cols-[0.95fr_1.05fr]" : "grid gap-6"
+          }
+        >
+          {vue.droitsParcours.peutEditerFicheDescriptive ? (
+            <EditeurFicheDescriptive
+              fiche={fiche}
+              auto={ficheAuto}
+              disabled={enCours}
+              onChange={setFiche}
+              etapesAvant={[
+                {
+                  id: "avancement",
+                  titre: "Avancement",
+                  description: "La fiche se complète automatiquement à chaque étape validée du projet.",
+                  complete: completion.pourcentage === 100,
+                  contenu: avancementFiche,
+                },
+              ]}
+              actions={
+                <Button type="button" size="sm" disabled={enCours} onClick={sauverFiche}>
                   <Save className="size-4" aria-hidden />
                   {enCours ? "Enregistrement…" : "Enregistrer la fiche"}
                 </Button>
-              </CardContent>
+              }
+            />
+          ) : (
+            <Card>
+              <CardHeader>
+                <CardTitle>Avancement automatique de la Fiche descriptive produit</CardTitle>
+                <p className="text-sm text-muted-foreground">
+                  Cette fiche se complète automatiquement tout au long du projet à chaque étape validée.
+                </p>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-4">{avancementFiche}</CardContent>
             </Card>
           )}
-          </div>
 
           {vue.droitsParcours.peutTelechargerFicheDescriptive && (
             <ApercuDocument

@@ -7,9 +7,9 @@ import type { QuestionTestSubjectif, ReponseTestSubjectif } from "@/domain";
 import { actionSoumettreReponseSubjective } from "@/app/(app)/projets/parcours-actions";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label, Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { FormulaireEtapes, type EtapeFormulaire } from "./formulaire-etapes";
 
 export function FormulaireTestSubjectif({
   projetId,
@@ -60,63 +60,66 @@ export function FormulaireTestSubjectif({
     });
   };
 
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Questionnaire de test subjectif (opérateurs)</CardTitle>
-        <p className="text-sm text-muted-foreground">
-          Ces critères portent uniquement sur ce qui n&apos;a pas été évalué par les tests objectifs de la cellule. Attribuez une note de 1 à 5 sur chaque critère puis partagez votre avis pour le rapport d&apos;essai.
-        </p>
-      </CardHeader>
-      <CardContent>
-        {notice && (
-          <Alert variant={notice.type === "ok" ? "succes" : "erreur"} className="mb-4">
-            <p>{notice.texte}</p>
-          </Alert>
-        )}
+  const groupes = questions.reduce<{ categorie: string; questions: { q: QuestionTestSubjectif; idx: number }[] }[]>(
+    (acc, q, idx) => {
+      const g = acc.find((x) => x.categorie === q.categorie);
+      if (g) g.questions.push({ q, idx });
+      else acc.push({ categorie: q.categorie, questions: [{ q, idx }] });
+      return acc;
+    },
+    [],
+  );
 
-        {maReponse && (
-          <Alert variant="info" className="mb-4">
-            <CheckCircle2 className="size-4" aria-hidden />
-            <p>
-              Vous avez déjà soumis votre avis.{" "}
-              {estOuverte ? "Vous pouvez ajuster vos notes tant que la campagne est ouverte." : "La campagne est désormais clôturée."}
-            </p>
-          </Alert>
-        )}
-
-        <form onSubmit={soumettre} className="flex flex-col gap-5">
-          {questions.map((q, idx) => (
-            <div key={q.id} className="rounded-lg border p-3.5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Question {idx + 1} · {q.categorie}
-              </p>
-              <p className="mt-0.5 text-sm font-medium">{q.intitule}</p>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <span className="text-xs text-muted-foreground">{q.echelleMinLibelle}</span>
-                <div className="flex gap-1.5" role="group" aria-label={q.categorie}>
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      disabled={!estOuverte}
-                      onClick={() => setNotes((prev) => ({ ...prev, [q.id]: n }))}
-                      className={cn(
-                        "flex size-9 items-center justify-center rounded-md border text-sm font-semibold transition-colors",
-                        notes[q.id] === n
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "bg-background hover:bg-muted",
-                      )}
-                    >
-                      {n}
-                    </button>
-                  ))}
+  const etapes: EtapeFormulaire[] = [
+    ...groupes.map(
+      (g, gi): EtapeFormulaire => ({
+        id: `groupe-${gi}`,
+        titre: g.categorie || `Questions ${gi + 1}`,
+        description: "Attribuez une note de 1 à 5 à chaque critère.",
+        complete: g.questions.every(({ q }) => typeof notes[q.id] === "number"),
+        contenu: (
+          <>
+            {g.questions.map(({ q, idx }) => (
+              <div key={q.id} className="rounded-lg border p-3.5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Question {idx + 1} · {q.categorie}
+                </p>
+                <p className="mt-0.5 text-sm font-medium">{q.intitule}</p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-muted-foreground">{q.echelleMinLibelle}</span>
+                  <div className="flex gap-1.5" role="group" aria-label={q.categorie}>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        disabled={!estOuverte}
+                        onClick={() => setNotes((prev) => ({ ...prev, [q.id]: n }))}
+                        className={cn(
+                          "flex size-9 items-center justify-center rounded-md border text-sm font-semibold transition-colors",
+                          notes[q.id] === n
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "bg-background hover:bg-muted",
+                        )}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-xs text-muted-foreground">{q.echelleMaxLibelle}</span>
                 </div>
-                <span className="text-xs text-muted-foreground">{q.echelleMaxLibelle}</span>
               </div>
-            </div>
-          ))}
-
+            ))}
+          </>
+        ),
+      }),
+    ),
+    {
+      id: "avis",
+      titre: "Votre avis",
+      description: "Ressenti global, points forts et axes d'amélioration.",
+      complete: avisGeneral.trim() !== "",
+      contenu: (
+        <>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="ts-avis">Avis général sur la solution testée</Label>
             <Textarea
@@ -171,15 +174,46 @@ export function FormulaireTestSubjectif({
               Je ne recommande pas en l&apos;état
             </label>
           </div>
+        </>
+      ),
+    },
+  ];
 
-          {estOuverte && (
-            <Button type="submit" disabled={enCours} className="w-fit">
-              <Send className="size-4" aria-hidden />
-              {enCours ? "Envoi…" : maReponse ? "Mettre à jour mon avis" : "Envoyer mon évaluation"}
-            </Button>
+  return (
+    <FormulaireEtapes
+      onSubmit={soumettre}
+      className="xl:static"
+      titre="Questionnaire de test subjectif (opérateurs)"
+      sousTitre="Critères non couverts par les tests objectifs de la cellule. Passez d'une catégorie à l'autre avec la flèche."
+      entete={
+        <>
+          {notice && (
+            <Alert variant={notice.type === "ok" ? "succes" : "erreur"}>
+              <p>{notice.texte}</p>
+            </Alert>
           )}
-        </form>
-      </CardContent>
-    </Card>
+          {maReponse && (
+            <Alert variant="info">
+              <CheckCircle2 className="size-4" aria-hidden />
+              <p>
+                Vous avez déjà soumis votre avis.{" "}
+                {estOuverte
+                  ? "Vous pouvez ajuster vos notes tant que la campagne est ouverte."
+                  : "La campagne est désormais clôturée."}
+              </p>
+            </Alert>
+          )}
+        </>
+      }
+      etapes={etapes}
+      actionFinale={
+        estOuverte ? (
+          <Button type="submit" size="sm" disabled={enCours}>
+            <Send className="size-4" aria-hidden />
+            {enCours ? "Envoi…" : maReponse ? "Mettre à jour mon avis" : "Envoyer mon évaluation"}
+          </Button>
+        ) : undefined
+      }
+    />
   );
 }
