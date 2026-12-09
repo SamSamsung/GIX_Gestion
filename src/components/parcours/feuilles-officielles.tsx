@@ -1496,7 +1496,6 @@ function SegmentsCcap({ segments }: { segments: SegmentCCAP[] }) {
         <span
           key={i}
           className={cn(s.gras && "font-bold", s.italique && "italic")}
-          style={s.manquant ? { backgroundColor: CCAP.couleurs.aCompleter } : undefined}
         >
           {s.t}
         </span>
@@ -1606,7 +1605,7 @@ export function FeuilleCcapOfficielle({ ccap }: { ccap: DonneesDocumentCCAP }) {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={CCAP.logoWeb} alt={CCAP.logoAlt} className="h-20 w-auto object-contain" />
             <div className="text-right text-[10px]">
-              <p className="mb-3 font-bold" style={{ color: CCAP.couleurs.organisme }}>
+              <p className="mb-3 font-bold">
                 {CCAP.entete.organisme}
               </p>
               {CCAP.entete.lignes.map((l) => (
@@ -1629,7 +1628,7 @@ export function FeuilleCcapOfficielle({ ccap }: { ccap: DonneesDocumentCCAP }) {
               <p className="font-bold" style={{ color: bleu }}>
                 {ccap.numeroMarche}
               </p>
-              <p className="text-justify" style={{ color: CCAP.couleurs.procedure }}>
+              <p className="text-justify">
                 {ccap.procedurePassation}
               </p>
             </div>

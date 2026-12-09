@@ -60,7 +60,6 @@ interface Mot {
 export function dessinerCcapPdf(t: ToilePdfMulti, ccap: DonneesDocumentCCAP): void {
   const c = CONFIG_ORGANISATION.ccap;
   const bleu = hexVersRgbCcap(c.couleurs.bleu);
-  const jaune = hexVersRgbCcap(c.couleurs.aCompleter);
   const NOIR = "0 0 0";
   const { gauche: G, droite: D, haut, bas } = MARGES_CCAP_PDF;
   const L = t.W - G - D;
@@ -135,7 +134,6 @@ export function dessinerCcapPdf(t: ToilePdfMulti, ccap: DonneesDocumentCCAP): vo
       for (const m of ligne) {
         if (m.espace) x += espace + extra;
         const lw = largeurMot(m, taille);
-        if (m.manquant) t.rect(x - 0.5, base - 2.2, lw + 1, taille + 2.6, jaune);
         t.texte(x, base, m.t, taille, m.style, couleur);
         x += lw;
       }
@@ -211,7 +209,7 @@ export function dessinerCcapPdf(t: ToilePdfMulti, ccap: DonneesDocumentCCAP): vo
   }
   const droite = (s: string, py: number, taille: number, style: StylePdfMulti, rgb: string) =>
     t.texte(t.W - D - largeurHelvetica(s, taille, style === "gras"), py, s, taille, style, rgb);
-  droite(c.entete.organisme, y - 10, 9, "gras", hexVersRgbCcap(c.couleurs.organisme));
+  droite(c.entete.organisme, y - 10, 9, "gras", NOIR);
   c.entete.lignes.forEach((l, i) => droite(l, y - 32 - i * 10, 8, "normal", NOIR));
   y -= 150;
   t.decouper(ccap.titreProjet, 46).forEach((l) => {
@@ -229,7 +227,7 @@ export function dessinerCcapPdf(t: ToilePdfMulti, ccap: DonneesDocumentCCAP): vo
   t.texte(G + 127 - largeurHelvetica("Marché n°", 8.5), y - 15, "Marché n°", 8.5, "normal", "1 1 1");
   t.texte(G + 127 - largeurHelvetica("Procédure de passation", 8.5), y - 26, "Procédure de passation", 8.5, "normal", "1 1 1");
   t.texte(G + 145, y - 15, ccap.numeroMarche, 8.5, "gras", bleu);
-  procLignes.forEach((l, i) => t.texte(G + 145, y - 26 - i * 11, l, 8.5, "normal", hexVersRgbCcap(c.couleurs.procedure)));
+  procLignes.forEach((l, i) => t.texte(G + 145, y - 26 - i * 11, l, 8.5, "normal", NOIR));
   y -= couvH + 36;
   const n = ccap.annexes.length;
   t.texte(G, y, `Le présent CCAP comporte les ${n} annexe${n > 1 ? "s" : ""} suivante${n > 1 ? "s" : ""} :`, TAILLE, "normal", NOIR);

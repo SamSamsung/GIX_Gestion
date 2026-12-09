@@ -18,7 +18,7 @@ import {
 } from "@/app/(app)/projets/parcours-actions";
 import type { ParcoursProjetVue } from "@/server/services/parcours";
 import { ApercuDocument } from "./apercu-document";
-import { EditeurCcap, SECTION_APERCU_CCAP } from "./editeur-ccap";
+import { EditeurCcap, SECTION_APERCU_CCAP, jalonsDepuisCctp } from "./editeur-ccap";
 import { EditeurCctp } from "./editeur-cctp";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -59,13 +59,19 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
   const [commentaireSA, setCommentaireSA] = useState("");
 
   // CCAP (SA) : sans rédaction enregistrée, l'échéancier part des trois échéances du modèle
-  const [redactionCcap, setRedactionCcap] = useState<ContenuCCAP>(
-    () =>
-      parcours.ccap.redaction ?? {
-        ...creerContenuCCAPVide(),
-        echeancier: CONFIG_ORGANISATION.ccap.parDefaut.echeancier.map((libelle, i) => ({ id: `ech_${i + 1}`, libelle, montantHT: "" })),
-      },
-  );
+  // Sans rédaction enregistrée, le formulaire part des éléments connus : procédure par défaut,
+  // jalons du calendrier CCTP et trois échéances du modèle.
+  const [redactionCcap, setRedactionCcap] = useState<ContenuCCAP>(() => {
+    const auto = valeursAutoCCAP({ projetNom: vue.contexteDoc.projetNom, projetCode: vue.contexteDoc.projetCode, parcours });
+    const enregistre = parcours.ccap.redaction;
+    if (enregistre) return { ...creerContenuCCAPVide(), ...enregistre, jalons: Array.isArray(enregistre.jalons) ? enregistre.jalons : [] };
+    return {
+      ...creerContenuCCAPVide(),
+      procedurePassation: CONFIG_ORGANISATION.ccap.procedurePassation,
+      jalons: jalonsDepuisCctp(auto),
+      echeancier: CONFIG_ORGANISATION.ccap.parDefaut.echeancier.map((libelle, i) => ({ id: `ech_${i + 1}`, libelle, montantHT: "" })),
+    };
+  });
   const [etapeCcap, setEtapeCcap] = useState<string>();
 
   // Dépôt marché + Acte d'engagement signé (SA)
@@ -427,7 +433,7 @@ export function EditeurMarche({ vue }: { vue: ParcoursProjetVue }) {
               titre="2. Rédaction du CCAP valant acte d'engagement (Section Administration)"
               sousTitre={
                 ccapEditableParSA
-                  ? "Une catégorie à la fois. Les champs vides reprennent les informations déjà connues (projet, CCTP, marché) ; le reste apparaît surligné « [À compléter] » dans le document."
+                  ? "Une catégorie à la fois. Les champs vides reprennent les informations déjà connues (projet, CCTP, marché) ; ce qui manque reste en pointillés dans le document."
                   : "Débloqué une fois le CCTP validé par la SA."
               }
               contenu={redactionCcap}

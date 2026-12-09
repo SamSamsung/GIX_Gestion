@@ -25,7 +25,7 @@ export function genererCcapOdt(doc: DocumentModele, ccap: DonneesDocumentCCAP): 
   const segs = (segments: SegmentCCAP[]) =>
     segments
       .map((s) => {
-        const style = s.manquant ? (s.gras ? "CcapManquantG" : "CcapManquant") : s.gras ? "CcapGras" : s.italique ? "CcapItalique" : "";
+        const style = s.gras ? "CcapGras" : s.italique ? "CcapItalique" : "";
         return style ? `<text:span text:style-name="${style}">${esc(s.t)}</text:span>` : esc(s.t);
       })
       .join("");
@@ -220,8 +220,6 @@ export function genererCcapOdt(doc: DocumentModele, ccap: DonneesDocumentCCAP): 
     <style:style style:name="CcapCellGrasD" style:family="paragraph" style:parent-style-name="CcapCellGras"><style:paragraph-properties fo:text-align="end"/></style:style>
     <style:style style:name="CcapGras" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
     <style:style style:name="CcapItalique" style:family="text"><style:text-properties fo:font-style="italic"/></style:style>
-    <style:style style:name="CcapManquant" style:family="text"><style:text-properties fo:background-color="${c.couleurs.aCompleter}"/></style:style>
-    <style:style style:name="CcapManquantG" style:family="text"><style:text-properties fo:font-weight="bold" fo:background-color="${c.couleurs.aCompleter}"/></style:style>
     <style:style style:name="CcapTbl" style:family="table"><style:table-properties style:width="18cm" table:align="margins" fo:margin-top="0.1cm" fo:margin-bottom="0.1cm"/></style:style>
     <style:style style:name="CcapTblAnnexes" style:family="table"><style:table-properties style:width="16cm" table:align="center"/></style:style>
     <style:style style:name="CcapAnnexes.A" style:family="table-column"><style:table-column-properties style:column-width="2.8cm"/></style:style>
@@ -237,12 +235,12 @@ export function genererCcapOdt(doc: DocumentModele, ccap: DonneesDocumentCCAP): 
     <style:style style:name="CcapBandeau.A" style:family="table-column"><style:table-column-properties style:column-width="18cm"/></style:style>
     <style:style style:name="CcapBandeauCell" style:family="table-cell"><style:table-cell-properties fo:background-color="${bleu}" fo:border="none" fo:padding="0.7cm"/></style:style>
     <style:style style:name="CcapBandeauTxt" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="16pt" fo:font-weight="bold" fo:color="#ffffff"/></style:style>
-    <style:style style:name="CcapEnteteOrg" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="end" fo:margin-bottom="0.4cm"/><style:text-properties fo:font-size="9pt" fo:font-weight="bold" fo:color="${c.couleurs.organisme}"/></style:style>
+    <style:style style:name="CcapEnteteOrg" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="end" fo:margin-bottom="0.4cm"/><style:text-properties fo:font-size="9pt" fo:font-weight="bold"/></style:style>
     <style:style style:name="CcapEnteteLigne" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="end" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="8pt"/></style:style>
     <style:style style:name="CcapTitreProjet" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="center" fo:margin-top="2.2cm" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="18pt" fo:font-weight="bold"/></style:style>
     <style:style style:name="CcapCouvLabel" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="end" fo:margin-bottom="0.1cm"/><style:text-properties fo:font-size="9pt" fo:color="#ffffff"/></style:style>
     <style:style style:name="CcapCouvNumero" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-bottom="0.1cm"/><style:text-properties fo:font-size="9pt" fo:font-weight="bold" fo:color="${bleu}"/></style:style>
-    <style:style style:name="CcapCouvProcedure" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="justify" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="9pt" fo:color="${c.couleurs.procedure}"/></style:style>
+    <style:style style:name="CcapCouvProcedure" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="justify" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="9pt"/></style:style>
     <style:style style:name="CcapAnnexesIntro" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-top="1cm" fo:margin-bottom="0.3cm"/></style:style>
     <style:style style:name="CcapLogo" style:family="graphic"><style:graphic-properties style:wrap="run-through" style:vertical-pos="from-top" style:vertical-rel="paragraph" style:horizontal-pos="from-left" style:horizontal-rel="paragraph"/></style:style>
     <style:style style:name="CcapSautSommaire" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:break-before="page" fo:margin-bottom="0cm"/></style:style>

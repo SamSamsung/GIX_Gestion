@@ -74,6 +74,9 @@ describe("CCAP — résolution du document", () => {
     // Article 3 : informations de facturation à la main de la SA
     const art3 = doc.articles[2]!.blocs.flatMap((b) => (b.type === "puces" ? b.items.flat() : b.type === "p" ? b.segments : []));
     expect(art3.some((s) => s.manquant)).toBe(true);
+    // Aucun crochet ni repère « [À compléter] » dans le document
+    const tout = doc.articles.map((a) => texteArticle(doc, a.numero)).join("\n") + doc.numeroMarche;
+    expect(tout).not.toMatch(/\[|\]/);
     // Article 8 : délai de paiement par défaut
     expect(texteArticle(doc, 8)).toContain("trente (30) jours");
   });
@@ -93,6 +96,12 @@ describe("CCAP — résolution du document", () => {
             { id: "e2", libelle: "Solde", montantHT: "61 064,80" },
           ],
           garantieMois: "24",
+          procedurePassation: "Procédure adaptée (article R2123-1 du Code de la commande publique)",
+          jalons: [
+            { id: "j1", delai: "2", unite: "mois", intitule: "Poste 1 : prototype" },
+            { id: "j2", delai: "1", unite: "semaines", intitule: "Réunion de lancement" },
+            { id: "j3", delai: "30", unite: "semaines", intitule: "Poste 2 : livraison" },
+          ],
           listes: { resultats: "Patrons\nGabarits" },
           avance: "oui",
         },
@@ -105,6 +114,12 @@ describe("CCAP — résolution du document", () => {
     expect(art6).toContain("(133 277,76 € TTC)");
     expect(texteArticle(doc, 8)).toContain("Total | 111 064,80 €");
     expect(texteArticle(doc, 15)).toContain("vingt-quatre (24) mois");
+    expect(doc.procedurePassation).toContain("R2123-1");
+    const art7 = texteArticle(doc, 7);
+    expect(art7).toContain("T0 + 2 mois – Poste 1 : prototype");
+    expect(art7).toContain("T0 + 1 semaine – Réunion de lancement");
+    // 30 semaines ≈ 6,9 mois → durée arrondie au mois supérieur
+    expect(art7).toContain("sept (7) mois");
     expect(texteArticle(doc, 14)).toContain("Patrons ;\nGabarits.");
     const cases = doc.articles[23]!.sousArticles[0]!.blocs.filter((b) => b.type === "cases");
     expect(cases.map((c) => (c.type === "cases" ? c.valeur : null))).toEqual(["oui", null]);

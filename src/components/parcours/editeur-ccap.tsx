@@ -2,14 +2,17 @@
 
 import type { ReactNode } from "react";
 import { CONFIG_ORGANISATION } from "@/config/organisation";
-import type { ChoixOuiNonCCAP, CleListeCCAP, ContenuCCAP } from "@/domain";
+import { Plus, RotateCcw, Trash2 } from "lucide-react";
+import type { ChoixOuiNonCCAP, CleListeCCAP, ContenuCCAP, JalonCCAP, UniteDelaiCCAP } from "@/domain";
 import {
+  dureeDepuisJalons,
   formaterEuros,
   lireMontantEuros,
   montantEnLettres,
   type ValeursAutoCCAP,
 } from "@/lib/documents/ccap";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { AideRedaction, ListeDeuxChamps, Rubrique, uid } from "./blocs-edition";
 import { FormulaireEtapes, type EtapeFormulaire } from "./formulaire-etapes";
@@ -31,6 +34,11 @@ export const SECTION_APERCU_CCAP: Record<string, string> = {
   nantissement: "art-21",
   signatures: "art-24",
 };
+
+/** Jalons du CCAP pré-remplis à partir du calendrier des postes du CCTP. */
+export function jalonsDepuisCctp(auto: ValeursAutoCCAP): JalonCCAP[] {
+  return auto.jalons.map((j) => ({ ...j, id: uid("jal") }));
+}
 
 function Champ({
   id,
@@ -132,6 +140,9 @@ export function EditeurCcap({
   className?: string;
 }) {
   const maj = <K extends keyof ContenuCCAP>(cle: K, v: ContenuCCAP[K]) => onChange({ ...contenu, [cle]: v });
+  const majJalon = (id: string, patch: Partial<JalonCCAP>) =>
+    maj("jalons", contenu.jalons.map((j) => (j.id === id ? { ...j, ...patch } : j)));
+  const dureeJalons = dureeDepuisJalons(contenu.jalons.length > 0 ? contenu.jalons : auto.jalons);
   const champ = (cle: keyof ContenuCCAP & string, label: string, opts: { auto?: string; aide?: string; multiligne?: boolean; type?: string; className?: string } = {}) => (
     <Champ
       id={`ccap-${cle}`}
@@ -172,6 +183,11 @@ export function EditeurCcap({
       contenu: (
         <div className="flex flex-col gap-3">
           {champ("titreProjet", "Titre du marché (couverture)", { auto: auto.titreProjet })}
+          {champ("procedurePassation", "Procédure de passation", {
+            auto: CFG.procedurePassation,
+            multiligne: true,
+            aide: "Texte affiché sous le numéro du marché, sur la couverture.",
+          })}
           <div className="grid gap-3 sm:grid-cols-2">
             {champ("numeroMarche", "Marché n°", { auto: auto.numeroMarche })}
             {champ("titulaireSociete", "Titulaire (société)", { auto: auto.titulaire, aide: "Repris du CCTP s'il est vide." })}
@@ -287,14 +303,91 @@ export function EditeurCcap({
       id: "duree",
       titre: "Durée & jalons",
       description: "Article 7 · durée prévisionnelle à compter de T0 et jalons contractuels.",
-      complete: Boolean(contenu.dureeMois || auto.dureeMois) && Boolean(contenu.jalons || auto.jalons.length > 0),
+      complete: contenu.jalons.some((j) => j.delai.trim() && j.intitule.trim()),
       contenu: (
         <div className="flex flex-col gap-3">
-          {champ("dureeMois", "Durée prévisionnelle (mois)", { auto: auto.dureeMois, aide: "Déduite de la dernière échéance du CCTP si elle est vide." })}
-          {champ("jalons", "Jalons (un par ligne)", {
-            auto: auto.jalons.join("\n"),
-            multiligne: true,
-            aide: "Repris du calendrier des postes du CCTP tant que le champ est vide. Format : « T0 + 2 mois – Poste 1 : … ».",
+          <Rubrique
+            titre="Jalons contractuels (7.2)"
+            action={
+              auto.jalons.length > 0 ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={disabled}
+                  onClick={() => maj("jalons", jalonsDepuisCctp(auto))}
+                >
+                  <RotateCcw className="size-3.5" aria-hidden /> Reprendre le calendrier du CCTP
+                </Button>
+              ) : undefined
+            }
+          >
+            {contenu.jalons.length === 0 ? (
+              <p className="text-xs text-muted-foreground">Aucun jalon. Ajoutez-en un : choisissez son échéance à partir de T0, puis décrivez-le.</p>
+            ) : (
+              <ol className="flex flex-col gap-2">
+                {contenu.jalons.map((j, i) => (
+                  <li key={j.id} className="grid items-center gap-2 sm:grid-cols-[auto_5rem_7.5rem_1fr_auto]">
+                    <span className="text-xs font-medium text-muted-foreground">T0 +</span>
+                    <Input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      aria-label={`Délai du jalon ${i + 1}`}
+                      value={j.delai}
+                      disabled={disabled}
+                      onChange={(e) => majJalon(j.id, { delai: e.target.value })}
+                    />
+                    <select
+                      aria-label={`Unité du délai du jalon ${i + 1}`}
+                      className="h-9 rounded-md border bg-transparent px-2 text-sm disabled:opacity-50"
+                      value={j.unite}
+                      disabled={disabled}
+                      onChange={(e) => majJalon(j.id, { unite: e.target.value as UniteDelaiCCAP })}
+                    >
+                      <option value="jours">jours</option>
+                      <option value="semaines">semaines</option>
+                      <option value="mois">mois</option>
+                    </select>
+                    <Input
+                      aria-label={`Intitulé du jalon ${i + 1}`}
+                      placeholder="Ex. Poste 1 : livraison du prototype"
+                      value={j.intitule}
+                      disabled={disabled}
+                      onChange={(e) => majJalon(j.id, { intitule: e.target.value })}
+                    />
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      disabled={disabled}
+                      aria-label={`Supprimer le jalon ${i + 1}`}
+                      onClick={() => maj("jalons", contenu.jalons.filter((x) => x.id !== j.id))}
+                    >
+                      <Trash2 className="size-4 text-muted-foreground" aria-hidden />
+                    </Button>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="w-fit"
+              disabled={disabled}
+              onClick={() => {
+                const dernier = contenu.jalons[contenu.jalons.length - 1];
+                maj("jalons", [...contenu.jalons, { id: uid("jal"), delai: "", unite: dernier?.unite ?? "mois", intitule: "" }]);
+              }}
+            >
+              <Plus className="size-3.5" aria-hidden /> Ajouter un jalon
+            </Button>
+          </Rubrique>
+          {champ("dureeMois", "Durée prévisionnelle (mois)", {
+            auto: dureeJalons,
+            className: "sm:max-w-xs",
+            aide: dureeJalons ? `Calculée à partir du dernier jalon (${dureeJalons} mois) si elle est vide.` : "Calculée à partir du dernier jalon si elle est vide.",
           })}
         </div>
       ),

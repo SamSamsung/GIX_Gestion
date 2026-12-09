@@ -400,12 +400,6 @@ export const CONFIG_ORGANISATION = {
     couleurs: {
       /** Titres d'articles, bandeau de couverture, pied de page. */
       bleu: "#4472c4",
-      /** Nom de l'organisme en haut à droite de la couverture. */
-      organisme: "#158466",
-      /** Texte de la procédure de passation (couverture). */
-      procedure: "#00a933",
-      /** Surlignage des éléments restant à compléter. */
-      aCompleter: "#ffff00",
     },
     /** Logo en haut à gauche de la couverture (aperçu web / exports PDF-ODT). */
     logoWeb: "/images/cdc-logo-boulangerie.png",
@@ -413,6 +407,7 @@ export const CONFIG_ORGANISATION = {
     logoAlt: "La Boulangerie de l'X",
     /** Bloc en haut à droite de la couverture. */
     entete: { organisme: "Boulangerie", lignes: ["MARCHES PUBLICS", "MARCHES DE SERVICES"] },
+    /** Procédure de passation proposée par défaut (modifiable par la SA pour chaque marché). */
     procedurePassation:
       "Marché passé sans publicité ni mise en concurrence préalables, en application des dispositions de l’article R2322-16 du Code de la commande publique",
     /** Article 4.1 : forme du marché. */

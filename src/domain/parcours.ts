@@ -352,6 +352,16 @@ export interface LigneEcheancierCCAP {
   montantHT: string;
 }
 
+export type UniteDelaiCCAP = "jours" | "semaines" | "mois";
+
+/** Jalon contractuel (article 7.2) : « T0 + {delai} {unite} – {intitule} ». */
+export interface JalonCCAP {
+  id: Id;
+  delai: string;
+  unite: UniteDelaiCCAP;
+  intitule: string;
+}
+
 export interface LigneLibreCCAP {
   id: Id;
   a: string;
@@ -365,6 +375,8 @@ export interface LigneLibreCCAP {
 export interface ContenuCCAP {
   // Couverture & annexes
   titreProjet: string;
+  /** Vide = procédure par défaut de la configuration. */
+  procedurePassation: string;
   numeroMarche: string;
   titulaireSociete: string;
   devisNumero: string;
@@ -387,9 +399,9 @@ export interface ContenuCCAP {
   beneficiaire: string;
   montantHT: string;
   montantTTC: string;
-  // 7. Durée et jalons (une ligne par jalon)
+  // 7. Durée et jalons (vide = jalons repris du calendrier du CCTP)
   dureeMois: string;
-  jalons: string;
+  jalons: JalonCCAP[];
   // 8. Paiement
   echeancier: LigneEcheancierCCAP[];
   delaiPaiementJours: string;
@@ -424,6 +436,7 @@ export interface ContenuCCAP {
 export function creerContenuCCAPVide(): ContenuCCAP {
   return {
     titreProjet: "",
+    procedurePassation: "",
     numeroMarche: "",
     titulaireSociete: "",
     devisNumero: "",
@@ -443,7 +456,7 @@ export function creerContenuCCAPVide(): ContenuCCAP {
     montantHT: "",
     montantTTC: "",
     dureeMois: "",
-    jalons: "",
+    jalons: [],
     echeancier: [],
     delaiPaiementJours: "",
     livraisonDestinataire: "",

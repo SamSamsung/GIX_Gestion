@@ -252,7 +252,8 @@ const schemaCCTP = z.object({
         description: z.string().trim().max(2000),
       }),
     )
-    .max(60),
+    .max(60)
+    .default([]),
   sdmaq: z.array(schemaClause).max(40),
   livraisonReceveur: z.string().trim().max(240),
   livraisonAdresse: z.string().trim().max(400),
@@ -369,6 +370,7 @@ const ligneLibreCcap = z.object({ id: z.string().max(60), a: z.string().max(600)
 const choixCcap = z.enum(["oui", "non"]).nullable().default(null);
 const schemaRedactionCcap = z.object({
   titreProjet: texteCcap(),
+  procedurePassation: texteCcap(1000),
   numeroMarche: texteCcap(120),
   titulaireSociete: texteCcap(),
   devisNumero: texteCcap(120),
@@ -388,7 +390,16 @@ const schemaRedactionCcap = z.object({
   montantHT: texteCcap(40),
   montantTTC: texteCcap(40),
   dureeMois: texteCcap(10),
-  jalons: texteCcap(4000),
+  jalons: z
+    .array(
+      z.object({
+        id: z.string().max(64),
+        delai: texteCcap(20),
+        unite: z.enum(["jours", "semaines", "mois"]),
+        intitule: texteCcap(1000),
+      }),
+    )
+    .max(60),
   echeancier: z
     .array(z.object({ id: z.string().max(60), libelle: z.string().max(300), montantHT: z.string().max(40) }))
     .max(30)

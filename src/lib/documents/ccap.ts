@@ -3,6 +3,7 @@ import {
   creerContenuCCAPVide,
   type CleListeCCAP,
   type ContenuCCAP,
+  type UniteDelaiCCAP,
   type DossierParcours,
 } from "@/domain";
 import type { ArticleCCAP, BlocCCAP, DonneesDocumentCCAP, SegmentCCAP, SousArticleCCAP } from "./types";
@@ -13,7 +14,7 @@ import type { ArticleCCAP, BlocCCAP, DonneesDocumentCCAP, SegmentCCAP, SousArtic
  * - Le texte juridique standard est écrit ici.
  * - Ce qui est propre à l'organisation (texte vert du modèle) vient de `CONFIG_ORGANISATION.ccap`.
  * - Ce qui est propre au marché (texte jaune) est saisi par la SA ; un champ vide reprend la valeur
- *   automatique (CCTP, marché, projet) ou reste « [À compléter] », surligné en jaune comme dans le modèle.
+ *   automatique (CCTP, marché, projet) ou reste en pointillés, à compléter.
  */
 
 export interface SourcesCCAP {
@@ -24,7 +25,9 @@ export interface SourcesCCAP {
   dateReference?: string;
 }
 
-export const A_COMPLETER = "[À compléter]";
+/** Valeur manquante : pointillés à compléter (pas de crochets ni de surlignage dans le document). */
+export const A_COMPLETER = "……………………";
+const POINTS_COURTS = "……";
 
 const t = (s: string | null | undefined) => (s ?? "").trim();
 const lignes = (s: string | null | undefined) =>
@@ -172,7 +175,7 @@ export interface ValeursAutoCCAP {
   montantHT: number | null;
   montantTTC: number | null;
   dureeMois: string;
-  jalons: string[];
+  jalons: JalonResolu[];
   echeancier: { libelle: string; montantHT: number | null }[];
   delaiPaiementJours: string;
   livraisonDestinataire: string;
@@ -193,17 +196,25 @@ export function valeursAutoCCAP(src: SourcesCCAP): ValeursAutoCCAP {
   const { cctp, marche } = src.parcours;
   const annee = (src.dateReference ?? new Date().toISOString()).slice(0, 4);
 
-  const jalons = cctp.postes.flatMap((poste) =>
+  const jalons: JalonResolu[] = cctp.postes.flatMap((poste) =>
     poste.echeances
       .filter((e) => t(e.echeance) || t(e.activite))
-      .map((e) => `${t(e.echeance)} – ${t(poste.titre)} :${t(e.activite) ? ` ${t(e.activite)}` : ""}`),
+      .map((e) => {
+        const m = t(e.echeance).match(/(\d+)\s*(jours?|semaines?|mois)/i);
+        const unite: UniteDelaiCCAP = !m ? "mois" : m[2]!.toLowerCase().startsWith("sem") ? "semaines" : m[2]!.toLowerCase().startsWith("j") ? "jours" : "mois";
+        return {
+          delai: m ? m[1]! : "",
+          unite,
+          intitule: [t(poste.titre), t(e.activite)].filter(Boolean).join(" : "),
+        };
+      }),
   );
   const fournitures = cctp.fournitures.map((f) => t(f.intitule)).filter(Boolean);
   const montantHT = marche.montantEngageCentimes;
 
   return {
     titreProjet: src.projetNom.toUpperCase(),
-    numeroMarche: t(marche.referenceMarche) || `${annee}-[M...]-${src.projetCode}`,
+    numeroMarche: t(marche.referenceMarche) || `${annee}-${POINTS_COURTS}-${src.projetCode}`,
     titulaire: t(cctp.titulaireSociete),
     designationProjet: src.projetNom,
     beneficiaire: cfg.administration.representantArticle,
@@ -236,16 +247,28 @@ export function valeursAutoCCAP(src: SourcesCCAP): ValeursAutoCCAP {
   };
 }
 
-/** Durée prévisionnelle en mois = échéance la plus lointaine des jalons (« T0 + 8 mois », « T0 + 18 semaines »). */
-function dureeDepuisJalons(jalons: string[]): string {
+export interface JalonResolu {
+  delai: string;
+  unite: UniteDelaiCCAP;
+  intitule: string;
+}
+
+/** « T0 + 6 semaines » ; « T0 » seul si le délai n'est pas renseigné. */
+export function echeanceJalon(j: Pick<JalonResolu, "delai" | "unite">): string {
+  const n = Number(t(j.delai).replace(",", "."));
+  if (!t(j.delai) || !Number.isFinite(n)) return "T0";
+  const unite = j.unite === "mois" ? "mois" : n > 1 ? j.unite : j.unite.replace(/s$/, "");
+  return `T0 + ${t(j.delai)} ${unite}`;
+}
+
+/** Durée prévisionnelle en mois = échéance la plus lointaine des jalons. */
+export function dureeDepuisJalons(jalons: Pick<JalonResolu, "delai" | "unite">[]): string {
   let max = 0;
   for (const j of jalons) {
-    const m = j.match(/T0\s*\+\s*(\d+)\s*(mois|semaines?|jours?)/i);
-    if (!m) continue;
-    const n = Number(m[1]);
-    const unite = m[2]!.toLowerCase();
-    const mois = unite.startsWith("mois") ? n : unite.startsWith("sem") ? Math.ceil((n * 7) / 30.44) : Math.ceil(n / 30.44);
-    max = Math.max(max, mois);
+    const n = Number(t(j.delai).replace(",", "."));
+    if (!Number.isFinite(n) || n <= 0) continue;
+    const mois = j.unite === "mois" ? n : j.unite === "semaines" ? (n * 7) / 30.44 : n / 30.44;
+    max = Math.max(max, Math.ceil(mois - 1e-9));
   }
   return max > 0 ? String(max) : "";
 }
@@ -261,9 +284,9 @@ export function resoudreCCAP(src: SourcesCCAP): DonneesDocumentCCAP {
   const Representant = majuscule(representant);
   const deRepresentant = `de ${representant}`;
   const titulaire = t(r.titulaireSociete) || auto.titulaire;
-  const segTitulaire = v(titulaire, "[Titulaire]");
+  const segTitulaire = v(titulaire);
   const liste = (cle: CleListeCCAP) => ponctuer(lignes(r.listes[cle]).length > 0 ? lignes(r.listes[cle]) : auto.listes[cle]);
-  const nb = (valeur: string, unite: string, repere = "[X]") =>
+  const nb = (valeur: string, unite: string, repere = POINTS_COURTS) =>
     t(valeur) ? { t: dureeEnLettres(t(valeur), unite) } : { t: `${repere} ${unite}`, manquant: true };
 
   // Montants
@@ -289,8 +312,9 @@ export function resoudreCCAP(src: SourcesCCAP): DonneesDocumentCCAP {
     r.definitions.filter((d) => t(d.a) || t(d.b)).length > 0
       ? r.definitions.filter((d) => t(d.a) || t(d.b)).map((d) => ({ terme: t(d.a), definition: t(d.b) }))
       : auto.definitions;
-  const jalons = lignes(r.jalons).length > 0 ? lignes(r.jalons) : auto.jalons;
-  const dureeMois = t(r.dureeMois) || auto.dureeMois;
+  const jalonsSaisis = (Array.isArray(r.jalons) ? r.jalons : []).filter((j) => t(j.delai) || t(j.intitule));
+  const jalons: JalonResolu[] = jalonsSaisis.length > 0 ? jalonsSaisis : auto.jalons;
+  const dureeMois = t(r.dureeMois) || dureeDepuisJalons(jalons);
   const adresse = lignes(r.livraisonAdresse).length > 0 ? lignes(r.livraisonAdresse) : auto.livraisonAdresse;
   const designationFournitures = t(r.designationFournitures) || auto.designationFournitures;
   const designationProjet = t(r.designationProjet) || auto.designationProjet;
@@ -436,7 +460,7 @@ export function resoudreCCAP(src: SourcesCCAP): DonneesDocumentCCAP {
                   ? `, soit ${montantEnLettres(montantTTC)} toutes taxes comprises (${formaterEuros(montantTTC)} TTC).`
                   : ".",
               )
-            : p("Le présent marché est conclu pour un montant de ", { t: "[montant HT en lettres et en chiffres]", manquant: true }, " hors taxes, soit ", { t: "[montant TTC]", manquant: true }, " toutes taxes comprises."),
+            : p("Le présent marché est conclu pour un montant de ", { t: A_COMPLETER, manquant: true }, " hors taxes, soit ", { t: A_COMPLETER, manquant: true }, " toutes taxes comprises."),
           p("Ce montant comprend l'ensemble des prestations, fournitures, frais de déplacement, frais de livraison, réunions, essais, documentation et dépenses nécessaires à la bonne exécution du marché."),
           p("Les prix sont fermes et définitifs pendant toute la durée du marché."),
         ),
@@ -452,7 +476,7 @@ export function resoudreCCAP(src: SourcesCCAP): DonneesDocumentCCAP {
           p("Le marché prend effet à compter de sa date de notification au titulaire, désignée par T0."),
           p(
             "Sa durée prévisionnelle d’exécution est de ",
-            dureeMois ? dureeEnLettres(dureeMois, "mois") : { t: "[X] mois", manquant: true },
+            dureeMois ? dureeEnLettres(dureeMois, "mois") : { t: `${POINTS_COURTS} mois`, manquant: true },
             " à compter de T0, conformément au calendrier des jalons défini au CCTP.",
           ),
         ),
@@ -460,7 +484,9 @@ export function resoudreCCAP(src: SourcesCCAP): DonneesDocumentCCAP {
           "7.2",
           "Jalons contractuels",
           p("Les prestations sont exécutées selon les échéances suivantes :"),
-          jalons.length > 0 ? puces(jalons.map((j) => [g(j)])) : puces([[{ t: "T0 + [X] mois – Poste 1 :", manquant: true, gras: true }]]),
+          jalons.length > 0
+            ? puces(jalons.map((j) => S(g(echeanceJalon(j)), " – ", t(j.intitule) ? t(j.intitule) : { t: A_COMPLETER, manquant: true })))
+            : puces([S(g(`T0 + ${POINTS_COURTS} mois`), " – ", { t: A_COMPLETER, manquant: true })]),
         ),
         sous(
           "7.3",
@@ -505,7 +531,7 @@ export function resoudreCCAP(src: SourcesCCAP): DonneesDocumentCCAP {
         { type: "p", retrait: true, segments: S(t(r.livraisonDestinataire) || auto.livraisonDestinataire) },
         ...(adresse.length > 0
           ? adresse.map((l): BlocCCAP => ({ type: "p", retrait: true, segments: S(l) }))
-          : [{ type: "p", retrait: true, segments: [{ t: "[Adresse à compléter]", manquant: true }] } as BlocCCAP]),
+          : [{ type: "p", retrait: true, segments: [{ t: A_COMPLETER, manquant: true }] } as BlocCCAP]),
         p("Chaque livraison est accompagnée d'un bordereau précisant le numéro du marché, l'identification du titulaire ainsi que la nature et les quantités des fournitures livrées."),
         p("Le titulaire demeure responsable de la conservation et de l’acheminement des fournitures jusqu’à leur remise au lieu de livraison contractuel, sous réserve des dispositions particulières convenues entre les parties."),
         p("La remise matérielle des fournitures ne vaut pas admission de celles-ci."),
@@ -914,14 +940,14 @@ export function resoudreCCAP(src: SourcesCCAP): DonneesDocumentCCAP {
           p("Le titulaire accepte sans réserve les stipulations du présent marché."),
           p("Le paiement sera effectué par virement au compte bancaire ouvert au nom du titulaire dont les coordonnées (RIB) sont jointes en annexe."),
           { type: "p", italique: true, segments: S("Avance :") },
-          p("Le titulaire renonce au bénéfice de l’avance [cocher la case correspondante]"),
+          p("Le titulaire renonce au bénéfice de l’avance (cocher la case correspondante)"),
           { type: "cases", valeur: r.avance },
           { type: "p", italique: true, segments: S("Reconduction du marché :") },
-          p("Le marché est reconductible [cocher la case correspondante]"),
+          p("Le marché est reconductible (cocher la case correspondante)"),
           { type: "cases", valeur: r.reconduction },
           p("Lieu et date de la signature : ", t(r.lieuDateTitulaire)),
-          p(v(signataire, "[Nom du signataire]")),
-          p(v(r.titulaireFonction, "[Fonction]"), ", ", segTitulaire, " :"),
+          p(v(signataire)),
+          p(v(r.titulaireFonction), ", ", segTitulaire, " :"),
           p("Signature électronique ou manuscrite avec cachet :"),
         ),
         sous(
@@ -938,7 +964,7 @@ export function resoudreCCAP(src: SourcesCCAP): DonneesDocumentCCAP {
   const annexes = [
     {
       intitule: "Annexe 1",
-      libelle: S("Devis de ", segTitulaire, " n° ", v(r.devisNumero, "[n°]"), " du ", devisDate ? dateCourte(devisDate) : { t: "[date]", manquant: true }),
+      libelle: S("Devis de ", segTitulaire, " n° ", v(r.devisNumero, POINTS_COURTS), " du ", devisDate ? dateCourte(devisDate) : { t: POINTS_COURTS, manquant: true }),
     },
     { intitule: "Annexe 2", libelle: S("Coordonnées bancaires du titulaire") },
     ...r.annexesSupplementaires
@@ -949,7 +975,7 @@ export function resoudreCCAP(src: SourcesCCAP): DonneesDocumentCCAP {
   return {
     numeroMarche: t(r.numeroMarche) || auto.numeroMarche,
     titreProjet: t(r.titreProjet) || auto.titreProjet,
-    procedurePassation: cfg.procedurePassation,
+    procedurePassation: t(r.procedurePassation) || cfg.procedurePassation,
     annexes,
     articles: articles.map((a, i) => ({ ...a, numero: i + 1, id: `art-${i + 1}` })),
   };
